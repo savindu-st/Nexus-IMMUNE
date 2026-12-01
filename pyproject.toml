@@ -39,6 +39,7 @@ dev = [
 
 [project.scripts]
 immune-api = "immune.adapters.api.main:run"
+immune-demo = "immune.adapters.demo:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/immune"]

@@ -40,6 +40,20 @@ class FixedClock:
         self._instant = normalized
 
 
+class SimulatorClock(FixedClock):
+    """A scenario clock that advances to each simulated event time.
+
+    It is deterministic and monotonic; the simulator calls ``advance_to`` before handing an
+    event to the gateway so ``ingested_at`` follows simulated time rather than wall time.
+    """
+
+    def advance_to(self, instant: datetime) -> datetime:
+        normalized = ensure_utc(instant)
+        if normalized > self.now():
+            self.set(normalized)
+        return self.now()
+
+
 class ReplayClock:
     """A log-backed clock: time advances to the greatest recorded event time seen."""
 

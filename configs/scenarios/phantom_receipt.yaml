@@ -1,0 +1,38 @@
+# Phase 1 vertical slice: phantom receipt at DOCK-1.
+#
+# One receipt is scanned but no physical stock arrives and no putaway follows. A second,
+# healthy receipt is put away normally, so the slice also proves that the obligation closes
+# deterministically. Ticks and source heartbeats advance event time and keep the source
+# healthy; no wall clock is used by the engine.
+name: phantom_receipt
+version: 1
+run_id: run-2026-01-05-a
+seed: 42
+start: "2026-01-05T08:00:00Z"
+horizon_hours: 168
+tick_minutes: 1
+policy:
+  putaway_due_minutes: 60
+  quantity_tolerance_ratio: "0.02"
+  quantity_tolerance_units: "1.000"
+  source_max_idle_minutes: 120
+  policy_version: policy.phase1.v1
+sources:
+  wms.receiving:
+    heartbeat_minutes: 30
+items:
+  - kind: phantom_receipt
+    gtin: "01234567890123"
+    lot_id: LOT-8842
+    dock: DOCK-1
+    bin: BIN-A-01
+    qty: "12.000"
+    receipt_at_minutes: 15
+  - kind: normal_putaway
+    gtin: "09876543210987"
+    lot_id: LOT-9001
+    dock: DOCK-1
+    bin: BIN-B-02
+    qty: "6.000"
+    receipt_at_minutes: 20
+    putaway_at_minutes: 50

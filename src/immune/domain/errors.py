@@ -71,6 +71,27 @@ class CaseNotFound(DomainError):
     http_status = 404
 
 
+class CaseKeyConflict(DomainError):
+    """A second case reused a stable case key; one episode is one case."""
+
+    code = "CASE_KEY_CONFLICT"
+    http_status = 409
+
+
+class EvidenceConflict(DomainError):
+    """An immutable evidence version already exists for this case."""
+
+    code = "EVIDENCE_VERSION_CONFLICT"
+    http_status = 409
+
+
+class EvidenceNotFound(DomainError):
+    """The requested evidence does not exist."""
+
+    code = "EVIDENCE_NOT_FOUND"
+    http_status = 404
+
+
 class ArtifactNotFound(DomainError):
     """No artifact with the requested digest exists."""
 

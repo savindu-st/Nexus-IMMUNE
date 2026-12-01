@@ -42,11 +42,15 @@ def test_migrations_and_baseline_relations(db: psycopg.Connection[tuple[object, 
         "triage.approval",
         "triage.approval_use",
         "triage.control_command",
+        "triage.evidence_card",
+        "triage.shadow_action",
         "audit.audit_log",
         "audit.approval_identity",
         "ops.worker_cursor",
         "ops.dead_letter",
         "ops.retention_policy",
+        "ops.run_metrics",
+        "twin.aggregate_state",
     ):
         assert db.execute("SELECT to_regclass(%s)", (relation,)).fetchone()[0] is not None
 

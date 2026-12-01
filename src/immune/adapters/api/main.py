@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
+import hashlib
 import json
 import os
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import uvicorn
-from fastapi import Depends, FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
@@ -28,12 +32,19 @@ from immune.adapters.api.settings import API_VERSION, Settings
 from immune.adapters.clock.system import SystemClock
 from immune.adapters.db.engine import create_database_engine, database_ready
 from immune.adapters.db.event_store import PostgresEventStore
+from immune.adapters.db.repositories import PostgresCaseRepository, PostgresStateRepository
 from immune.adapters.in_memory.event_log import InMemoryEventLog
+from immune.adapters.in_memory.repositories import (
+    InMemoryCaseRepository,
+    InMemoryStateRepository,
+)
 from immune.application.ingest import EventIngestionService
-from immune.application.ports import EventSink, EventSource
+from immune.application.ports import CaseRecord, CaseRepository, Cursor, EventSink, EventSource
+from immune.domain.cases import EvidenceCard
 from immune.domain.errors import DomainError
 from immune.domain.events import is_control_event, parse_event
 from immune.domain.ids import validate_run_id
+from immune.domain.time import format_utc
 from immune.observability.logging import bind_context, clear_context, configure_logging, get_logger
 from immune.observability.metrics import (
     DATABASE_UP,
@@ -46,6 +57,163 @@ from immune.observability.metrics import (
 )
 
 logger = get_logger("immune.api")
+
+READ_ROLES = frozenset({"viewer", "controller", "QA", "manager", "admin"})
+CASE_STATUSES = frozenset(
+    {
+        "OPEN",
+        "TRIAGED",
+        "AWAITING_APPROVAL",
+        "ACTIONED",
+        "CLOSED_CONFIRMED",
+        "CLOSED_REJECTED",
+        "SUPERSEDED",
+        "EXPIRED",
+    }
+)
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+
+
+def _encode_case_cursor(case: CaseRecord) -> str:
+    payload = {
+        "created_at": format_utc(case.created_at or _EPOCH),
+        "case_id": str(case.case_id),
+    }
+    return base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode()).decode()
+
+
+def _decode_case_cursor(value: str) -> Cursor:
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(value.encode()).decode())
+        return Cursor(
+            created_at=datetime.fromisoformat(str(payload["created_at"]).replace("Z", "+00:00")),
+            case_id=UUID(str(payload["case_id"])),
+        )
+    except (ValueError, KeyError, TypeError, binascii.Error, json.JSONDecodeError) as exc:
+        raise ApiProblem(
+            400,
+            "INVALID_CURSOR",
+            "Invalid cursor",
+            "The cursor is opaque; use next_cursor from the previous page.",
+        ) from exc
+
+
+def _encode_version_cursor(version: int) -> str:
+    return base64.urlsafe_b64encode(json.dumps({"version": version}).encode()).decode()
+
+
+def _decode_version_cursor(value: str) -> int:
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(value.encode()).decode())
+        version = int(payload["version"])
+        if version < 1:
+            raise ValueError("version must be positive")
+        return version
+    except (ValueError, KeyError, TypeError, binascii.Error, json.JSONDecodeError) as exc:
+        raise ApiProblem(
+            400,
+            "INVALID_CURSOR",
+            "Invalid cursor",
+            "The cursor is opaque; use next_cursor from the previous page.",
+        ) from exc
+
+
+def _validate_run_id(value: str) -> None:
+    try:
+        validate_run_id(value)
+    except ValueError as exc:
+        raise ApiProblem(
+            422,
+            "INVALID_RUN_ID",
+            "Invalid run id",
+            "The run id does not satisfy the run-id pattern.",
+        ) from exc
+
+
+def _case_summary(case: CaseRecord) -> dict[str, Any]:
+    return {
+        "case_id": str(case.case_id),
+        "run_id": case.run_id,
+        "case_key": case.case_key,
+        "status": case.status,
+        "version": case.version,
+        "primary_archetype": case.primary_archetype,
+        "provisional_basis": case.provisional_basis,
+        "created_at": format_utc(case.created_at or case.first_seen or _EPOCH),
+    }
+
+
+def _case_detail(case: CaseRecord) -> dict[str, Any]:
+    body = _case_summary(case)
+    body.update(
+        {
+            "resolved_location_id": case.resolved_location_id,
+            "parent_case_id": str(case.parent_case_id) if case.parent_case_id else None,
+            "first_seen": format_utc(case.first_seen) if case.first_seen else None,
+            "last_seen": format_utc(case.last_seen) if case.last_seen else None,
+            "approval_ref": str(case.approval_ref) if case.approval_ref else None,
+            "approver_role": case.approver_role,
+            "evidence_version": case.evidence_version,
+        }
+    )
+    return body
+
+
+REJECTION_REASONS = {
+    "EVENT_SEQUENCE_CONFLICT": "idempotency_conflict",
+    "SUPERSEDES_TARGET_NOT_FOUND": "supersedes_unresolved",
+    "UNSUPPORTED_SCHEMA_VERSION": "unsupported_schema_version",
+}
+
+
+def _record_rejection(
+    store: Any,
+    *,
+    run_id: str | None,
+    raw: Any,
+    reason_code: str,
+    http_status: int,
+    detail_code: str,
+    raw_bytes: bytes,
+) -> None:
+    recorder = getattr(store, "record_rejection", None)
+    if recorder is None:
+        return
+    source_id = raw.get("source_id") if isinstance(raw, dict) else None
+    source_seq = raw.get("source_seq") if isinstance(raw, dict) else None
+    recorder(
+        run_id=run_id or (str(raw.get("run_id")) if isinstance(raw, dict) else "unknown"),
+        source_id=str(source_id) if source_id is not None else None,
+        source_seq=int(source_seq) if isinstance(source_seq, int) else None,
+        reason_code=reason_code,
+        http_status=http_status,
+        detail_code=detail_code,
+        raw_sha256=hashlib.sha256(raw_bytes).digest(),
+    )
+
+
+def _evidence_item(evidence: EvidenceCard) -> dict[str, Any]:
+    return {
+        "evidence_id": str(evidence.evidence_id),
+        "case_id": str(evidence.case_id),
+        "version": evidence.version,
+        "created_at": format_utc(evidence.created_at),
+        "reason_code": evidence.reason_code.value,
+        "state_revision": evidence.state_revision,
+        "aggregate_version": evidence.aggregate_version,
+        "state_hash": evidence.state_hash,
+        "event_ids": [str(event_id) for event_id in evidence.event_ids],
+        "feature_window_versions": {},
+        "obligation_id": str(evidence.obligation_id),
+        "gtin": evidence.gtin,
+        "location_id": evidence.location_id,
+        "lot_id": evidence.lot_id,
+        "qty": f"{evidence.qty:.3f}",
+        "deadline": format_utc(evidence.deadline),
+        "observed_at": format_utc(evidence.observed_at),
+        "provisional": evidence.provisional,
+        "policy_version": evidence.policy_version,
+    }
 
 
 class _TraceMiddleware(BaseHTTPMiddleware):
@@ -86,6 +254,8 @@ def create_app(
     settings: Settings | None = None,
     *,
     store: EventSink | EventSource | None = None,
+    case_repository: CaseRepository | None = None,
+    state_repository: Any | None = None,
 ) -> FastAPI:
     resolved = settings or Settings.from_env()
     configure_logging(resolved.log_level)
@@ -100,9 +270,23 @@ def create_app(
             event_store = PostgresEventStore(engine)
         else:
             event_store = InMemoryEventLog(SystemClock())
+        if case_repository is not None:
+            cases = case_repository
+        elif engine is not None:
+            cases = PostgresCaseRepository(engine)
+        else:
+            cases = InMemoryCaseRepository()
+        if state_repository is not None:
+            states = state_repository
+        elif engine is not None:
+            states = PostgresStateRepository(engine)
+        else:
+            states = InMemoryStateRepository()
         app.state.settings = resolved
         app.state.engine = engine
         app.state.event_store = event_store
+        app.state.case_repository = cases
+        app.state.state_repository = states
         logger.info(
             "api_started",
             extra={
@@ -148,6 +332,25 @@ def create_app(
                 "DEMO_ROLE_REQUIRED",
                 "Demo role required",
                 "Send X-Immune-Demo-Role: ingest. Demo auth is explicit and localhost-only.",
+            )
+        return role
+
+    def require_read(request: Request) -> str:
+        mode = request.app.state.settings.auth_mode
+        if mode == "oidc":
+            raise ApiProblem(
+                503,
+                "AUTH_NOT_CONFIGURED",
+                "Authentication is not configured",
+                "OIDC authentication lands with the pilot; this deployment is demo-only.",
+            )
+        role = request.headers.get("X-Immune-Demo-Role")
+        if role not in READ_ROLES:
+            raise ApiProblem(
+                401,
+                "DEMO_READ_ROLE_REQUIRED",
+                "Demo read role required",
+                "Send X-Immune-Demo-Role: viewer (or a triage role).",
             )
         return role
 
@@ -274,6 +477,15 @@ def create_app(
                 }
             )
             EVENTS_RECEIVED.labels("unknown", "invalid").inc()
+            _record_rejection(
+                get_store(request),
+                run_id=str(raw.get("run_id")) if isinstance(raw.get("run_id"), str) else None,
+                raw=raw,
+                reason_code="contract_invalid",
+                http_status=422,
+                detail_code="INVALID_EVENT",
+                raw_bytes=body,
+            )
             raise ApiProblem(
                 422,
                 "INVALID_EVENT",
@@ -283,6 +495,15 @@ def create_app(
             ) from exc
         if is_control_event(event):
             EVENTS_RECEIVED.labels(str(event.type), "control_rejected").inc()
+            _record_rejection(
+                get_store(request),
+                run_id=event.run_id,
+                raw=raw,
+                reason_code="control_path_rejected",
+                http_status=403,
+                detail_code="CONTROL_PATH_REQUIRED",
+                raw_bytes=body,
+            )
             raise ApiProblem(
                 403,
                 "CONTROL_PATH_REQUIRED",
@@ -292,7 +513,19 @@ def create_app(
         validate_run_id(event.run_id)
         service = EventIngestionService(get_store(request), get_store(request))
         started = time.perf_counter()
-        result = await run_in_threadpool(service.ingest, event)
+        try:
+            result = await run_in_threadpool(service.ingest, event)
+        except DomainError as exc:
+            _record_rejection(
+                get_store(request),
+                run_id=event.run_id,
+                raw=raw,
+                reason_code=REJECTION_REASONS.get(exc.code, "contract_invalid"),
+                http_status=exc.http_status,
+                detail_code=exc.code,
+                raw_bytes=body,
+            )
+            raise
         EVENT_APPEND_LATENCY.observe(time.perf_counter() - started)
         EVENTS_RECEIVED.labels(
             str(event.type), "duplicate" if result.duplicate else "accepted"
@@ -304,7 +537,126 @@ def create_app(
         }
         return JSONResponse(status_code=200 if result.duplicate else 202, content=body_out)
 
+    @app.get("/v1/cases", tags=["cases"])
+    async def list_cases(
+        request: Request,
+        run_id: str,
+        limit: int = Query(20, ge=1, le=100),
+        cursor: str | None = None,
+        status: str | None = None,
+        archetype_family: str | None = None,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        _validate_run_id(run_id)
+        if status is not None and status not in CASE_STATUSES:
+            raise ApiProblem(
+                422,
+                "INVALID_STATUS",
+                "Invalid status",
+                "Unknown case status filter.",
+            )
+        after = _decode_case_cursor(cursor) if cursor else None
+        rows = await run_in_threadpool(
+            request.app.state.case_repository.list_cases,
+            run_id,
+            status=status,
+            archetype_family=archetype_family,
+            after=after,
+            limit=limit + 1,
+        )
+        page = list(rows[:limit])
+        next_cursor = _encode_case_cursor(page[-1]) if len(rows) > limit and page else None
+        return {"items": [_case_summary(case) for case in page], "next_cursor": next_cursor}
+
+    @app.get("/v1/cases/{case_id}", tags=["cases"])
+    async def get_case(
+        request: Request,
+        case_id: UUID,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        case = await run_in_threadpool(request.app.state.case_repository.get, case_id)
+        if case is None:
+            raise ApiProblem(404, "CASE_NOT_FOUND", "Case not found", "The case does not exist.")
+        return _case_detail(case)
+
+    @app.get("/v1/cases/{case_id}/evidence", tags=["cases"])
+    async def list_evidence(
+        request: Request,
+        case_id: UUID,
+        limit: int = Query(20, ge=1, le=100),
+        cursor: str | None = None,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        case = await run_in_threadpool(request.app.state.case_repository.get, case_id)
+        if case is None:
+            raise ApiProblem(404, "CASE_NOT_FOUND", "Case not found", "The case does not exist.")
+        after_version = _decode_version_cursor(cursor) if cursor else 0
+        rows = await run_in_threadpool(
+            request.app.state.case_repository.list_evidence,
+            case_id,
+            after_version=after_version,
+            limit=limit + 1,
+        )
+        page = list(rows[:limit])
+        next_cursor = _encode_version_cursor(page[-1].version) if len(rows) > limit else None
+        return {"items": [_evidence_item(card) for card in page], "next_cursor": next_cursor}
+
+    @app.get("/v1/runs/{run_id}/metrics", tags=["metrics"])
+    async def get_run_metrics(
+        request: Request,
+        run_id: str,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        _validate_run_id(run_id)
+        repository = request.app.state.case_repository
+        events = await run_in_threadpool(_event_count, request.app.state.event_store, run_id)
+        open_cases = await run_in_threadpool(
+            repository.count,
+            run_id,
+            statuses=["OPEN", "TRIAGED", "AWAITING_APPROVAL", "ACTIONED"],
+        )
+        closed_cases = await run_in_threadpool(
+            repository.count, run_id, statuses=["CLOSED_CONFIRMED", "CLOSED_REJECTED"]
+        )
+        if events == 0 and open_cases == 0 and closed_cases == 0:
+            raise ApiProblem(404, "RUN_NOT_FOUND", "Run not found", "The run has no events.")
+        engine = request.app.state.engine
+        audit_ok = True
+        if engine is not None:
+            audit_ok = await run_in_threadpool(_audit_chain_ok, engine, run_id)
+        metrics = await run_in_threadpool(
+            request.app.state.state_repository.load_run_metrics, run_id
+        )
+        body: dict[str, Any] = {
+            "run_id": run_id,
+            "events_ingested": events,
+            "cases_open": open_cases,
+            "cases_closed": closed_cases,
+            "audit_chain_ok": audit_ok,
+        }
+        if metrics is not None:
+            body["processing_latency_p95_ms"] = metrics.processing_latency_p95_ms
+        return body
+
     return app
+
+
+def _event_count(store: Any, run_id: str) -> int:
+    counter = getattr(store, "count_events", None)
+    if counter is not None:
+        return int(counter(run_id))
+    return int(store.head(run_id))
+
+
+def _audit_chain_ok(engine: Any, run_id: str) -> bool:
+    try:
+        with engine.connect() as connection:
+            value = connection.exec_driver_sql(
+                "SELECT audit.verify_chain(%s)", (run_id,)
+            ).scalar_one()
+        return bool(value)
+    except Exception:
+        return False
 
 
 app = create_app()

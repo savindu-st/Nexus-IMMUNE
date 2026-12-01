@@ -4,9 +4,11 @@ IMMUNE is a digital immune system for inventory integrity. It watches a warehous
 stream, maintains an explicit belief about what is really on the shelf, raises evidence-backed
 cases, and routes them to humans. It never changes stock on its own.
 
-This repository is the **Phase 0 foundation**: contracts, domain ports, determinism harness,
-PostgreSQL safety invariants, CI, Compose skeleton and the initial ADR set. Detection, triage,
-simulation and learning behavior arrive in later phases.
+This repository has completed **Phase 0 foundation** and the **Phase 1 vertical slice**: a
+deterministic phantom-receipt scenario from simulator event through the gateway, twin,
+putaway obligation, innate rule, case, immutable evidence card, shadow-control record and
+Query API/UI, with a stable replay hash. Detection, triage and learning beyond this slice
+arrive in later phases.
 
 - Architecture (behaviour, normative): [`docs/architecture.md`](docs/architecture.md)
 - Implementation plan: [`docs/implementation-plan.md`](docs/implementation-plan.md)
@@ -15,6 +17,7 @@ simulation and learning behavior arrive in later phases.
 - Architecture decision records: [`docs/adr/README.md`](docs/adr/README.md)
 - Phase 0 verification report: [`docs/phases/phase-0-report.md`](docs/phases/phase-0-report.md)
 - Phase 1 backlog: [`docs/phases/phase-1-backlog.md`](docs/phases/phase-1-backlog.md)
+- Phase 1 verification report: [`docs/phases/phase-1-report.md`](docs/phases/phase-1-report.md)
 - Living progress log: [`progress.md`](progress.md)
 - Agent rules: [`AGENTS.md`](AGENTS.md)
 
@@ -33,7 +36,12 @@ make lint           # ruff check + format check
 make typecheck      # mypy
 make test           # unit, property, contract and golden suites
 make test-imports   # import-linter dependency rule
+make demo           # Phase 1 phantom-receipt slice (in memory, deterministic)
 ```
+
+The demo prints the canonical action-log hash. Two runs of the same scenario must print the
+same value; `make test-golden` pins it as a fixture. With `IMMUNE_DATABASE_URL` set,
+`make demo-db` runs the same slice through PostgreSQL and must produce the same hash.
 
 Start the compose skeleton (PostgreSQL, migrations, API, worker, control writer, simulator, UI):
 
@@ -43,6 +51,8 @@ curl -fsS localhost:8000/healthz
 curl -fsS localhost:8000/readyz
 curl -fsS localhost:8000/metrics | head
 open http://localhost:8501
+# Seed the Phase 1 scenario into the running PostgreSQL and refresh the UI:
+docker compose exec api python -m immune.adapters.demo
 docker compose down -v
 ```
 

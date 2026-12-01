@@ -16,6 +16,7 @@ syntax.
 | [ADR-0007](0007-openapi-contract.md) | OpenAPI versioning, cursor pagination and RFC 7807 | Accepted |
 | [ADR-0008](0008-compose-reference-container.md) | Compose skeleton and reference container | Accepted |
 | [ADR-0009](0009-trust-boundaries.md) | Trust boundaries and `sim_truth` isolation | Accepted |
+| [ADR-0010](0010-phase1-vertical-slice.md) | Phase 1 deterministic IDs, snapshot-backed twin, immutable evidence and shadow control | Accepted |
 
-New decisions are added as ADR-0010 onward and linked from this index. A superseded ADR
+New decisions are added as ADR-0011 onward and linked from this index. A superseded ADR
 keeps its file and gains a supersession note; it is never rewritten.

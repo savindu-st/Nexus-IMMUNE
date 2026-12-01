@@ -96,6 +96,32 @@ def test_control_writer_cannot_update_approvals(db: psycopg.Connection[tuple[obj
     ).fetchone() == (True,)
 
 
+def test_phase1_evidence_grants_are_least_privilege(
+    db: psycopg.Connection[tuple[object, ...]],
+) -> None:
+    assert db.execute(
+        "SELECT has_table_privilege('immune_app','triage.evidence_card','INSERT')"
+    ).fetchone() == (True,)
+    assert db.execute(
+        "SELECT has_table_privilege('immune_app','triage.evidence_card','UPDATE')"
+    ).fetchone() == (False,)
+    assert db.execute(
+        "SELECT has_table_privilege('immune_readonly','triage.evidence_card','SELECT')"
+    ).fetchone() == (True,)
+    assert db.execute(
+        "SELECT has_table_privilege('immune_simulator','triage.evidence_card','SELECT')"
+    ).fetchone() == (False,)
+    assert db.execute(
+        "SELECT has_table_privilege('immune_app','ops.worker_cursor','UPDATE')"
+    ).fetchone() == (True,)
+    assert db.execute(
+        "SELECT has_schema_privilege('immune_readonly','twin','USAGE')"
+    ).fetchone() == (True,)
+    assert db.execute("SELECT has_schema_privilege('immune_eval','ops','USAGE')").fetchone() == (
+        True,
+    )
+
+
 def test_readonly_cannot_read_truth(db: psycopg.Connection[tuple[object, ...]]) -> None:
     assert db.execute(
         "SELECT has_schema_privilege('immune_readonly','sim_truth','USAGE')"

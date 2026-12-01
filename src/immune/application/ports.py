@@ -27,6 +27,7 @@ from enum import StrEnum
 from typing import Any, Protocol, runtime_checkable
 from uuid import UUID
 
+from immune.domain.cases import EvidenceCard, ShadowAction
 from immune.domain.events import ActionType, EventPayload
 
 
@@ -83,6 +84,54 @@ class CaseRecord:
     parent_case_id: UUID | None = None
     provisional_basis: bool = False
     metadata: Mapping[str, Any] = field(default_factory=dict)
+    created_at: datetime | None = None
+    first_seen: datetime | None = None
+    last_seen: datetime | None = None
+    approval_ref: UUID | None = None
+    approver_role: str | None = None
+    evidence_version: int = 0
+
+    def canonical_dict(self) -> Mapping[str, Any]:
+        """Case fields included in the canonical action log.
+
+        ``metadata`` is deliberately excluded: it is an adapter convenience bag, not a
+        decision output, and could otherwise smuggle non-deterministic values into a hash.
+        """
+        from immune.domain.time import format_utc
+
+        return {
+            "record_type": "case",
+            "case_id": str(self.case_id),
+            "run_id": self.run_id,
+            "case_key": self.case_key,
+            "status": self.status,
+            "version": self.version,
+            "primary_archetype": self.primary_archetype,
+            "resolved_location_id": self.resolved_location_id,
+            "parent_case_id": str(self.parent_case_id) if self.parent_case_id else None,
+            "provisional_basis": self.provisional_basis,
+            "first_seen": format_utc(self.first_seen) if self.first_seen else None,
+            "last_seen": format_utc(self.last_seen) if self.last_seen else None,
+            "evidence_version": self.evidence_version,
+            "created_at": format_utc(self.created_at) if self.created_at else None,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class RunMetrics:
+    run_id: str
+    events_processed: int
+    processing_latency_p95_ms: float
+    cases_open: int
+    cases_closed: int
+
+
+@dataclass(frozen=True, slots=True)
+class Cursor:
+    """Opaque Query cursor position: ``(created_at, case_id)``."""
+
+    created_at: datetime
+    case_id: UUID
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,6 +215,29 @@ class StateRepository(Protocol):
 
     def load_snapshot(self, aggregate_type: str, aggregate_key: str) -> StateSnapshot | None: ...
 
+    def commit_batch(
+        self,
+        snapshot: StateSnapshot,
+        *,
+        consumer_id: str,
+        run_id: str,
+        last_offset: int,
+    ) -> None:
+        """Commit one batch's state checkpoint and cursor atomically where supported."""
+        ...
+
+    def load_cursor(self, consumer_id: str, run_id: str) -> int:
+        """Return the last committed offset for a consumer (0 when absent)."""
+        ...
+
+    def save_cursor(self, consumer_id: str, run_id: str, last_offset: int) -> None:
+        """Commit the consumer cursor; implementations must be monotonic."""
+        ...
+
+    def save_run_metrics(self, metrics: RunMetrics) -> None: ...
+
+    def load_run_metrics(self, run_id: str) -> RunMetrics | None: ...
+
 
 @runtime_checkable
 class CaseRepository(Protocol):
@@ -173,9 +245,45 @@ class CaseRepository(Protocol):
 
     def get(self, case_id: UUID) -> CaseRecord | None: ...
 
+    def get_by_key(self, run_id: str, case_key: str) -> CaseRecord | None: ...
+
     def update(self, case: CaseRecord, *, expected_version: int) -> CaseRecord: ...
 
     def list_open(self, run_id: str, *, limit: int = 100) -> Sequence[CaseRecord]: ...
+
+    def list_cases(
+        self,
+        run_id: str,
+        *,
+        status: str | None = None,
+        archetype_family: str | None = None,
+        after: Cursor | None = None,
+        limit: int = 20,
+    ) -> Sequence[CaseRecord]: ...
+
+    def count(self, run_id: str, *, statuses: Sequence[str] | None = None) -> int: ...
+
+    def append_evidence(self, evidence: EvidenceCard) -> EvidenceCard:
+        """Append an immutable evidence version; re-appending is rejected."""
+        ...
+
+    def has_evidence(self, case_id: UUID, version: int) -> bool: ...
+
+    def find_evidence(
+        self, case_id: UUID, obligation_id: UUID, reason_code: str
+    ) -> EvidenceCard | None:
+        """Find the initial evidence for an obligation, used to make replay idempotent."""
+        ...
+
+    def list_evidence(
+        self, case_id: UUID, *, after_version: int = 0, limit: int = 100
+    ) -> Sequence[EvidenceCard]: ...
+
+    def record_shadow_action(self, action: ShadowAction) -> ShadowAction:
+        """Record a shadow-mode intent; never reserves or consumes an approval."""
+        ...
+
+    def list_shadow_actions(self, case_id: UUID) -> Sequence[ShadowAction]: ...
 
 
 @runtime_checkable

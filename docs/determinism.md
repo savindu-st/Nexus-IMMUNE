@@ -1,7 +1,8 @@
 # Determinism and Hashing
 
-**Scope:** Phase 0 harness; expanded by the replay and evaluation phases
-**Normative decisions:** ADR-0004
+**Scope:** Phase 0 harness and the Phase 1 vertical slice; expanded by the replay and
+evaluation phases
+**Normative decisions:** ADR-0004, ADR-0010
 
 Replay is only credible if two independent runs produce the same bytes for the same logical
 input. This note explains what is hashed, what is excluded, and how to reproduce the
@@ -44,6 +45,13 @@ The action-log hash is over an **ordered list**; order is part of the value. Cal
 records in canonical order and exclude provisional records. A replay with fixed arrival
 order may include provisional records under a separate scope.
 
+Phase 1 uses exactly that fixed-arrival scope. The slice has one writer and a deterministic
+event stream, so its action log includes the provisional case, its immutable evidence card
+and the shadow-control record; wall-clock `created_at` fields are still excluded. Arrival
+offsets are transport metadata and are **not** state-hash inputs: the in-memory and
+PostgreSQL adapters assign different global offsets, while the canonical state and action
+log must agree. Snapshot metadata carries the offset for recovery.
+
 Human decisions are recorded as events in canonical order and injected at the same position
 on replay. Wall-clock approval timestamps are excluded. Human decisions are never
 re-derived.
@@ -81,7 +89,9 @@ outside every decision and hash.
 - one canonical event per type and its expected SHA-256 (`expected_hashes.json`);
 - a state fixture and expected hash;
 - an ordered action-log fixture and expected hash;
-- an audit-entry fixture and expected hash.
+- an audit-entry fixture and expected hash;
+- the Phase 1 phantom-receipt scenario's action-log and state hashes
+  (`phase1_expected.json`).
 
 Mutation tests assert both directions:
 
