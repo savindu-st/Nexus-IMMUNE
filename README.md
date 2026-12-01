@@ -15,6 +15,8 @@ simulation and learning behavior arrive in later phases.
 - Architecture decision records: [`docs/adr/README.md`](docs/adr/README.md)
 - Phase 0 verification report: [`docs/phases/phase-0-report.md`](docs/phases/phase-0-report.md)
 - Phase 1 backlog: [`docs/phases/phase-1-backlog.md`](docs/phases/phase-1-backlog.md)
+- Living progress log: [`progress.md`](progress.md)
+- Agent rules: [`AGENTS.md`](AGENTS.md)
 
 ## Prerequisites
 

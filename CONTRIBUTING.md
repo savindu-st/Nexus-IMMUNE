@@ -80,6 +80,16 @@ and tears it down.
 - Pseudonymous business references use per-run HMACs.
 - Run `make security` before opening a pull request.
 
+## Agent workflow
+
+Coding agents must follow [`AGENTS.md`](AGENTS.md). In particular:
+
+- Keep [`progress.md`](progress.md) current in the same change as any codebase update.
+- Do not commit, amend, push, tag or open a pull request unless explicitly asked.
+
+Humans should keep the same progress log discipline so the phase state is reviewable
+without reconstructing it from commit history.
+
 ## Pull requests
 
 - Explain the invariant or contract affected and the evidence (commands/output).
