@@ -1,0 +1,494 @@
+openapi: 3.1.0
+info:
+  title: IMMUNE Query API
+  version: 1.0.0
+  description: |
+    Versioned Query contract for the UI and reports. The UI calls this API only; it never
+    reads the database.
+
+    Cursor pagination is opaque and stable. Errors are RFC 7807 problem details with a
+    stable `code` and `trace_id`. Approver identity is never exposed here; case and
+    evidence records carry an approval reference and role only.
+servers:
+  - url: http://localhost:8000
+    description: Local Compose skeleton
+tags:
+  - name: cases
+  - name: plans
+  - name: metrics
+paths:
+  /v1/cases:
+    get:
+      tags: [cases]
+      operationId: listCases
+      summary: List cases with cursor pagination
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [OPEN, TRIAGED, AWAITING_APPROVAL, ACTIONED, CLOSED_CONFIRMED, CLOSED_REJECTED, SUPERSEDED, EXPIRED]
+        - name: archetype_family
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: A page of cases in stable order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CasePage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /v1/cases/{case_id}:
+    get:
+      tags: [cases]
+      operationId: getCase
+      summary: Case detail
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - name: case_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Case detail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaseDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/cases/{case_id}/evidence:
+    get:
+      tags: [cases]
+      operationId: listEvidence
+      summary: Evidence cards for a case (append-only versions)
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - name: case_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Evidence page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvidencePage'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/plans:
+    get:
+      tags: [plans]
+      operationId: listPlans
+      summary: Triage plans and revisions
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Plan page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanPage'
+  /v1/runs/{run_id}/metrics:
+    get:
+      tags: [metrics]
+      operationId: getRunMetrics
+      summary: Run metrics used by the UI and reports
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Run metrics.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunMetrics'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  securitySchemes:
+    DemoRole:
+      type: apiKey
+      in: header
+      name: X-Immune-Demo-Role
+      description: Demo-only explicit role header.
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    RunId:
+      name: run_id
+      in: query
+      required: true
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Opaque cursor returned as `next_cursor` by the previous page.
+      schema:
+        type: string
+        maxLength: 512
+  schemas:
+    CaseSummary:
+      type: object
+      required: [case_id, run_id, case_key, status, version, provisional_basis, created_at]
+      properties:
+        case_id:
+          type: string
+          format: uuid
+        run_id:
+          type: string
+        case_key:
+          type: string
+        status:
+          type: string
+          enum: [OPEN, TRIAGED, AWAITING_APPROVAL, ACTIONED, CLOSED_CONFIRMED, CLOSED_REJECTED, SUPERSEDED, EXPIRED]
+        version:
+          type: integer
+          minimum: 0
+        primary_archetype:
+          type: string
+        provisional_basis:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+      example:
+        case_id: 0192f4c1-0000-7000-8000-0000000000c1
+        run_id: run-2026-01-05-a
+        case_key: run-2026-01-05-a|01234567890123|BIN-A-01|phantom_receipt
+        status: TRIAGED
+        version: 3
+        primary_archetype: phantom_receipt
+        provisional_basis: false
+        created_at: '2026-01-05T09:00:00Z'
+    CaseDetail:
+      allOf:
+        - $ref: '#/components/schemas/CaseSummary'
+        - type: object
+          properties:
+            resolved_location_id:
+              type: string
+            parent_case_id:
+              anyOf:
+                - type: string
+                  format: uuid
+                - type: 'null'
+            first_seen:
+              type: string
+              format: date-time
+            last_seen:
+              type: string
+              format: date-time
+            approval_ref:
+              anyOf:
+                - type: string
+                  format: uuid
+                - type: 'null'
+            approver_role:
+              anyOf:
+                - type: string
+                  enum: [controller, QA, manager]
+                - type: 'null'
+            evidence_version:
+              type: integer
+              minimum: 0
+          example:
+            case_id: 0192f4c1-0000-7000-8000-0000000000c1
+            run_id: run-2026-01-05-a
+            case_key: run-2026-01-05-a|01234567890123|BIN-A-01|phantom_receipt
+            status: TRIAGED
+            version: 3
+            primary_archetype: phantom_receipt
+            provisional_basis: false
+            created_at: '2026-01-05T09:00:00Z'
+            resolved_location_id: BIN-A-01
+            parent_case_id: null
+            first_seen: '2026-01-05T08:15:00Z'
+            last_seen: '2026-01-05T09:00:00Z'
+            approval_ref: null
+            approver_role: null
+            evidence_version: 1
+    CasePage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CaseSummary'
+        next_cursor:
+          anyOf:
+            - type: string
+            - type: 'null'
+      example:
+        items:
+          - case_id: 0192f4c1-0000-7000-8000-0000000000c1
+            run_id: run-2026-01-05-a
+            case_key: run-2026-01-05-a|01234567890123|BIN-A-01|phantom_receipt
+            status: TRIAGED
+            version: 3
+            primary_archetype: phantom_receipt
+            provisional_basis: false
+            created_at: '2026-01-05T09:00:00Z'
+        next_cursor: eyJjcmVhdGVkX2F0IjoiMjAyNi0wMS0wNVQwOTowMDowMFoiLCJjYXNlX2lkIjoiMDE5MmY0YzEifQ
+    EvidenceItem:
+      type: object
+      description: Immutable evidence card version. Reason is templated; no free text.
+      required: [evidence_id, case_id, version, created_at, reason_code, state_revision, aggregate_version, state_hash]
+      properties:
+        evidence_id:
+          type: string
+          format: uuid
+        case_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        reason_code:
+          type: string
+          enum: [missing_scan, phantom_receipt, wrong_location, sku_substitution, cold_chain, duplicate_serial, negative_available, data_gap]
+        state_revision:
+          type: integer
+          minimum: 0
+        aggregate_version:
+          type: integer
+          minimum: 0
+        state_hash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        event_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        feature_window_versions:
+          type: object
+          additionalProperties:
+            type: integer
+      example:
+        evidence_id: 0192f4c1-0000-7000-8000-0000000000e1
+        case_id: 0192f4c1-0000-7000-8000-0000000000c1
+        version: 1
+        created_at: '2026-01-05T09:00:00Z'
+        reason_code: phantom_receipt
+        state_revision: 42
+        aggregate_version: 7
+        state_hash: 5f2d1e9c6a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d
+        event_ids:
+          - 0192f4c1-0000-7000-8000-000000000001
+        feature_window_versions:
+          putaway_obligation: 2
+    EvidencePage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceItem'
+        next_cursor:
+          anyOf:
+            - type: string
+            - type: 'null'
+    ActionPlan:
+      type: object
+      required: [plan_id, run_id, revision, created_at, capacity_minutes, selected, deferred, suppressed]
+      properties:
+        plan_id:
+          type: string
+          format: uuid
+        run_id:
+          type: string
+        revision:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        capacity_minutes:
+          type: integer
+          minimum: 0
+        selected:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanItem'
+        deferred:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanItem'
+        suppressed:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanItem'
+      example:
+        plan_id: 0192f4c1-0000-7000-8000-0000000000f1
+        run_id: run-2026-01-05-a
+        revision: 1
+        created_at: '2026-01-05T16:15:00Z'
+        capacity_minutes: 120
+        selected: []
+        deferred: []
+        suppressed: []
+    PlanItem:
+      type: object
+      required: [case_id, priority, minutes, action, reason_code]
+      properties:
+        case_id:
+          type: string
+          format: uuid
+        priority:
+          type: number
+          description: Benefit per minute; quantized before comparison.
+        minutes:
+          type: integer
+          minimum: 0
+        action:
+          type: string
+          enum: [L1_observe, L2_count, L3_quarantine, L4_freeze]
+        reason_code:
+          type: string
+          enum: [ranked, guardrail, aging, capacity, suppressed]
+    PlanPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActionPlan'
+        next_cursor:
+          anyOf:
+            - type: string
+            - type: 'null'
+    RunMetrics:
+      type: object
+      required: [run_id, events_ingested, cases_open, cases_closed, audit_chain_ok]
+      properties:
+        run_id:
+          type: string
+        events_ingested:
+          type: integer
+          minimum: 0
+        cases_open:
+          type: integer
+          minimum: 0
+        cases_closed:
+          type: integer
+          minimum: 0
+        audit_chain_ok:
+          type: boolean
+        processing_latency_p95_ms:
+          type: number
+        correction_rate:
+          type: number
+      example:
+        run_id: run-2026-01-05-a
+        events_ingested: 10422
+        cases_open: 4
+        cases_closed: 27
+        audit_chain_ok: true
+        processing_latency_p95_ms: 41.2
+        correction_rate: 0.0021
+    Problem:
+      type: object
+      required: [type, title, status, detail, instance, code, trace_id]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+        trace_id:
+          type: string
+      example:
+        type: https://immune.local/problems/case-not-found
+        title: Case Not Found
+        status: 404
+        detail: The requested case does not exist.
+        instance: /v1/cases/0192f4c1-0000-7000-8000-0000000000c1
+        code: CASE_NOT_FOUND
+        trace_id: 6f6d0d0e-4f7b-4f0a-8f1e-2a7f9c8c1e44
+  responses:
+    Unauthorized:
+      description: Missing or invalid demo role.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: Case or run not found.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    TooManyRequests:
+      description: Rate limited; retry metadata is present.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'

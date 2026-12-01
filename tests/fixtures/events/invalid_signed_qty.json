@@ -1,0 +1,18 @@
+{
+  "event_id": "0192f4c1-0000-7000-8000-000000000001",
+  "run_id": "run-2026-01-05-a",
+  "occurred_at": "2026-01-05T08:15:00Z",
+  "schema_version": 1,
+  "supersedes_event_id": null,
+  "type": "receipt",
+  "event_class": "observation",
+  "source_id": "wms.receiving",
+  "source_seq": 10422,
+  "gtin": "01234567890123",
+  "lot_id": "LOT-8842",
+  "to_location": "DOCK-1",
+  "qty": "-12.000",
+  "uom": "EA",
+  "task_id": "hmac-sha256:abababababababababababababababababababababababababababababababab",
+  "expiry": "2027-03-31"
+}

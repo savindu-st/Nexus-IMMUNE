@@ -1,0 +1,36 @@
+default_language_version:
+  python: python3.12
+
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy
+        entry: uv run mypy src
+        language: system
+        pass_filenames: false
+        types: [python]
+      - id: import-linter
+        name: import-linter
+        entry: uv run lint-imports
+        language: system
+        pass_filenames: false
+        types: [python]
+      - id: secret-scan
+        name: secret scan
+        entry: uv run python scripts/check_secrets.py
+        language: system
+        pass_filenames: false
+      - id: unit-tests
+        name: unit tests
+        entry: uv run pytest -m unit -q
+        language: system
+        pass_filenames: false
+        types: [python]

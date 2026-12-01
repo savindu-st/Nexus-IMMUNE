@@ -1,0 +1,14 @@
+{
+  "event_id": "0192f4c1-0000-7000-8000-000000000019",
+  "run_id": "run-2026-01-05-a",
+  "occurred_at": "2026-01-05T08:15:00Z",
+  "schema_version": 1,
+  "supersedes_event_id": null,
+  "type": "outcome",
+  "event_class": "decision",
+  "source_id": "triage.outcomes",
+  "source_seq": 103,
+  "case_id": "0192f4c1-0000-7000-8000-0000000000c1",
+  "outcome": "confirmed",
+  "reason_code": "count_matched"
+}

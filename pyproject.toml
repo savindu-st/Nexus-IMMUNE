@@ -1,0 +1,183 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "immune"
+version = "0.1.0"
+description = "IMMUNE — a digital immune system for inventory integrity (Phase 0 foundation)"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = { text = "Proprietary" }
+authors = [{ name = "IMMUNE team" }]
+dependencies = [
+  "alembic>=1.14,<2",
+  "fastapi>=0.115,<1",
+  "jsonschema>=4.23,<5",
+  "prometheus-client>=0.21,<1",
+  "psycopg[binary]>=3.2,<4",
+  "pydantic>=2.10,<3",
+  "pyyaml>=6.0,<7",
+  "rfc8785>=0.1.4,<1",
+  "sqlalchemy>=2.0.36,<3",
+  "uvicorn[standard]>=0.32,<1",
+]
+
+[dependency-groups]
+dev = [
+  "httpx>=0.28,<1",
+  "hypothesis>=6.122,<7",
+  "import-linter>=2.1,<3",
+  "mypy>=1.13,<2",
+  "openapi-spec-validator>=0.7,<1",
+  "pip-audit>=2.7,<3",
+  "pytest>=9.0.3,<10",
+  "pytest-cov>=7,<8",
+  "ruff>=0.8,<1",
+  "types-pyyaml>=6.0,<7",
+]
+
+[project.scripts]
+immune-api = "immune.adapters.api.main:run"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/immune"]
+
+[tool.uv]
+package = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests", "scripts"]
+extend-exclude = ["migrations"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = [
+  "B008",   # FastAPI Depends() in defaults is idiomatic
+  "RUF012", # ClassVar annotations are not required for our small module constants
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["immune"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+check_untyped_defs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+no_implicit_reexport = true
+show_error_codes = true
+exclude = "migrations/"
+
+[[tool.mypy.overrides]]
+module = ["immune.adapters.*", "immune.workers.*", "immune.observability.*"]
+disallow_untyped_defs = false
+
+[[tool.mypy.overrides]]
+module = ["rfc8785.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+minversion = "9.0"
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+  "unit: fast unit tests",
+  "property: Hypothesis property tests",
+  "contract: event and OpenAPI contract tests",
+  "golden: determinism and golden-hash tests",
+  "db: tests that require a migrated PostgreSQL database",
+  "api: in-process API tests",
+  "compose: tests that require a Docker Compose runtime",
+  "security: secret, dependency and privacy scans",
+]
+filterwarnings = [
+  "error::DeprecationWarning:immune.*",
+]
+
+[tool.coverage.run]
+source = ["src/immune"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedError"]
+
+[tool.importlinter]
+root_packages = ["immune"]
+include_external_packages = false
+
+[[tool.importlinter.contracts]]
+name = "Domain imports nothing inside IMMUNE"
+type = "forbidden"
+source_modules = ["immune.domain"]
+forbidden_modules = [
+  "immune.application",
+  "immune.policy",
+  "immune.detectors",
+  "immune.memory",
+  "immune.adapters",
+  "immune.workers",
+  "immune.eval",
+  "immune.ui",
+  "immune.observability",
+]
+
+[[tool.importlinter.contracts]]
+name = "Application does not import infrastructure"
+type = "forbidden"
+source_modules = ["immune.application"]
+forbidden_modules = ["immune.adapters", "immune.workers", "immune.ui", "immune.eval"]
+
+[[tool.importlinter.contracts]]
+name = "Policy, detectors and memory depend only on the domain"
+type = "forbidden"
+source_modules = ["immune.policy", "immune.detectors", "immune.memory"]
+forbidden_modules = [
+  "immune.application",
+  "immune.adapters",
+  "immune.workers",
+  "immune.ui",
+  "immune.eval",
+  "immune.observability",
+]
+
+[[tool.importlinter.contracts]]
+name = "Adapters do not import workers, UI or evaluation"
+type = "forbidden"
+source_modules = ["immune.adapters"]
+forbidden_modules = ["immune.workers", "immune.ui", "immune.eval"]
+
+[[tool.importlinter.contracts]]
+name = "Workers do not import the UI or evaluation harness"
+type = "forbidden"
+source_modules = ["immune.workers"]
+forbidden_modules = ["immune.ui", "immune.eval"]
+
+[[tool.importlinter.contracts]]
+name = "The UI calls the API, never the domain or adapters"
+type = "forbidden"
+source_modules = ["immune.ui"]
+forbidden_modules = [
+  "immune.domain",
+  "immune.application",
+  "immune.adapters",
+  "immune.workers",
+  "immune.eval",
+  "immune.policy",
+  "immune.detectors",
+  "immune.memory",
+]
+
+[tool.hypothesis]
+max_examples = 200
+deadline = 500

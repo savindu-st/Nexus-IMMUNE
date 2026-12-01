@@ -1,0 +1,18 @@
+{
+  "event_id": "0192f4c1-0000-7000-8000-000000000010",
+  "run_id": "run-2026-01-05-a",
+  "occurred_at": "2026-01-05T08:15:00Z",
+  "schema_version": 1,
+  "supersedes_event_id": null,
+  "type": "adjustment",
+  "event_class": "control",
+  "source_id": "control.writer",
+  "source_seq": 9901,
+  "gtin": "01234567890123",
+  "lot_id": "LOT-8842",
+  "location": "BIN-A-01",
+  "qty": "2.000",
+  "uom": "EA",
+  "direction": "decrease",
+  "approval_id": "0192f4c1-0000-7000-8000-0000000000a1"
+}
