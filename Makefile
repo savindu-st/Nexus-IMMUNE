@@ -10,7 +10,7 @@ export OPENBLAS_NUM_THREADS := 1
 export MKL_NUM_THREADS := 1
 export NUMEXPR_NUM_THREADS := 1
 
-.PHONY: help setup lock schemas lint format typecheck test-imports test-unit test-property test-contract test-golden test-api test-security test-compose-config test security migrate migrate-check test-db-invariants verify-phase0 db-local-up db-local-down compose-up compose-down compose-smoke clean
+.PHONY: help setup lock schemas lint format typecheck test-imports test-unit test-property test-contract test-golden test-api test-security test-compose-config test security migrate migrate-check test-db-invariants demo demo-db verify-phase0 verify-phase1 db-local-up db-local-down compose-up compose-down compose-smoke clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"; printf "\nIMMUNE Phase 0 targets\n\n"} /^[a-zA-Z0-9_-]+:.*##/ {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -75,8 +75,17 @@ migrate-check: ## Apply migrations from an empty database and verify the head
 test-db-invariants: ## Approval, audit, grant and role tests
 	$(PYTEST) -m db tests/integration/db
 
+demo: ## Run the Phase 1 vertical slice in memory
+	$(UV) run python -m immune.adapters.demo
+
+demo-db: ## Run the Phase 1 slice against IMMUNE_DATABASE_URL
+	$(UV) run python -m immune.adapters.demo --database-url "$$IMMUNE_DATABASE_URL" --json
+
 verify-phase0: lint typecheck test-imports test migrate-check test-db-invariants security compose-smoke ## Full Phase 0 gate
 	@echo "Phase 0 verification complete."
+
+verify-phase1: lint typecheck test-imports test migrate-check test-db-invariants security ## Phase 1 gate (Compose remains the Phase 0 skeleton)
+	@echo "Phase 1 verification complete."
 
 db-local-up: ## Start a throwaway local PostgreSQL and create immune_test
 	bash scripts/pg_local.sh start

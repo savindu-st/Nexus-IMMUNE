@@ -1,8 +1,11 @@
 # Phase 1 Backlog — Vertical Slice
 
-**Status:** Ready to start after Phase 0 exit gate
+**Status:** Complete (see [`phase-1-report.md`](phase-1-report.md))
 **Goal:** prove one complete path from simulator event to case, in-process, with a stable
 replay hash.
+
+**Outcome:** all P1.1–P1.12 items are delivered, one scenario runs end to end, the replay
+hash is stable across two runs and the in-memory and PostgreSQL action logs agree.
 
 ## Scenario: phantom receipt
 

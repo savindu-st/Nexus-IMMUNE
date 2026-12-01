@@ -79,8 +79,12 @@ def main() -> int:
                 "ingestion.event_log",
                 "triage.approval",
                 "triage.approval_use",
+                "triage.evidence_card",
+                "triage.shadow_action",
                 "audit.audit_log",
                 "ops.retention_policy",
+                "ops.run_metrics",
+                "twin.aggregate_state",
             ]
             for relation in required:
                 if connection.execute("SELECT to_regclass(%s)", (relation,)).fetchone()[0] is None:

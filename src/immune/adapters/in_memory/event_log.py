@@ -26,6 +26,7 @@ class InMemoryEventLog:
         self._records: dict[str, list[EventRecord]] = {}
         self._by_sequence: dict[tuple[str, str, int], EventRecord] = {}
         self._by_id: dict[tuple[str, UUID], EventRecord] = {}
+        self.rejections: list[dict[str, object]] = []
 
     def append(self, event: EventPayload) -> AppendResult:
         with self._lock:
@@ -81,6 +82,9 @@ class InMemoryEventLog:
         with self._lock:
             return len(self._records.get(run_id, []))
 
+    def count_events(self, run_id: str) -> int:
+        return self.head(run_id)
+
     def get_event(self, run_id: str, event_id: UUID) -> EventRecord | None:
         with self._lock:
             return self._by_id.get((run_id, event_id))
@@ -88,3 +92,30 @@ class InMemoryEventLog:
     def ingested_at(self, run_id: str, event_id: UUID) -> datetime | None:
         record = self.get_event(run_id, event_id)
         return record.ingested_at if record else None
+
+    def record_rejection(
+        self,
+        *,
+        run_id: str,
+        source_id: str | None,
+        source_seq: int | None,
+        reason_code: str,
+        http_status: int,
+        detail_code: str,
+        raw_sha256: bytes,
+    ) -> None:
+        """Record a rejected submission without storing its payload (privacy rule)."""
+        if len(raw_sha256) != 32:
+            raise ValueError("raw_sha256 must be 32 bytes")
+        with self._lock:
+            self.rejections.append(
+                {
+                    "run_id": run_id,
+                    "source_id": source_id,
+                    "source_seq": source_seq,
+                    "reason_code": reason_code,
+                    "http_status": http_status,
+                    "detail_code": detail_code,
+                    "raw_sha256": raw_sha256.hex(),
+                }
+            )

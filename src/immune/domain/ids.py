@@ -20,6 +20,14 @@ from uuid import UUID, uuid5
 #: determinism contract (ADR-0004).
 SIMULATED_EVENT_NAMESPACE = UUID("6f9619ff-8b86-d011-b42d-00c04fc964ff")
 
+#: Derived namespaces for deterministic Phase 1 identifiers. They are derived from the
+#: event namespace so there is one documented root for every simulated ID.
+CASE_NAMESPACE = uuid5(SIMULATED_EVENT_NAMESPACE, "case")
+EVIDENCE_NAMESPACE = uuid5(SIMULATED_EVENT_NAMESPACE, "evidence")
+SHADOW_ACTION_NAMESPACE = uuid5(SIMULATED_EVENT_NAMESPACE, "shadow_action")
+OBLIGATION_NAMESPACE = uuid5(SIMULATED_EVENT_NAMESPACE, "obligation")
+ALARM_NAMESPACE = uuid5(SIMULATED_EVENT_NAMESPACE, "alarm")
+
 RUN_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
 SOURCE_ID_PATTERN = r"^[a-z][a-z0-9._-]{0,63}$"
 HMAC_REF_PATTERN = r"^hmac-sha256:[0-9a-f]{64}$"
@@ -74,6 +82,31 @@ def simulated_event_id(run_id: str, source_id: str, source_seq: int) -> UUID:
     if source_seq < 0:
         raise ValueError("source_seq must be non-negative")
     return uuid5(SIMULATED_EVENT_NAMESPACE, f"{run_id}:{source_id}:{source_seq}")
+
+
+def obligation_id_for(run_id: str, opening_event_id: UUID) -> UUID:
+    """Deterministic obligation ID from the receipt that opened it."""
+    return uuid5(OBLIGATION_NAMESPACE, f"{run_id}:{opening_event_id}")
+
+
+def alarm_id_for(run_id: str, obligation_id: UUID, reason_code: str) -> UUID:
+    """Deterministic alarm ID: one alarm per obligation and reason."""
+    return uuid5(ALARM_NAMESPACE, f"{run_id}:{obligation_id}:{reason_code}")
+
+
+def case_id_for(case_key: str) -> UUID:
+    """Deterministic case ID for the stable case key (architecture §7.1)."""
+    return uuid5(CASE_NAMESPACE, case_key)
+
+
+def evidence_id_for(case_id: UUID, version: int) -> UUID:
+    if version < 1:
+        raise ValueError("evidence version must be >= 1")
+    return uuid5(EVIDENCE_NAMESPACE, f"{case_id}:{version}")
+
+
+def shadow_action_id_for(case_id: UUID, action: str) -> UUID:
+    return uuid5(SHADOW_ACTION_NAMESPACE, f"{case_id}:{action}")
 
 
 @dataclass(frozen=True, slots=True, order=True)

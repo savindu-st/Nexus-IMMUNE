@@ -181,6 +181,44 @@ class PostgresEventStore:
                 {"run_id": run_id, "mode": mode},
             )
 
+    def record_rejection(
+        self,
+        *,
+        run_id: str,
+        source_id: str | None,
+        source_seq: int | None,
+        reason_code: str,
+        http_status: int,
+        detail_code: str,
+        raw_sha256: bytes,
+    ) -> None:
+        """Persist a rejection fingerprint; the raw payload is never stored."""
+        if len(raw_sha256) != 32:
+            raise ValueError("raw_sha256 must be 32 bytes")
+        with self._engine.begin() as connection:
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO ingestion.ingest_reject (
+                        run_id, source_id, source_seq, reason_code, http_status,
+                        detail_code, raw_sha256
+                    ) VALUES (
+                        :run_id, :source_id, :source_seq, :reason_code, :http_status,
+                        :detail_code, :raw_sha256
+                    )
+                    """
+                ),
+                {
+                    "run_id": run_id,
+                    "source_id": source_id,
+                    "source_seq": source_seq,
+                    "reason_code": reason_code,
+                    "http_status": http_status,
+                    "detail_code": detail_code,
+                    "raw_sha256": raw_sha256,
+                },
+            )
+
     def append(self, event: EventPayload) -> AppendResult:
         digest = event_hash(event)
         self.ensure_run(event.run_id)
@@ -291,6 +329,14 @@ class PostgresEventStore:
                     "SELECT COALESCE(MAX(event_offset), 0) FROM ingestion.event_log "
                     "WHERE run_id = :run_id"
                 ),
+                {"run_id": run_id},
+            ).scalar_one()
+        return int(value)
+
+    def count_events(self, run_id: str) -> int:
+        with self._engine.connect() as connection:
+            value: int = connection.execute(
+                text("SELECT count(*) FROM ingestion.event_log WHERE run_id = :run_id"),
                 {"run_id": run_id},
             ).scalar_one()
         return int(value)

@@ -119,6 +119,8 @@ services:
     environment:
       IMMUNE_ENV: demo
       IMMUNE_UI_PORT: "8501"
+      IMMUNE_QUERY_URL: http://api:8000
+      IMMUNE_RUN_ID: run-2026-01-05-a
     ports:
       - "127.0.0.1:8501:8501"
     depends_on:

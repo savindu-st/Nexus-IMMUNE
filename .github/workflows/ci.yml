@@ -97,10 +97,13 @@ jobs:
       - run: make test-golden
       - run: make test-api
       - run: cp tests/golden/fixtures/expected_hashes.json golden-hashes.json
+      - run: cp tests/golden/fixtures/phase1_expected.json phase1-golden.json
       - uses: actions/upload-artifact@v4
         with:
           name: golden-hashes
-          path: golden-hashes.json
+          path: |
+            golden-hashes.json
+            phase1-golden.json
 
   db:
     runs-on: ubuntu-latest

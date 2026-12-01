@@ -51,6 +51,30 @@ AUDIT_CHAIN_OK = Gauge(
     registry=REGISTRY,
 )
 
+PIPELINE_EVENTS_PROCESSED = Counter(
+    "immune_pipeline_events_processed_total",
+    "Events folded into the twin by the Phase 1 pipeline.",
+    registry=REGISTRY,
+)
+
+PIPELINE_LATENCY_P95 = Gauge(
+    "immune_pipeline_processing_latency_p95_ms",
+    "Last observed p95 processing latency (live_updated_at - ingested_at).",
+    registry=REGISTRY,
+)
+
+CASES_OPENED = Counter(
+    "immune_cases_opened_total",
+    "Cases opened by the innate rules.",
+    registry=REGISTRY,
+)
+
+SHADOW_ACTIONS = Counter(
+    "immune_shadow_actions_total",
+    "Shadow-control intents recorded; no approval is reserved or consumed.",
+    registry=REGISTRY,
+)
+
 
 def render_metrics() -> bytes:
     return generate_latest(REGISTRY)

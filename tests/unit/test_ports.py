@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 
 from immune.adapters.artifacts import LocalArtifactStore
-from immune.adapters.clock.system import FixedClock, ReplayClock, SystemClock
+from immune.adapters.clock.system import FixedClock, ReplayClock, SimulatorClock, SystemClock
 from immune.adapters.in_memory.event_log import InMemoryEventLog
 from immune.adapters.in_memory.repositories import (
     InMemoryArtifactStore,
@@ -129,6 +129,10 @@ def test_clock_adapters_are_deterministic_and_monotonic() -> None:
     replay = ReplayClock(datetime(2026, 1, 1, tzinfo=UTC))
     replay.observe(datetime(2026, 1, 2, tzinfo=UTC))
     assert replay.now() == datetime(2026, 1, 2, tzinfo=UTC)
+    simulator = SimulatorClock(datetime(2026, 1, 5, 8, 0, tzinfo=UTC))
+    simulator.advance_to(datetime(2026, 1, 5, 9, 0, tzinfo=UTC))
+    simulator.advance_to(datetime(2026, 1, 5, 8, 30, tzinfo=UTC))
+    assert simulator.now() == datetime(2026, 1, 5, 9, 0, tzinfo=UTC)
     assert isinstance(SystemClock(), Clock)
 
 

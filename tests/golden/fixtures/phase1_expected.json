@@ -1,0 +1,10 @@
+{
+  "scenario": "phantom_receipt",
+  "seed": 42,
+  "events_ingested": 10420,
+  "cases_opened": 1,
+  "evidence_cards": 1,
+  "shadow_actions": 1,
+  "action_log_hash": "5ed4125ffea4c66b2f9650591db8e1bfa1869b3d1a3957d1b44907f82e41708f",
+  "state_hash": "a52e6cf1caa258a7f24b2fab619fe304cf4150502fb0ccf57d056c527472cf7a"
+}
