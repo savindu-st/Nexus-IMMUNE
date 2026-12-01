@@ -5,7 +5,7 @@
 
 **Last updated:** 2026-12-01
 **Current phase:** Phase 0 complete; Phase 1 ready to start
-**Working tree:** agent-workflow files added, not committed (per the no-commit rule)
+**Working tree:** clean after this commit
 
 ## Current status
 
@@ -59,6 +59,15 @@ Docker and the throwaway PostgreSQL cluster used for verification were stopped a
 - None.
 
 ## Change log
+
+### 2026-12-01 — Typecheck fix for the discriminated event adapter
+
+- Wrapped the event-union `Annotated[...]` in a named `TypeAlias` and `TypeForm(...)` in
+  `src/immune/domain/events.py`, satisfying mypy's `TypeForm` recognition while keeping
+  Pydantic's runtime discriminator behaviour.
+- No contract or runtime schema change: the generated `events.v1.schema.json` is unchanged.
+- Checks: `make typecheck` passed; Ruff clean; non-database suite passed (104 tests).
+- Commit: `fix(domain): make event union adapter type-check under mypy`.
 
 ### 2026-12-01 — Agent workflow and progress tracking
 
