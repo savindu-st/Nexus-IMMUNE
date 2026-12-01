@@ -29,6 +29,7 @@ from pydantic import (
     WithJsonSchema,
     model_validator,
 )
+from typing_extensions import TypeForm
 
 from immune.domain.ids import (
     GTIN_PATTERN,
@@ -470,8 +471,12 @@ EventPayload: TypeAlias = (  # noqa: UP040 - TypeAdapter and mypy need a TypeAli
     | OutcomeEvent
 )
 
+EventDiscriminated: TypeAlias = Annotated[  # noqa: UP040 - TypeAdapter and mypy need a TypeAlias
+    EventPayload, Field(discriminator="type")
+]
+
 EventAdapter: TypeAdapter[EventPayload] = TypeAdapter(
-    Annotated[EventPayload, Field(discriminator="type")]  # type: ignore[arg-type]
+    TypeForm(EventDiscriminated),  # type: ignore[arg-type]
 )
 
 
