@@ -1,0 +1,17 @@
+{
+  "event_id": "0192f4c1-0000-7000-8000-000000000008",
+  "run_id": "run-2026-01-05-a",
+  "occurred_at": "2026-01-05T08:15:00Z",
+  "schema_version": 1,
+  "supersedes_event_id": null,
+  "type": "count",
+  "event_class": "observation",
+  "source_id": "wms.cyclecount",
+  "source_seq": 7701,
+  "gtin": "01234567890123",
+  "lot_id": "LOT-8842",
+  "location": "BIN-A-01",
+  "observed_qty": "0.000",
+  "uom": "EA",
+  "task_id": "hmac-sha256:abababababababababababababababababababababababababababababababab"
+}

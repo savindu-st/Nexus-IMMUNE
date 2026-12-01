@@ -1,0 +1,137 @@
+name: immune
+
+x-common-env: &common-env
+  IMMUNE_ENV: demo
+  IMMUNE_LOG_LEVEL: INFO
+  IMMUNE_AUTH_MODE: demo
+  IMMUNE_HEARTBEAT_DIR: /tmp/immune
+  IMMUNE_DATABASE_URL: postgresql+psycopg://immune:${POSTGRES_PASSWORD:-local-demo-password-not-a-secret}@postgres:5432/immune
+
+x-api-image: &api-image
+  build:
+    context: .
+    dockerfile: Dockerfile
+  image: immune:phase0
+
+services:
+  postgres:
+    image: postgres:16.4-alpine
+    environment:
+      POSTGRES_USER: immune
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-demo-password-not-a-secret}
+      POSTGRES_DB: immune
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - immune-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U immune -d immune"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+    restart: unless-stopped
+    init: true
+
+  migrate:
+    <<: *api-image
+    command: ["alembic", "upgrade", "head"]
+    environment: *common-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    init: true
+
+  api:
+    <<: *api-image
+    command: ["uvicorn", "immune.adapters.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--log-level", "warning"]
+    environment:
+      <<: *common-env
+      IMMUNE_SERVICE_NAME: immune-api
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+    restart: unless-stopped
+    init: true
+
+  worker:
+    <<: *api-image
+    command: ["python", "-m", "immune.workers.main", "--role", "worker"]
+    environment: *common-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-m", "immune.workers.healthcheck", "--role", "worker"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+    init: true
+
+  control-writer:
+    <<: *api-image
+    command: ["python", "-m", "immune.workers.main", "--role", "control-writer"]
+    environment: *common-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-m", "immune.workers.healthcheck", "--role", "control-writer"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+    init: true
+
+  simulator:
+    <<: *api-image
+    command: ["python", "-m", "immune.workers.main", "--role", "simulator"]
+    environment: *common-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-m", "immune.workers.healthcheck", "--role", "simulator"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+    init: true
+
+  ui:
+    <<: *api-image
+    command: ["python", "-m", "immune.ui.placeholder"]
+    environment:
+      IMMUNE_ENV: demo
+      IMMUNE_UI_PORT: "8501"
+    ports:
+      - "127.0.0.1:8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/healthz', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 3s
+    restart: unless-stopped
+    init: true
+
+volumes:
+  immune-pgdata:

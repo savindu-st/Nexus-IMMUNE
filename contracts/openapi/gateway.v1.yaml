@@ -1,0 +1,434 @@
+openapi: 3.1.0
+info:
+  title: IMMUNE Gateway API
+  version: 1.0.0
+  description: |
+    Versioned gateway contract for event submission and operational probes.
+
+    Event syntax is normative in `contracts/events/*.v1.schema.json`; this document
+    describes the transport, errors, versioning and auth. The wire event is flat: envelope
+    fields plus the type-specific payload fields. Unknown fields are rejected.
+
+    Demo auth is explicit: `X-Immune-Demo-Role: ingest`. OIDC bearer auth is declared for
+    the pilot and is not silently insecure: a deployment configured for OIDC but without
+    an identity provider refuses ingest with `AUTH_NOT_CONFIGURED`.
+servers:
+  - url: http://localhost:8000
+    description: Local Compose skeleton
+tags:
+  - name: ingest
+  - name: ops
+paths:
+  /v1/events:
+    post:
+      tags: [ingest]
+      operationId: submitEvent
+      summary: Submit one producer event
+      description: |
+        Strict validation, idempotency and correction rules apply. A canonically identical
+        duplicate returns 200 with `duplicate: true`; a changed row with the same
+        `(run_id, source_id, source_seq)` returns 422. Control events are rejected here and
+        must come from the control writer with a bound approval.
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Event'
+            examples:
+              receipt:
+                summary: A receipt with an opaque task reference
+                value:
+                  event_id: 0192f4c1-0000-7000-8000-000000000001
+                  run_id: run-2026-01-05-a
+                  type: receipt
+                  event_class: observation
+                  occurred_at: '2026-01-05T08:15:00Z'
+                  source_id: wms.receiving
+                  source_seq: 10422
+                  schema_version: 1
+                  supersedes_event_id: null
+                  gtin: '01234567890123'
+                  lot_id: LOT-8842
+                  to_location: DOCK-1
+                  qty: '12.000'
+                  uom: EA
+                  task_id: 'hmac-sha256:abababababababababababababababababababababababababababababababab'
+      responses:
+        '202':
+          description: Event accepted and appended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventAccepted'
+        '200':
+          description: Canonical duplicate; nothing changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /healthz:
+    get:
+      tags: [ops]
+      operationId: healthz
+      summary: Liveness probe
+      security: []
+      responses:
+        '200':
+          description: Process is alive.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /readyz:
+    get:
+      tags: [ops]
+      operationId: readyz
+      summary: Readiness probe
+      description: Checks the configured database when one is configured.
+      security: []
+      responses:
+        '200':
+          description: Ready to serve.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /metrics:
+    get:
+      tags: [ops]
+      operationId: metrics
+      summary: Prometheus text exposition
+      security: []
+      responses:
+        '200':
+          description: Metrics payload.
+          content:
+            text/plain:
+              schema:
+                type: string
+components:
+  securitySchemes:
+    DemoRole:
+      type: apiKey
+      in: header
+      name: X-Immune-Demo-Role
+      description: >
+        Demo-only explicit role header. Send `ingest`. This is not a secret and is only
+        valid on a localhost-bound demo deployment.
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: OIDC access token for the pilot. Not active in Phase 0.
+  schemas:
+    Event:
+      type: object
+      description: >
+        Flat event envelope plus a type-specific payload. The committed per-type JSON
+        Schemas under contracts/events are normative for the payload; this schema describes
+        the shared envelope and common payload fields for the transport.
+      required:
+        - event_id
+        - run_id
+        - type
+        - event_class
+        - occurred_at
+        - source_id
+        - source_seq
+        - schema_version
+        - supersedes_event_id
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        run_id:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'
+        type:
+          type: string
+          enum:
+            - receipt
+            - putaway
+            - move
+            - allocate
+            - deallocate
+            - pick
+            - return
+            - count
+            - temperature
+            - adjustment
+            - quarantine
+            - release
+            - freeze
+            - unfreeze
+            - tick
+            - source_heartbeat
+            - approval
+            - rejection
+            - outcome
+        event_class:
+          type: string
+          enum: [observation, control, clock, decision]
+        occurred_at:
+          type: string
+          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$'
+        source_id:
+          type: string
+          pattern: '^[a-z][a-z0-9._-]{0,63}$'
+        source_seq:
+          type: integer
+          minimum: 0
+        schema_version:
+          type: integer
+          enum: [1]
+        supersedes_event_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        device_class:
+          type: string
+          enum: [handheld, fixed_scanner, sensor, manual]
+        task_id:
+          $ref: '#/components/schemas/HmacRef'
+        order_id:
+          $ref: '#/components/schemas/HmacRef'
+        line_id:
+          $ref: '#/components/schemas/HmacRef'
+        source_ref:
+          $ref: '#/components/schemas/HmacRef'
+        gtin:
+          type: string
+          pattern: '^[0-9]{8,14}$'
+        lot_id:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
+        serial:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
+        from_location:
+          $ref: '#/components/schemas/LocationId'
+        to_location:
+          $ref: '#/components/schemas/LocationId'
+        location:
+          $ref: '#/components/schemas/LocationId'
+        qty:
+          $ref: '#/components/schemas/PositiveQuantity'
+        observed_qty:
+          $ref: '#/components/schemas/ObservedQuantity'
+        direction:
+          type: string
+          enum: [increase, decrease]
+        uom:
+          type: string
+          enum: [EA, CASE, KG, L, M]
+        temp_c:
+          type: string
+          pattern: '^-?(?:[0-9]|[1-9][0-9])\.[0-9]{2}$'
+        expiry:
+          type: string
+          format: date
+        approval_id:
+          type: string
+          format: uuid
+        case_id:
+          type: string
+          format: uuid
+        action_level:
+          type: string
+          enum: [L3, L4]
+        action_type:
+          type: string
+          enum: [adjustment, quarantine, release, freeze, unfreeze]
+        policy_version:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9._-]{0,63}$'
+        reason_code:
+          type: string
+          enum:
+            - insufficient_evidence
+            - capacity
+            - safety
+            - expired
+            - duplicate
+            - policy
+            - count_matched
+            - count_variance
+            - wrong_location
+            - cold_chain
+            - data_gap
+            - reconciled
+        outcome:
+          type: string
+          enum: [confirmed, rejected, inconclusive, duplicate, superseded]
+      additionalProperties: true
+      example:
+        event_id: 0192f4c1-0000-7000-8000-000000000001
+        run_id: run-2026-01-05-a
+        type: receipt
+        event_class: observation
+        occurred_at: '2026-01-05T08:15:00Z'
+        source_id: wms.receiving
+        source_seq: 10422
+        schema_version: 1
+        supersedes_event_id: null
+        gtin: '01234567890123'
+        lot_id: LOT-8842
+        to_location: DOCK-1
+        qty: '12.000'
+        uom: EA
+    HmacRef:
+      type: string
+      pattern: '^hmac-sha256:[0-9a-f]{64}$'
+    LocationId:
+      type: string
+      pattern: '^[A-Z0-9][A-Z0-9._-]{0,63}$'
+    PositiveQuantity:
+      type: string
+      pattern: '^(?:[1-9][0-9]{0,14})\.[0-9]{3}$'
+    ObservedQuantity:
+      type: string
+      pattern: '^(?:0|[1-9][0-9]{0,14})\.[0-9]{3}$'
+    EventAccepted:
+      type: object
+      required: [event_id, offset, duplicate]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        offset:
+          anyOf:
+            - type: integer
+              minimum: 1
+            - type: 'null'
+        duplicate:
+          type: boolean
+      example:
+        event_id: 0192f4c1-0000-7000-8000-000000000001
+        offset: 1
+        duplicate: false
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, ready]
+        service:
+          type: string
+        version:
+          type: string
+        env:
+          type: string
+        storage:
+          type: string
+      example:
+        status: ready
+        storage: postgresql
+    Problem:
+      type: object
+      description: RFC 7807 problem details extended with a stable code and trace id.
+      required: [type, title, status, detail, instance, code, trace_id]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]*$'
+        trace_id:
+          type: string
+        invalid_fields:
+          type: array
+          items:
+            type: string
+      example:
+        type: https://immune.local/problems/invalid-event
+        title: Invalid event
+        status: 422
+        detail: The event does not satisfy the committed event contract.
+        instance: /v1/events
+        code: INVALID_EVENT
+        trace_id: 6f6d0d0e-4f7b-4f0a-8f1e-2a7f9c8c1e44
+        invalid_fields: [receipt.qty]
+  responses:
+    BadRequest:
+      description: Malformed JSON.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: Missing or invalid demo role.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: Control events cannot use the public gateway.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnsupportedMediaType:
+      description: Body is not application/json.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnprocessableEntity:
+      description: Contract violation, idempotency conflict or unresolved supersession.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    TooManyRequests:
+      description: Rate limited; retry metadata is present.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ServiceUnavailable:
+      description: Backpressure or a dependency is unavailable; retry metadata is present.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'

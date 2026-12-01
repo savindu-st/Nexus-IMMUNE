@@ -1,0 +1,18 @@
+{
+  "event_id": "0192f4c1-0000-7000-8000-000000000004",
+  "run_id": "run-2026-01-05-a",
+  "occurred_at": "2026-01-05T08:15:00Z",
+  "schema_version": 1,
+  "supersedes_event_id": null,
+  "type": "allocate",
+  "event_class": "observation",
+  "source_id": "oms.orders",
+  "source_seq": 3301,
+  "gtin": "01234567890123",
+  "lot_id": "LOT-8842",
+  "location": "BIN-B-02",
+  "order_id": "hmac-sha256:abababababababababababababababababababababababababababababababab",
+  "line_id": "hmac-sha256:abababababababababababababababababababababababababababababababab",
+  "qty": "3.000",
+  "uom": "EA"
+}

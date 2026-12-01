@@ -1,0 +1,112 @@
+{
+  "$id": "https://immune.local/contracts/run-manifest.v1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "code_version": {
+      "title": "Code Version",
+      "type": "string"
+    },
+    "config_hash": {
+      "title": "Config Hash",
+      "type": "string"
+    },
+    "container_digests": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Container Digests",
+      "type": "object"
+    },
+    "dependency_lock_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Dependency Lock Hash"
+    },
+    "event_schema_versions": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Event Schema Versions",
+      "type": "object"
+    },
+    "feature_schema_versions": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Feature Schema Versions",
+      "type": "object"
+    },
+    "feature_window_versions": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Feature Window Versions",
+      "type": "object"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "manifest_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Manifest Version",
+      "type": "integer"
+    },
+    "model_artifact_hashes": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Model Artifact Hashes",
+      "type": "object"
+    },
+    "noise_profile": {
+      "title": "Noise Profile",
+      "type": "string"
+    },
+    "noise_profile_version": {
+      "title": "Noise Profile Version",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "scenario": {
+      "title": "Scenario",
+      "type": "string"
+    },
+    "seed": {
+      "minimum": 0,
+      "title": "Seed",
+      "type": "integer"
+    },
+    "source_sequences": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Source Sequences",
+      "type": "object"
+    }
+  },
+  "required": [
+    "run_id",
+    "scenario",
+    "seed",
+    "noise_profile",
+    "noise_profile_version",
+    "config_hash",
+    "code_version"
+  ],
+  "title": "RunManifest",
+  "type": "object"
+}

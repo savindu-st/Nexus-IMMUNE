@@ -1,0 +1,98 @@
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+UV ?= uv
+PYTEST ?= $(UV) run pytest
+ALEMBIC ?= $(UV) run alembic
+COMPOSE ?= docker compose
+export PYTHONHASHSEED := 0
+export OMP_NUM_THREADS := 1
+export OPENBLAS_NUM_THREADS := 1
+export MKL_NUM_THREADS := 1
+export NUMEXPR_NUM_THREADS := 1
+
+.PHONY: help setup lock schemas lint format typecheck test-imports test-unit test-property test-contract test-golden test-api test-security test-compose-config test security migrate migrate-check test-db-invariants verify-phase0 db-local-up db-local-down compose-up compose-down compose-smoke clean
+
+help: ## Show this help
+	@awk 'BEGIN {FS = ":.*##"; printf "\nIMMUNE Phase 0 targets\n\n"} /^[a-zA-Z0-9_-]+:.*##/ {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@echo ""
+
+setup: ## Install the locked environment
+	$(UV) sync --frozen
+
+lock: ## Refresh uv.lock
+	$(UV) lock
+
+schemas: ## Regenerate committed JSON Schema files
+	$(UV) run python scripts/generate_schemas.py
+
+lint: ## Ruff lint and format check
+	$(UV) run ruff check src tests scripts
+	$(UV) run ruff format --check src tests scripts
+
+format: ## Format the tree
+	$(UV) run ruff check --fix src tests scripts
+	$(UV) run ruff format src tests scripts
+
+typecheck: ## mypy
+	$(UV) run mypy src
+
+test-imports: ## Enforce the dependency rule
+	$(UV) run lint-imports
+
+test-unit: ## Unit tests
+	$(PYTEST) -m unit
+
+test-property: ## Hypothesis property tests
+	$(PYTEST) -m property
+
+test-contract: ## Event/OpenAPI contract tests
+	$(PYTEST) -m contract
+
+test-golden: ## Canonical JSON and golden hashes
+	$(PYTEST) -m golden
+
+test-api: ## In-process API tests
+	$(PYTEST) -m api
+
+test-security: ## Privacy, forbidden-key and secret-scan tests
+	$(PYTEST) -m security
+
+test-compose-config: ## Validate the Compose file and bindings
+	$(PYTEST) -m compose tests/integration/test_compose_config.py
+
+test: test-unit test-property test-contract test-golden test-api ## All non-database tests
+
+security: test-security ## Secret scan, dependency audit and privacy tests
+	$(UV) run python scripts/check_secrets.py
+	$(UV) run pip-audit --skip-editable
+
+migrate: ## Apply migrations to IMMUNE_DATABASE_URL
+	$(ALEMBIC) upgrade head
+
+migrate-check: ## Apply migrations from an empty database and verify the head
+	$(UV) run python scripts/migrate_check.py
+
+test-db-invariants: ## Approval, audit, grant and role tests
+	$(PYTEST) -m db tests/integration/db
+
+verify-phase0: lint typecheck test-imports test migrate-check test-db-invariants security compose-smoke ## Full Phase 0 gate
+	@echo "Phase 0 verification complete."
+
+db-local-up: ## Start a throwaway local PostgreSQL and create immune_test
+	bash scripts/pg_local.sh start
+
+db-local-down: ## Stop the throwaway local PostgreSQL
+	bash scripts/pg_local.sh stop
+
+compose-up: ## Start the Compose skeleton
+	$(COMPOSE) up -d --build --wait
+
+compose-down: ## Stop the Compose skeleton
+	$(COMPOSE) down -v --remove-orphans
+
+compose-smoke: test-compose-config ## Start, probe and tear down the Compose skeleton
+	bash scripts/compose_smoke.sh
+
+clean: ## Remove caches
+	rm -rf .pytest_cache .mypy_cache .ruff_cache htmlcov .coverage coverage.xml
+	find . -type d -name __pycache__ -prune -exec rm -rf {} +

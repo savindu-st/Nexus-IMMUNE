@@ -1,0 +1,14 @@
+{
+  "event_id": "0192f4c1-0000-7000-8000-000000000018",
+  "run_id": "run-2026-01-05-a",
+  "occurred_at": "2026-01-05T08:15:00Z",
+  "schema_version": 1,
+  "supersedes_event_id": null,
+  "type": "rejection",
+  "event_class": "decision",
+  "source_id": "triage.approvals",
+  "source_seq": 102,
+  "case_id": "0192f4c1-0000-7000-8000-0000000000c1",
+  "approval_id": null,
+  "reason_code": "insufficient_evidence"
+}

@@ -1,0 +1,11 @@
+{
+  "event_id": "0192f4c1-0000-7000-8000-000000000015",
+  "run_id": "run-2026-01-05-a",
+  "occurred_at": "2026-01-05T08:15:00Z",
+  "schema_version": 1,
+  "supersedes_event_id": null,
+  "type": "tick",
+  "event_class": "clock",
+  "source_id": "clock",
+  "source_seq": 1440
+}

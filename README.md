@@ -1,0 +1,103 @@
+# IMMUNE
+
+IMMUNE is a digital immune system for inventory integrity. It watches a warehouse event
+stream, maintains an explicit belief about what is really on the shelf, raises evidence-backed
+cases, and routes them to humans. It never changes stock on its own.
+
+This repository is the **Phase 0 foundation**: contracts, domain ports, determinism harness,
+PostgreSQL safety invariants, CI, Compose skeleton and the initial ADR set. Detection, triage,
+simulation and learning behavior arrive in later phases.
+
+- Architecture (behaviour, normative): [`docs/architecture.md`](docs/architecture.md)
+- Implementation plan: [`docs/implementation-plan.md`](docs/implementation-plan.md)
+- Phase 0 execution plan: [`docs/phases/phase-0-foundation.md`](docs/phases/phase-0-foundation.md)
+- Event contract guide: [`docs/event-contract.md`](docs/event-contract.md)
+- Architecture decision records: [`docs/adr/README.md`](docs/adr/README.md)
+- Phase 0 verification report: [`docs/phases/phase-0-report.md`](docs/phases/phase-0-report.md)
+- Phase 1 backlog: [`docs/phases/phase-1-backlog.md`](docs/phases/phase-1-backlog.md)
+
+## Prerequisites
+
+- Python 3.12 (managed by `uv`; no system install required)
+- [`uv`](https://docs.astral.sh/uv/)
+- PostgreSQL 16+ for database tests, or Docker with Compose for the full skeleton
+- `make`
+
+## Quickstart
+
+```bash
+make setup          # uv sync --frozen, installs the locked environment
+make lint           # ruff check + format check
+make typecheck      # mypy
+make test           # unit, property, contract and golden suites
+make test-imports   # import-linter dependency rule
+```
+
+Start the compose skeleton (PostgreSQL, migrations, API, worker, control writer, simulator, UI):
+
+```bash
+docker compose up --build --wait
+curl -fsS localhost:8000/healthz
+curl -fsS localhost:8000/readyz
+curl -fsS localhost:8000/metrics | head
+open http://localhost:8501
+docker compose down -v
+```
+
+Database-backed checks (approval invariant, audit chain, trust boundaries):
+
+```bash
+# Any empty PostgreSQL database works. The Makefile can start a throwaway local cluster.
+make db-local-up
+make migrate-check
+make test-db-invariants
+make db-local-down
+```
+
+Full Phase 0 verification:
+
+```bash
+make verify-phase0
+```
+
+## Layout
+
+```text
+contracts/              committed JSON Schema and OpenAPI contracts
+migrations/             Alembic migrations, one branch per module
+scripts/                generators, guards and developer utilities
+src/immune/
+  domain/               pure types: events, quantities, aggregate keys
+  application/          use cases, canonical hashing and the seven ports
+  policy/               RBAC and approval eligibility (pure)
+  adapters/             API, PostgreSQL, in-memory, clock, simulator, WMS stubs
+  workers/              worker, control-writer and simulator process stubs
+  eval/                 run-manifest and replay harness helpers
+  ui/                   placeholder page; calls the API only
+  observability/        structured JSON logging and metrics
+tests/                  unit, property, contract, golden, db, api, recovery
+```
+
+Dependency direction is enforced by `import-linter`: `domain` imports nothing inside IMMUNE,
+`application` orchestrates `domain`/`policy`, adapters implement ports, and the UI calls only
+the API.
+
+## Safety invariants in this phase
+
+- Control events are rejected by a PostgreSQL trigger unless a bound, single-use approval is
+  reserved and consumed.
+- Approvals are immutable; `approval_use` is one row per approval; reuse, deletion and
+  mutation are rejected by triggers.
+- The audit log is append-only and hash-chained; updates, deletes and broken chains fail.
+- Engine roles have no grants on `sim_truth`.
+- No operator, employee, user or device identifiers and no free-text fields exist in event
+  contracts; contract tests reject them.
+
+## Development workflow
+
+Trunk-based, short-lived branches and required CI checks. Run `make help` for all targets.
+`make schemas` regenerates committed JSON Schema from the Pydantic boundary models; CI fails
+on drift.
+
+Configuration comes from the environment; copy `.env.example` for local defaults. Never commit
+secrets.

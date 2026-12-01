@@ -1,0 +1,15 @@
+{
+  "event_id": "0192f4c1-0000-7000-8000-000000000009",
+  "run_id": "run-2026-01-05-a",
+  "occurred_at": "2026-01-05T08:15:00Z",
+  "schema_version": 1,
+  "supersedes_event_id": null,
+  "type": "temperature",
+  "event_class": "observation",
+  "source_id": "sensors.cold",
+  "source_seq": 8801,
+  "lot_id": "LOT-8842",
+  "location": "COLD-1",
+  "temp_c": "-18.50",
+  "gtin": "01234567890123"
+}

@@ -1,0 +1,193 @@
+{
+  "$defs": {
+    "ActionLevel": {
+      "enum": [
+        "L3",
+        "L4"
+      ],
+      "title": "ActionLevel",
+      "type": "string"
+    },
+    "ActionType": {
+      "enum": [
+        "adjustment",
+        "quarantine",
+        "release",
+        "freeze",
+        "unfreeze"
+      ],
+      "title": "ActionType",
+      "type": "string"
+    },
+    "DeviceClass": {
+      "enum": [
+        "handheld",
+        "fixed_scanner",
+        "sensor",
+        "manual"
+      ],
+      "title": "DeviceClass",
+      "type": "string"
+    }
+  },
+  "$id": "https://immune.local/contracts/events/approval.v1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "action_level": {
+      "$ref": "#/$defs/ActionLevel"
+    },
+    "action_type": {
+      "$ref": "#/$defs/ActionType"
+    },
+    "approval_id": {
+      "format": "uuid",
+      "title": "Approval Id",
+      "type": "string"
+    },
+    "case_id": {
+      "format": "uuid",
+      "title": "Case Id",
+      "type": "string"
+    },
+    "device_class": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DeviceClass"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "event_class": {
+      "const": "decision",
+      "title": "Event Class",
+      "type": "string"
+    },
+    "event_id": {
+      "format": "uuid",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "line_id": {
+      "anyOf": [
+        {
+          "pattern": "^hmac-sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Line Id"
+    },
+    "occurred_at": {
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?Z$",
+      "title": "Occurred At",
+      "type": "string"
+    },
+    "order_id": {
+      "anyOf": [
+        {
+          "pattern": "^hmac-sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Order Id"
+    },
+    "policy_version": {
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+      "title": "Policy Version",
+      "type": "string"
+    },
+    "run_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "source_id": {
+      "pattern": "^[a-z][a-z0-9._-]{0,63}$",
+      "title": "Source Id",
+      "type": "string"
+    },
+    "source_ref": {
+      "anyOf": [
+        {
+          "pattern": "^hmac-sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Ref"
+    },
+    "source_seq": {
+      "minimum": 0,
+      "title": "Source Seq",
+      "type": "integer"
+    },
+    "supersedes_event_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Supersedes Event Id"
+    },
+    "task_id": {
+      "anyOf": [
+        {
+          "pattern": "^hmac-sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Task Id"
+    },
+    "type": {
+      "const": "approval",
+      "title": "Type",
+      "type": "string"
+    }
+  },
+  "required": [
+    "event_id",
+    "run_id",
+    "type",
+    "event_class",
+    "occurred_at",
+    "source_id",
+    "source_seq",
+    "schema_version",
+    "supersedes_event_id",
+    "case_id",
+    "approval_id",
+    "action_level",
+    "action_type",
+    "policy_version"
+  ],
+  "title": "ApprovalEvent",
+  "type": "object"
+}
