@@ -5,7 +5,7 @@
 
 **Last updated:** 2026-12-01
 **Current phase:** Phase 0 complete; Phase 1 ready to start
-**Working tree:** clean after this commit
+**Working tree:** clean-mypy follow-up uncommitted (no commit requested)
 
 ## Current status
 
@@ -59,6 +59,15 @@ Docker and the throwaway PostgreSQL cluster used for verification were stopped a
 - None.
 
 ## Change log
+
+### 2026-12-01 — Typecheck CI follow-up: remove stale-cache-dependent ignore
+
+- Removed `# type: ignore[arg-type]` from the `EventAdapter` construction. With
+  `TypeForm(EventDiscriminated)` and a clean mypy cache, the adapter type-checks without
+  suppression; the ignore was an artifact of a stale local cache.
+- Verified from a clean cache: `rm -rf .mypy_cache && make typecheck` → success.
+- Checks: Ruff clean; contract suite passed (31 tests).
+- No commit made (no explicit commit request).
 
 ### 2026-12-01 — Typecheck fix for the discriminated event adapter
 
