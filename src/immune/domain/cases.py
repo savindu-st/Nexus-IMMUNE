@@ -95,6 +95,11 @@ class EvidenceCard:
     provisional: bool
     policy_version: str
     created_at: datetime
+    state_basis: str = "provisional"
+    state_hash_version: str = "twin.v1"
+    feature_window_ids: tuple[UUID, ...] = ()
+    canonical_state_revision: int | None = None
+    finalized_at: datetime | None = None
 
     def __post_init__(self) -> None:
         if self.version < 1:
@@ -139,6 +144,7 @@ class EvidenceCard:
         def parse(value: str) -> datetime:
             return ensure_utc(datetime.fromisoformat(value.replace("Z", "+00:00")))
 
+        finalized = raw.get("finalized_at")
         return cls(
             evidence_id=UUID(str(raw["evidence_id"])),
             case_id=UUID(str(raw["case_id"])),
@@ -159,7 +165,32 @@ class EvidenceCard:
             provisional=bool(raw["provisional"]),
             policy_version=str(raw["policy_version"]),
             created_at=parse(str(raw["created_at"])),
+            state_basis=str(raw.get("state_basis", "provisional")),
+            state_hash_version=str(raw.get("state_hash_version", "twin.v1")),
+            feature_window_ids=tuple(
+                UUID(str(value)) for value in raw.get("feature_window_ids", [])
+            ),
+            canonical_state_revision=(
+                int(raw["canonical_state_revision"])
+                if raw.get("canonical_state_revision") is not None
+                else None
+            ),
+            finalized_at=parse(str(finalized)) if finalized else None,
         )
+
+    def canonical_dict_v2(self) -> dict[str, Any]:
+        """Finalized-scope canonical form (``twin.v2`` / action-log scope ``finalized``)."""
+        body = self.canonical_dict()
+        body.update(
+            {
+                "state_basis": self.state_basis,
+                "state_hash_version": self.state_hash_version,
+                "feature_window_ids": [str(value) for value in self.feature_window_ids],
+                "canonical_state_revision": self.canonical_state_revision,
+                "finalized_at": format_utc(self.finalized_at) if self.finalized_at else None,
+            }
+        )
+        return body
 
 
 @dataclass(frozen=True, slots=True)

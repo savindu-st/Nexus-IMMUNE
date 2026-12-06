@@ -1,0 +1,57 @@
+# Phase 2 reference scenario: disorder, lateness, a correction and a source outage.
+name: phase2_disorder
+version: 1
+run_id: run-2026-02-02-a
+seed: 42
+start: "2026-02-02T08:00:00Z"
+horizon_hours: 8
+tick_minutes: 1
+sources:
+  wms.receiving:
+    heartbeat_minutes: 10
+    outage_start_minute: 240
+    outage_end_minute: 410
+items:
+  - kind: normal_putaway
+    gtin: "09876543210987"
+    lot_id: LOT-9001
+    dock: DOCK-1
+    bin: BIN-B-02
+    qty: "6.000"
+    receipt_at_minute: 10
+    putaway_at_minute: 20
+    source_seq: 0
+    putaway_source_seq: 5
+  - kind: phantom_receipt
+    gtin: "01234567890123"
+    lot_id: LOT-8842
+    dock: DOCK-1
+    qty: "12.000"
+    receipt_at_minute: 15
+    source_seq: 1
+  - kind: phantom_receipt
+    gtin: "11112222333344"
+    lot_id: LOT-7777
+    dock: DOCK-1
+    qty: "3.000"
+    receipt_at_minute: 230
+    source_seq: 2
+correction:
+  target_source_seq: 5
+  source_seq: 6
+  occurred_at_minute: 21
+  arrival_minute: 180
+  gtin: "09876543210987"
+  lot_id: LOT-9001
+  from_location: DOCK-1
+  to_location: BIN-B-03
+  qty: "6.000"
+out_of_order:
+  source_seq: 4
+  occurred_at_minute: 30
+  arrival_minute: 190
+  gtin: "09876543210987"
+  lot_id: LOT-9001
+  from_location: BIN-B-03
+  to_location: BIN-C-01
+  qty: "6.000"

@@ -4,20 +4,25 @@ IMMUNE is a digital immune system for inventory integrity. It watches a warehous
 stream, maintains an explicit belief about what is really on the shelf, raises evidence-backed
 cases, and routes them to humans. It never changes stock on its own.
 
-This repository has completed **Phase 0 foundation** and the **Phase 1 vertical slice**: a
-deterministic phantom-receipt scenario from simulator event through the gateway, twin,
-putaway obligation, innate rule, case, immutable evidence card, shadow-control record and
-Query API/UI, with a stable replay hash. Detection, triage and learning beyond this slice
-arrive in later phases.
+This repository has completed **Phase 0 foundation**, the **Phase 1 vertical slice** and the
+**Phase 2 event-time twin** implementation: deterministic clocks and ticks, per-source
+watermarks and source health, normalized twin aggregates, generalized obligations, late and
+out-of-order handling, bounded corrections with promotion/supersession, versioned feature
+windows, snapshot recovery and the Query API additions. Detection, triage and learning beyond
+this slice arrive in later phases.
 
 - Architecture (behaviour, normative): [`docs/architecture.md`](docs/architecture.md)
 - Implementation plan: [`docs/implementation-plan.md`](docs/implementation-plan.md)
 - Phase 0 execution plan: [`docs/phases/phase-0-foundation.md`](docs/phases/phase-0-foundation.md)
 - Event contract guide: [`docs/event-contract.md`](docs/event-contract.md)
+- Determinism and hashing: [`docs/determinism.md`](docs/determinism.md)
+- Operations runbook (Phase 2 placeholder): [`docs/runbook.md`](docs/runbook.md)
 - Architecture decision records: [`docs/adr/README.md`](docs/adr/README.md)
 - Phase 0 verification report: [`docs/phases/phase-0-report.md`](docs/phases/phase-0-report.md)
 - Phase 1 backlog: [`docs/phases/phase-1-backlog.md`](docs/phases/phase-1-backlog.md)
 - Phase 1 verification report: [`docs/phases/phase-1-report.md`](docs/phases/phase-1-report.md)
+- Phase 2 execution plan: [`docs/phases/phase-2-twin-and-time.md`](docs/phases/phase-2-twin-and-time.md)
+- Phase 2 verification report: [`docs/phases/phase-2-report.md`](docs/phases/phase-2-report.md)
 - Living progress log: [`progress.md`](progress.md)
 - Agent rules: [`AGENTS.md`](AGENTS.md)
 
@@ -37,15 +42,19 @@ make typecheck      # mypy
 make test           # unit, property, contract and golden suites
 make test-imports   # import-linter dependency rule
 make demo           # Phase 1 phantom-receipt slice (in memory, deterministic)
+make demo-phase2    # Phase 2 disorder, correction and source-gap scenario
 ```
 
-The demo prints the canonical action-log hash. Two runs of the same scenario must print the
-same value; `make test-golden` pins it as a fixture. With `IMMUNE_DATABASE_URL` set,
-`make demo-db` runs the same slice through PostgreSQL and must produce the same hash.
+The demos print canonical action-log and state hashes. Two runs of the same scenario must
+print the same values; `make test-golden` pins the Phase 1 fixture. With
+`IMMUNE_DATABASE_URL` set, `make demo-db` and `make demo-db-phase2` run the same slices through
+PostgreSQL and must produce the same hashes.
 
 Start the compose skeleton (PostgreSQL, migrations, API, worker, control writer, simulator, UI):
 
 ```bash
+# The host PostgreSQL port defaults to 55432 so a local server on 5432 does not conflict.
+# Override with POSTGRES_PORT=... if needed.
 docker compose up --build --wait
 curl -fsS localhost:8000/healthz
 curl -fsS localhost:8000/readyz
@@ -70,6 +79,8 @@ Full Phase 0 verification:
 
 ```bash
 make verify-phase0
+make verify-phase1
+make verify-phase2   # includes recovery and perf suites; Compose is recorded separately
 ```
 
 ## Layout

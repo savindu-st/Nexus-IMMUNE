@@ -118,6 +118,54 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PlanPage'
+  /v1/runs/{run_id}/watermarks:
+    get:
+      tags: [metrics]
+      operationId: getWatermarks
+      summary: Global and per-source event-time watermarks
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Watermark, tick index, source health and gaps.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WatermarkSnapshot'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/runs/{run_id}/corrections:
+    get:
+      tags: [metrics]
+      operationId: listCorrections
+      summary: Append-only correction audit records
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Correction page; no raw payloads.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CorrectionPage'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /v1/runs/{run_id}/metrics:
     get:
       tags: [metrics]
@@ -241,6 +289,25 @@ components:
             evidence_version:
               type: integer
               minimum: 0
+            canonical_state_revision:
+              anyOf:
+                - type: integer
+                  minimum: 0
+                - type: 'null'
+            finalized_at:
+              anyOf:
+                - type: string
+                  format: date-time
+                - type: 'null'
+            superseded_by_correction_id:
+              anyOf:
+                - type: string
+                  format: uuid
+                - type: 'null'
+            plan_revision_required:
+              type: boolean
+            reconciliation_required:
+              type: boolean
           example:
             case_id: 0192f4c1-0000-7000-8000-0000000000c1
             run_id: run-2026-01-05-a
@@ -318,6 +385,27 @@ components:
           type: object
           additionalProperties:
             type: integer
+        feature_window_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        state_basis:
+          type: string
+          enum: [provisional, canonical]
+        state_hash_version:
+          type: string
+          enum: [twin.v1, twin.v2]
+        canonical_state_revision:
+          anyOf:
+            - type: integer
+              minimum: 0
+            - type: 'null'
+        finalized_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
       example:
         evidence_id: 0192f4c1-0000-7000-8000-0000000000e1
         case_id: 0192f4c1-0000-7000-8000-0000000000c1
@@ -339,6 +427,142 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/EvidenceItem'
+        next_cursor:
+          anyOf:
+            - type: string
+            - type: 'null'
+    WatermarkSource:
+      type: object
+      required: [source_id, status, event_count]
+      properties:
+        source_id:
+          type: string
+        status:
+          type: string
+          enum: [UNKNOWN, HEALTHY, SLOW, DATA_GAP]
+        last_seen:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        watermark:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        event_count:
+          type: integer
+          minimum: 0
+        lag_seconds:
+          type: number
+          minimum: 0
+      example:
+        source_id: wms.receiving
+        status: HEALTHY
+        last_seen: '2026-02-02T10:00:00Z'
+        watermark: '2026-02-02T09:45:00Z'
+        event_count: 42
+        lag_seconds: 900
+    WatermarkSnapshot:
+      type: object
+      required: [run_id, global_watermark, tick_index, sources, gaps]
+      properties:
+        run_id:
+          type: string
+        global_watermark:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        tick_index:
+          type: integer
+          minimum: -1
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/WatermarkSource'
+        gaps:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+      example:
+        run_id: run-2026-02-02-a
+        global_watermark: '2026-02-02T09:45:00Z'
+        tick_index: 120
+        sources:
+          - source_id: wms.receiving
+            status: HEALTHY
+            last_seen: '2026-02-02T10:00:00Z'
+            watermark: '2026-02-02T09:45:00Z'
+            event_count: 42
+            lag_seconds: 900
+        gaps: []
+    Correction:
+      type: object
+      required: [correction_id, run_id, trigger_event_id, reason, old_state_hash, new_state_hash, diff_hash]
+      properties:
+        correction_id:
+          type: string
+          format: uuid
+        run_id:
+          type: string
+        trigger_event_id:
+          type: string
+          format: uuid
+        superseded_event_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        reason:
+          type: string
+          enum: [late, supersedes, source_resume]
+        replay_from_key:
+          type: string
+        replay_to_key:
+          type: string
+        old_state_hash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        new_state_hash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        diff_hash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        replay_length:
+          type: integer
+          minimum: 0
+        bound_exceeded:
+          type: boolean
+        plan_revision_required:
+          type: boolean
+        reconciliation_required:
+          type: boolean
+      example:
+        correction_id: 0192f4c1-0000-7000-8000-0000000000d1
+        run_id: run-2026-02-02-a
+        trigger_event_id: 0192f4c1-0000-7000-8000-0000000000d2
+        superseded_event_id: null
+        reason: late
+        replay_from_key: '2026-02-02T08:00:00Z|clock|00000000000000000010|0192f4c1-0000-7000-8000-000000000010'
+        replay_to_key: '2026-02-02T10:00:00Z|clock|00000000000000000120|0192f4c1-0000-7000-8000-000000000120'
+        old_state_hash: 5f2d1e9c6a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d
+        new_state_hash: 6f2d1e9c6a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d
+        diff_hash: 7f2d1e9c6a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d
+        replay_length: 42
+        bound_exceeded: false
+        plan_revision_required: false
+        reconciliation_required: false
+    CorrectionPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Correction'
         next_cursor:
           anyOf:
             - type: string
@@ -434,6 +658,41 @@ components:
           type: number
         correction_rate:
           type: number
+        events_processed:
+          type: integer
+          minimum: 0
+        events_live_updated:
+          type: integer
+          minimum: 0
+        finalization_lag_p50_ms:
+          type: number
+        finalization_lag_p95_ms:
+          type: number
+        watermark_age_seconds:
+          type: number
+        correction_count:
+          type: integer
+          minimum: 0
+        replay_length:
+          type: integer
+          minimum: 0
+        snapshot_age_seconds:
+          type: number
+        notify_fallbacks:
+          type: integer
+          minimum: 0
+        open_gaps:
+          type: integer
+          minimum: 0
+        dead_letter_depth:
+          type: integer
+          minimum: 0
+        state_revision:
+          type: integer
+          minimum: 0
+        state_hash_version:
+          type: string
+          enum: [twin.v1, twin.v2]
       example:
         run_id: run-2026-01-05-a
         events_ingested: 10422

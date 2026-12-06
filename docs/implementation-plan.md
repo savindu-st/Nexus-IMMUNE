@@ -201,6 +201,11 @@ Phase 8 UI and documentation work can begin once the Query contract and case mod
 
 # Phase 2 — Twin and time
 
+**Detailed execution plan:** [`docs/phases/phase-2-twin-and-time.md`](phases/phase-2-twin-and-time.md).
+
+**Implementation status:** Implemented; evidence and the remaining PostgreSQL/Compose checks
+are recorded in [`docs/phases/phase-2-report.md`](phases/phase-2-report.md).
+
 **Goal.** Make canonical state correct and recoverable under late, out-of-order and missing input.
 
 **Depends on.** Phase 1.

@@ -244,6 +244,7 @@ class _EnvelopeFields(BaseModel):
     order_id: HmacRefField | None = None
     line_id: HmacRefField | None = None
     source_ref: HmacRefField | None = None
+    serial: SerialField | None = None
 
     @model_validator(mode="after")
     def _reject_self_supersession(self) -> _EnvelopeFields:
@@ -499,6 +500,7 @@ class Envelope(BaseModel):
     order_id: HmacRefField | None = None
     line_id: HmacRefField | None = None
     source_ref: HmacRefField | None = None
+    serial: SerialField | None = None
 
 
 def parse_event(raw: Any) -> EventPayload:

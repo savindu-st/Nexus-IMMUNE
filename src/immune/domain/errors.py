@@ -43,6 +43,13 @@ class CorrectionTargetNotFound(ContractViolation):
     http_status = 422
 
 
+class ControlCorrectionRejected(ContractViolation):
+    """A correction cannot target a control event; reconciliation is required instead."""
+
+    code = "CONTROL_CORRECTION_REJECTED"
+    http_status = 422
+
+
 class UnsupportedSchemaVersion(ContractViolation):
     """The event carries a schema version outside the N-1 support window."""
 
