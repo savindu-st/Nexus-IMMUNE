@@ -10,7 +10,7 @@ export OPENBLAS_NUM_THREADS := 1
 export MKL_NUM_THREADS := 1
 export NUMEXPR_NUM_THREADS := 1
 
-.PHONY: help setup lock schemas freeze-events lint format typecheck test-imports test-unit test-property test-contract test-golden test-api test-security test-recovery test-perf test-compose-config test security migrate migrate-check test-db-invariants demo demo-db demo-phase2 demo-db-phase2 verify-phase0 verify-phase1 verify-phase2 db-local-up db-local-down compose-up compose-down compose-smoke clean
+.PHONY: help setup lock schemas freeze-events lint format typecheck test-imports test-unit test-property test-contract test-golden test-api test-security test-recovery test-perf test-compose-config test-eval test-eval-perf test security migrate migrate-check test-db-invariants demo demo-db demo-phase2 demo-db-phase2 eval-dataset eval-demo eval-demo-db eval eval-report eval-perf eval-perf-120 verify-phase0 verify-phase1 verify-phase2 verify-phase3 db-local-up db-local-down compose-up compose-down compose-smoke clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"; printf "\nIMMUNE Phase 0 targets\n\n"} /^[a-zA-Z0-9_-]+:.*##/ {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -66,6 +66,12 @@ test-recovery: ## Phase 2 snapshot, cursor, gap and dead-letter tests
 test-perf: ## Phase 2 reference workload p95 gate
 	$(PYTEST) -m perf
 
+test-eval: ## Phase 3 evaluation spine tests
+	$(PYTEST) -m eval
+
+test-eval-perf: ## Phase 3 seven-day evaluation slice
+	$(PYTEST) -m eval_perf -q -s
+
 test-compose-config: ## Validate the Compose file and bindings
 	$(PYTEST) -m compose tests/integration/test_compose_config.py
 
@@ -96,6 +102,26 @@ demo-phase2: ## Run the Phase 2 event-time scenario in memory
 demo-db-phase2: ## Run the Phase 2 scenario against IMMUNE_DATABASE_URL
 	$(UV) run python -m immune.adapters.demo_phase2 --database-url "$$IMMUNE_DATABASE_URL" --json
 
+eval-dataset: ## Generate or reuse the Phase 3 demo dataset
+	$(UV) run python -m immune.eval dataset
+
+eval-demo: ## Generate, evaluate and report the Phase 3 demo
+	$(UV) run python -m immune.eval demo
+
+eval-demo-db: ## Run the Phase 3 demo against IMMUNE_DATABASE_URL
+	$(UV) run python -m immune.eval demo --database-url "$$IMMUNE_DATABASE_URL"
+
+eval: eval-demo ## Alias for the Phase 3 demo evaluation
+
+eval-report: ## Re-run the Phase 3 demo and write JSON/Markdown reports
+	$(UV) run python -m immune.eval demo
+
+eval-perf: ## Seven-day Phase 3 evaluation slice with timings
+	$(UV) run python -m immune.eval perf --days 7 --sku-count 100
+
+eval-perf-120: ## 120-day calibration workload with one-minute ticks
+	$(UV) run python -m immune.eval perf --days 120 --tick-minutes 1 --sku-count 400
+
 verify-phase0: lint typecheck test-imports test migrate-check test-db-invariants security compose-smoke ## Full Phase 0 gate
 	@echo "Phase 0 verification complete."
 
@@ -104,6 +130,9 @@ verify-phase1: lint typecheck test-imports test migrate-check test-db-invariants
 
 verify-phase2: lint typecheck test-imports test test-recovery test-perf migrate-check test-db-invariants security ## Phase 2 gate
 	@echo "Phase 2 verification complete (Compose recorded separately when Docker is unavailable)."
+
+verify-phase3: lint typecheck test-imports test test-eval test-eval-perf test-recovery test-perf migrate-check test-db-invariants security eval-demo ## Phase 3 gate
+	@echo "Phase 3 verification complete (Compose recorded separately when Docker is unavailable)."
 
 db-local-up: ## Start a throwaway local PostgreSQL and create immune_test
 	bash scripts/pg_local.sh start

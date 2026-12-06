@@ -129,6 +129,35 @@ jobs:
       - run: uv sync --frozen
       - run: make test-perf
 
+
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.9"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: make test-eval
+      - run: make eval-demo
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase3-reports
+          path: artifacts/reports/
+
+  eval-perf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.9"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: make test-eval-perf
+
   db:
     runs-on: ubuntu-latest
     services:
