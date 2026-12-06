@@ -1,0 +1,18 @@
+# Phase 4 detector families and candidate-rate limits (ADR-0017/0018).
+version: families.v1
+feature_schema: features.v2
+families:
+  residual_z: {enabled: true, threshold: "3.5"}
+  poisson_residual: {enabled: true, threshold: "3.0"}
+  isolation_forest: {enabled: true, max_trees: 100, seed: 17}
+  mcd: {enabled: true, min_support: 30}
+  lof: {enabled: true, min_support: 30}
+  dwell_sequence: {enabled: true, threshold: "3.0"}
+  v_detector: {enabled: false, repertoire_cap: 1000, dimensions: 5}
+candidate_rate:
+  per_zone_per_hour: 25
+  per_run_per_hour: 250
+  stage2_min_score: "2.0"
+alarm_suppression:
+  duplicate_window_minutes: 60
+  per_family_per_entity: 1

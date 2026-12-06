@@ -53,6 +53,9 @@ class ArchetypeFamily(StrEnum):
     DUPLICATE_SERIAL = "duplicate_serial"
     NEGATIVE_AVAILABLE = "negative_available"
     DATA_GAP = "data_gap"
+    RECURRING_SHRINK = "recurring_shrink"
+    EXPIRY_DRIFT = "expiry_drift"
+    QUANTITY_MISMATCH = "quantity_mismatch"
 
 
 class EvidenceReason(StrEnum):
@@ -66,6 +69,9 @@ class EvidenceReason(StrEnum):
     DUPLICATE_SERIAL = "duplicate_serial"
     NEGATIVE_AVAILABLE = "negative_available"
     DATA_GAP = "data_gap"
+    RECURRING_SHRINK = "recurring_shrink"
+    EXPIRY_DRIFT = "expiry_drift"
+    QUANTITY_MISMATCH = "quantity_mismatch"
 
 
 def case_key(run_id: str, gtin: str, location_key: str, family: ArchetypeFamily) -> str:
@@ -100,6 +106,20 @@ class EvidenceCard:
     feature_window_ids: tuple[UUID, ...] = ()
     canonical_state_revision: int | None = None
     finalized_at: datetime | None = None
+    # Phase 4 detector fields. They are serialized only when present so every Phase 1-3
+    # evidence card keeps its canonical bytes and action-log hash.
+    alarm_id: UUID | None = None
+    detector_family: str | None = None
+    detector_artifact_id: str | None = None
+    feature_schema_version: str | None = None
+    feature_versions: tuple[int, ...] = ()
+    detector_score: Decimal | None = None
+    calibrated_probability: Decimal | None = None
+    baseline_context: str | None = None
+    baseline_value: Decimal | None = None
+    shrinkage: Decimal | None = None
+    effective_sample: Decimal | None = None
+    variance_floor: Decimal | None = None
 
     def __post_init__(self) -> None:
         if self.version < 1:
@@ -112,6 +132,12 @@ class EvidenceCard:
             raise ValueError("an evidence card must reference at least one event")
         if self.qty < Decimal("0"):
             raise ValueError("evidence quantity must be non-negative")
+        if self.feature_versions and len(self.feature_versions) != len(self.feature_window_ids):
+            raise ValueError("feature window IDs and versions must have the same length")
+        if self.calibrated_probability is not None and (
+            self.calibrated_probability < Decimal("0") or self.calibrated_probability > Decimal("1")
+        ):
+            raise ValueError("calibrated_probability must be in [0, 1]")
 
     def canonical_dict(self) -> dict[str, Any]:
         return {
@@ -145,6 +171,7 @@ class EvidenceCard:
             return ensure_utc(datetime.fromisoformat(value.replace("Z", "+00:00")))
 
         finalized = raw.get("finalized_at")
+        detector = dict(raw.get("detector") or {})
         return cls(
             evidence_id=UUID(str(raw["evidence_id"])),
             case_id=UUID(str(raw["case_id"])),
@@ -176,6 +203,73 @@ class EvidenceCard:
                 else None
             ),
             finalized_at=parse(str(finalized)) if finalized else None,
+            alarm_id=(
+                UUID(str(raw["alarm_id"]))
+                if raw.get("alarm_id")
+                else (UUID(str(detector["alarm_id"])) if detector.get("alarm_id") else None)
+            ),
+            detector_family=raw.get("detector_family") or detector.get("family"),
+            detector_artifact_id=(raw.get("detector_artifact_id") or detector.get("artifact_id")),
+            feature_schema_version=(
+                raw.get("feature_schema_version") or detector.get("feature_schema_version")
+            ),
+            feature_versions=tuple(
+                int(value)
+                for value in (raw.get("feature_versions") or detector.get("feature_versions", []))
+            ),
+            detector_score=(
+                Decimal(str(raw["detector_score"]))
+                if raw.get("detector_score") is not None
+                else (
+                    Decimal(str(detector["score"])) if detector.get("score") is not None else None
+                )
+            ),
+            calibrated_probability=(
+                Decimal(str(raw["calibrated_probability"]))
+                if raw.get("calibrated_probability") is not None
+                else (
+                    Decimal(str(detector["calibrated_probability"]))
+                    if detector.get("calibrated_probability") is not None
+                    else None
+                )
+            ),
+            baseline_context=(raw.get("baseline_context") or detector.get("baseline_context")),
+            baseline_value=(
+                Decimal(str(raw["baseline_value"]))
+                if raw.get("baseline_value") is not None
+                else (
+                    Decimal(str(detector["baseline_value"]))
+                    if detector.get("baseline_value") is not None
+                    else None
+                )
+            ),
+            shrinkage=(
+                Decimal(str(raw["shrinkage"]))
+                if raw.get("shrinkage") is not None
+                else (
+                    Decimal(str(detector["shrinkage"]))
+                    if detector.get("shrinkage") is not None
+                    else None
+                )
+            ),
+            effective_sample=(
+                Decimal(str(raw["effective_sample"]))
+                if raw.get("effective_sample") is not None
+                else (
+                    Decimal(str(detector["effective_sample"]))
+                    if detector.get("effective_sample") is not None
+                    else None
+                )
+            ),
+            variance_floor=(
+                Decimal(str(raw["variance_floor"]))
+                if raw.get("variance_floor") is not None
+                else (
+                    Decimal(str(detector["variance_floor"]))
+                    if detector.get("variance_floor") is not None
+                    else None
+                )
+            ),
         )
 
     def canonical_dict_v2(self) -> dict[str, Any]:
@@ -190,6 +284,45 @@ class EvidenceCard:
                 "finalized_at": format_utc(self.finalized_at) if self.finalized_at else None,
             }
         )
+        if self.detector_family is not None:
+            body["detector"] = {
+                "alarm_id": str(self.alarm_id) if self.alarm_id else None,
+                "family": self.detector_family,
+                "artifact_id": self.detector_artifact_id,
+                "feature_schema_version": self.feature_schema_version,
+                "feature_versions": list(self.feature_versions),
+                "score": (
+                    f"{self.detector_score.quantize(Decimal('0.000001')):.6f}"
+                    if self.detector_score is not None
+                    else None
+                ),
+                "calibrated_probability": (
+                    f"{self.calibrated_probability.quantize(Decimal('0.000001')):.6f}"
+                    if self.calibrated_probability is not None
+                    else None
+                ),
+                "baseline_context": self.baseline_context,
+                "baseline_value": (
+                    f"{self.baseline_value.quantize(Decimal('0.000001')):.6f}"
+                    if self.baseline_value is not None
+                    else None
+                ),
+                "shrinkage": (
+                    f"{self.shrinkage.quantize(Decimal('0.000001')):.6f}"
+                    if self.shrinkage is not None
+                    else None
+                ),
+                "effective_sample": (
+                    f"{self.effective_sample.quantize(Decimal('0.000001')):.6f}"
+                    if self.effective_sample is not None
+                    else None
+                ),
+                "variance_floor": (
+                    f"{self.variance_floor.quantize(Decimal('0.000001')):.6f}"
+                    if self.variance_floor is not None
+                    else None
+                ),
+            }
         return body
 
 

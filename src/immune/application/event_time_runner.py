@@ -84,7 +84,11 @@ class EventTimeRunner:
         policy: TwinPolicyV2 | None = None,
         source_registry: dict[str, SourcePolicy] | None = None,
         consumer_id: str = DEFAULT_PHASE2_CONSUMER,
+        commit_interval_ticks: int = 60,
+        canonical_order: bool = False,
     ) -> None:
+        if commit_interval_ticks < 0:
+            raise ValueError("commit_interval_ticks must be non-negative")
         self._run_id = run_id
         self._scenario = scenario
         self._seed = seed
@@ -100,6 +104,7 @@ class EventTimeRunner:
         self._policy = policy
         self._registry = source_registry
         self._consumer_id = consumer_id
+        self._commit_interval_ticks = commit_interval_ticks
         self._ingestion = EventIngestionService(source, sink)
         self._cases = Phase2CaseService(case_repository, clock, policy=policy)
         self._engine = EventTimeEngine(
@@ -107,6 +112,7 @@ class EventTimeRunner:
             policy=policy,
             source_registry=source_registry,
             case_service=self._cases,
+            canonical_order=canonical_order,
         )
         self._processed_offset = 0
         self._restored = False
@@ -201,8 +207,10 @@ class EventTimeRunner:
                     )
                 self._latencies_ms.append((perf_counter() - started) * 1000.0)
                 self._processed_offset = max(self._processed_offset, record.offset)
-            bucket = self._engine.state.tick_index // 60
-            if bucket > self._window_bucket:
+            bucket = 0
+            if self._commit_interval_ticks > 0:
+                bucket = self._engine.state.tick_index // self._commit_interval_ticks
+            if self._commit_interval_ticks > 0 and bucket > self._window_bucket:
                 self._engine.build_feature_windows()
                 self._window_bucket = bucket
                 self._commit()

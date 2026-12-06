@@ -79,8 +79,10 @@ class EventTimeEngine:
         policy: TwinPolicyV2,
         source_registry: Mapping[str, SourcePolicy] | None = None,
         case_service: Phase2CaseService | None = None,
+        canonical_order: bool = False,
     ) -> None:
         self._run_id = run_id
+        self._canonical_order = canonical_order
         self._policy = policy
         self._registry = dict(source_registry or {})
         self._case_service = case_service
@@ -247,8 +249,12 @@ class EventTimeEngine:
         self._update_source(event)
         watermark = self.global_watermark()
         classification = EventClassification(
-            late=watermark is not None and event.occurred_at <= watermark,
-            out_of_order=event.source_seq < source_seq,
+            late=(
+                not self._canonical_order
+                and watermark is not None
+                and event.occurred_at <= watermark
+            ),
+            out_of_order=(not self._canonical_order and event.source_seq < source_seq),
             correction=event.supersedes_event_id is not None,
             superseded_event_id=event.supersedes_event_id,
         )
@@ -473,7 +479,7 @@ class EventTimeEngine:
     def _check_alarms_and_cases(self, tick: TickEvent) -> None:
         if self._case_service is None:
             return
-        state = self._live.state
+        state = self._state if self._canonical_order else self._live.state
         for obligation in sorted(
             state.obligations.values(), key=lambda row: (row.deadline, str(row.obligation_id))
         ):

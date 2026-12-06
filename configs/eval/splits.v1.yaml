@@ -1,0 +1,26 @@
+version: splits.v1
+splits:
+  - name: self
+    day_start: 1
+    day_end: 60
+    purpose: baseline_fitting
+    sealed: false
+    seeds: [42]
+  - name: calibration
+    day_start: 61
+    day_end: 90
+    purpose: calibration
+    sealed: false
+    seeds: [42, 43]
+  - name: detection_holdout
+    day_start: 91
+    day_end: 120
+    purpose: detection_holdout
+    sealed: true
+    seeds: [2027]
+  - name: learning_holdout
+    day_start: 121
+    day_end: 180
+    purpose: learning_holdout
+    sealed: true
+    seeds: [2028]

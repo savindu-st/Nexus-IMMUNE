@@ -133,9 +133,23 @@ reviewed commit — never by weakening the test.
 
 `immune/eval/manifest.py` records scenario, seed, noise profile and calibration version,
 config hash, code version, container digests, dependency-lock hash, model artifact hashes,
-event/feature schema versions, feature-window versions and source sequences. The skeleton is
-generated now; Phase 3 fills datasets and artifacts. `generated_at` is wall-clock and is
-excluded from the config hash.
+event/feature schema versions, feature-window versions and source sequences. Phase 3 adds
+`DatasetManifest` and `ReportManifest`:
+
+- a dataset's `manifest_hash` covers dataset ID, scenario/seed/split, scenario/noise/config/
+  split hashes, code version, lock hash, counts, file hashes, truth hash, source sequences and
+  schema/feature versions; `generated_at` is excluded;
+- a report manifest records the dataset manifest hash, truth hash, metrics hash, tolerance
+  version, noise-profile hash, code version and lock hash;
+- `truth_hash` is SHA-256 over canonical injection and episode rows, so changing one sealed
+  truth row changes the dataset truth hash.
+
+Wall-clock `generated_at` is excluded from both manifest hashes.
+
+Evaluation replays a cached dataset in canonical order (`occurred_at`, `source_id`,
+`source_seq`, `event_id`). Arrival disorder, lateness and recovery remain Phase 2 live-path
+tests; the evaluation harness uses `canonical_order=True` and occurrence-time ticks so the
+canonical result is not perturbed by delivery timing and the 10-minute budget is achievable.
 
 ## 6. Reproducibility boundary
 

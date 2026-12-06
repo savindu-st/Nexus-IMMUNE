@@ -28,6 +28,13 @@ from typing import Any, Protocol, runtime_checkable
 from uuid import UUID
 
 from immune.domain.cases import EvidenceCard, ShadowAction
+from immune.domain.detection import (
+    ArtifactManifest,
+    DetectionAlarm,
+    PromotionRecord,
+    RegistryEntry,
+)
+from immune.domain.evaluation import Episode, Injection, PhysicalBalanceRow
 from immune.domain.events import ActionType, EventPayload
 
 
@@ -409,6 +416,88 @@ class CaseRepository(Protocol):
         ...
 
     def list_shadow_actions(self, case_id: UUID) -> Sequence[ShadowAction]: ...
+
+
+@runtime_checkable
+class TruthStore(Protocol):
+    """Sealed ``sim_truth`` writer/reader used by the evaluation runner.
+
+    This is an evaluation-only repository, not one of the seven engine ports. Engine roles
+    never receive it and have no database grant on ``sim_truth``.
+    """
+
+    def save_run(
+        self,
+        *,
+        run_id: str,
+        scenario: str,
+        seed: int,
+        dataset_id: str,
+        manifest_hash: str,
+        split: str,
+    ) -> None: ...
+
+    def save_balances(self, rows: Sequence[PhysicalBalanceRow]) -> None: ...
+
+    def append_mutations(self, rows: Sequence[object]) -> None: ...
+
+    def append_injections(self, rows: Sequence[Injection]) -> None: ...
+
+    def append_episodes(self, rows: Sequence[Episode]) -> None: ...
+
+    def save_manifest(
+        self,
+        *,
+        dataset_id: str,
+        run_id: str,
+        manifest_hash: str,
+        manifest: str,
+    ) -> None: ...
+
+    def load_episodes(self, run_id: str) -> Sequence[Episode]: ...
+
+    def load_injections(self, run_id: str) -> Sequence[Injection]: ...
+
+
+@runtime_checkable
+class DetectionAlarmRepository(Protocol):
+    """Immutable Phase 4 alarm store and active detector read model."""
+
+    def save_alarm(self, alarm: DetectionAlarm) -> DetectionAlarm:
+        """Persist an immutable alarm; an identical alarm is idempotent."""
+        ...
+
+    def get_alarm(self, alarm_id: UUID) -> DetectionAlarm | None: ...
+
+    def list_alarms(
+        self, run_id: str, *, after: int = 0, limit: int = 100
+    ) -> Sequence[DetectionAlarm]: ...
+
+    def list_artifacts(self, family: str | None = None) -> Sequence[ArtifactManifest]: ...
+
+    def get_artifact(self, artifact_id: str) -> ArtifactManifest | None: ...
+
+    def save_artifact(self, manifest: ArtifactManifest) -> ArtifactManifest: ...
+
+    def active_artifact(self, family: str, scope: str = "run") -> RegistryEntry | None: ...
+
+    def promote(
+        self,
+        *,
+        family: str,
+        scope: str,
+        artifact_id: str,
+        version: str,
+        reason_code: str,
+        actor_role: str,
+        at: datetime,
+    ) -> RegistryEntry: ...
+
+    def promote_record(self, record: PromotionRecord) -> PromotionRecord: ...
+
+    def list_promotions(
+        self, family: str | None = None, scope: str = "run"
+    ) -> Sequence[PromotionRecord]: ...
 
 
 @runtime_checkable

@@ -1,0 +1,25 @@
+name: eval_legitimate
+version: 1
+run_id: eval-legitimate-a
+seed: 7
+start: "2026-03-01T00:00:00Z"
+days: 2
+tick_minutes: 5
+split: calibration
+noise_profile: profile-clean.v1
+demand:
+  mode: synthetic
+  sku_count: 16
+  receipts_per_day: 5
+  orders_per_day: 5
+  moves_per_day: 3
+  temperature_readings_per_day: 4
+  unit_value_cents: 500
+archetypes: []
+injections_per_archetype: 0
+legitimate_patterns:
+  - slow_putaway
+  - bulk_move
+  - planned_quarantine
+  - maintenance_freeze
+  - quiet_night

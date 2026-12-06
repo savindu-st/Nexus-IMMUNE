@@ -92,3 +92,125 @@ def build_manifest(
 def write_manifest(manifest: RunManifest, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(manifest.model_dump_json(indent=2) + "\n", encoding="utf-8")
+
+
+class DatasetFile(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    path: str
+    rows: int = Field(ge=0)
+    sha256: str
+    schema_version: int = Field(ge=1)
+
+
+class DatasetManifest(BaseModel):
+    """Immutable dataset manifest (Phase 3, D3.5/HARN2).
+
+    ``generated_at`` is wall clock and is excluded from ``manifest_hash``. Every other field
+    is deterministic for one ``(scenario, seed, noise_profile, split, code_version)``.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    manifest_version: Literal[1] = 1
+    dataset_id: str
+    run_id: str
+    scenario: str
+    scenario_hash: str
+    seed: int = Field(ge=0)
+    split: str
+    noise_profile: str
+    noise_profile_version: str
+    noise_profile_hash: str
+    config_hash: str
+    split_hash: str
+    tolerance_version: str
+    budget_hash: str
+    code_version: str
+    dependency_lock_hash: str | None = None
+    event_count: int = Field(ge=0)
+    tick_count: int = Field(ge=0)
+    injection_count: int = Field(ge=0)
+    episode_count: int = Field(ge=0)
+    files: tuple[DatasetFile, ...] = ()
+    truth_hash: str
+    source_sequences: dict[str, int] = Field(default_factory=dict)
+    event_schema_versions: dict[str, int] = Field(
+        default_factory=lambda: {
+            event_type.value: CURRENT_EVENT_SCHEMA_VERSION for event_type in EventType
+        }
+    )
+    feature_schema_versions: dict[str, int] = Field(default_factory=dict)
+    feature_window_versions: dict[str, int] = Field(default_factory=dict)
+    generated_at: datetime = Field(default_factory=lambda: datetime.now(tz=UTC))
+
+    def canonical_dict(self) -> dict[str, Any]:
+        payload = self.model_dump(mode="python", exclude={"generated_at"})
+        return dict(payload)
+
+    def manifest_hash(self) -> str:
+        return sha256_hex(canonical_json(self.canonical_dict()))
+
+
+class ReportManifest(BaseModel):
+    """Report-side manifest linking every aggregate to dataset and code versions."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    manifest_version: Literal[1] = 1
+    run_id: str
+    dataset_id: str
+    dataset_manifest_hash: str
+    dataset_truth_hash: str
+    split: str
+    seed: int = Field(ge=0)
+    code_version: str
+    dependency_lock_hash: str | None = None
+    config_hash: str
+    noise_profile_hash: str
+    tolerance_version: str
+    metrics_hash: str
+    generated_at: datetime = Field(default_factory=lambda: datetime.now(tz=UTC))
+
+    def canonical_dict(self) -> dict[str, Any]:
+        return dict(self.model_dump(mode="python", exclude={"generated_at"}))
+
+    def manifest_hash(self) -> str:
+        return sha256_hex(canonical_json(self.canonical_dict()))
+
+
+def read_dataset_manifest(path: Path) -> DatasetManifest:
+    return DatasetManifest.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+def write_dataset_manifest(manifest: DatasetManifest, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(manifest.model_dump_json(indent=2) + "\n", encoding="utf-8")
+
+
+def dependency_lock_hash(path: Path | None = None) -> str | None:
+    candidate = path or Path("uv.lock")
+    return hash_file(candidate) if candidate.exists() else None
+
+
+def code_version() -> str:
+    import os
+
+    return os.getenv("IMMUNE_CODE_VERSION", "dev")
+
+
+__all__ = [
+    "DatasetFile",
+    "DatasetManifest",
+    "ReportManifest",
+    "RunManifest",
+    "build_manifest",
+    "code_version",
+    "dependency_lock_hash",
+    "hash_config",
+    "hash_file",
+    "read_dataset_manifest",
+    "sha256_hex",
+    "write_dataset_manifest",
+    "write_manifest",
+]

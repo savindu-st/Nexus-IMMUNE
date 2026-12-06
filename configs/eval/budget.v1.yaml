@@ -1,0 +1,8 @@
+version: budget.v1
+count_minutes: 5
+labour_cost_cents_per_minute: 40
+blind_count_error_units: 2
+a_period_days: 30
+b_period_days: 90
+c_period_days: 365
+random_audit_minutes: 5

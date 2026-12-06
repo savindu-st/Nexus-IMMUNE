@@ -30,10 +30,12 @@ from immune.adapters.api.problems import (
 )
 from immune.adapters.api.settings import API_VERSION, Settings
 from immune.adapters.clock.system import SystemClock
+from immune.adapters.db.detection import PostgresDetectionAlarmRepository
 from immune.adapters.db.engine import create_database_engine, database_ready
 from immune.adapters.db.event_store import PostgresEventStore
 from immune.adapters.db.repositories import PostgresCaseRepository, PostgresStateRepository
 from immune.adapters.db.twin import PostgresTwinRuntimeRepository
+from immune.adapters.in_memory.detection import InMemoryDetectionAlarmRepository
 from immune.adapters.in_memory.event_log import InMemoryEventLog
 from immune.adapters.in_memory.repositories import (
     InMemoryCaseRepository,
@@ -45,11 +47,13 @@ from immune.application.ports import (
     CaseRecord,
     CaseRepository,
     Cursor,
+    DetectionAlarmRepository,
     EventSink,
     EventSource,
     TwinRuntimeRepository,
 )
 from immune.domain.cases import EvidenceCard
+from immune.domain.detection import DetectionAlarm
 from immune.domain.errors import DomainError
 from immune.domain.events import is_control_event, parse_event
 from immune.domain.ids import validate_run_id
@@ -57,6 +61,7 @@ from immune.domain.time import format_utc
 from immune.observability.logging import bind_context, clear_context, configure_logging, get_logger
 from immune.observability.metrics import (
     DATABASE_UP,
+    DETECTION_ACTIVE_ARTIFACT_AGE,
     EVENT_APPEND_LATENCY,
     EVENTS_RECEIVED,
     HTTP_LATENCY,
@@ -240,7 +245,13 @@ def _evidence_item(evidence: EvidenceCard) -> dict[str, Any]:
         "aggregate_version": evidence.aggregate_version,
         "state_hash": evidence.state_hash,
         "event_ids": [str(event_id) for event_id in evidence.event_ids],
-        "feature_window_versions": {},
+        "feature_window_versions": dict(
+            zip(
+                (str(value) for value in evidence.feature_window_ids),
+                evidence.feature_versions,
+                strict=False,
+            )
+        ),
         "feature_window_ids": [str(value) for value in evidence.feature_window_ids],
         "state_basis": evidence.state_basis,
         "state_hash_version": evidence.state_hash_version,
@@ -255,6 +266,83 @@ def _evidence_item(evidence: EvidenceCard) -> dict[str, Any]:
         "observed_at": format_utc(evidence.observed_at),
         "provisional": evidence.provisional,
         "policy_version": evidence.policy_version,
+        "detector": (
+            {
+                "alarm_id": str(evidence.alarm_id) if evidence.alarm_id else None,
+                "family": evidence.detector_family,
+                "artifact_id": evidence.detector_artifact_id,
+                "feature_schema_version": evidence.feature_schema_version,
+                "feature_versions": list(evidence.feature_versions),
+                "score": (
+                    f"{evidence.detector_score:.6f}"
+                    if evidence.detector_score is not None
+                    else None
+                ),
+                "calibrated_probability": (
+                    f"{evidence.calibrated_probability:.6f}"
+                    if evidence.calibrated_probability is not None
+                    else None
+                ),
+                "baseline_context": evidence.baseline_context,
+                "baseline_value": (
+                    f"{evidence.baseline_value:.6f}"
+                    if evidence.baseline_value is not None
+                    else None
+                ),
+                "shrinkage": f"{evidence.shrinkage:.6f}"
+                if evidence.shrinkage is not None
+                else None,
+                "effective_sample": (
+                    f"{evidence.effective_sample:.6f}"
+                    if evidence.effective_sample is not None
+                    else None
+                ),
+                "variance_floor": (
+                    f"{evidence.variance_floor:.6f}"
+                    if evidence.variance_floor is not None
+                    else None
+                ),
+            }
+            if evidence.detector_family is not None
+            else None
+        ),
+    }
+
+
+def _alarm_item(alarm: DetectionAlarm) -> dict[str, Any]:
+    result = alarm.result
+    return {
+        "alarm_id": str(alarm.alarm_id),
+        "run_id": alarm.run_id,
+        "family": result.family.value,
+        "archetype_family": result.archetype_family,
+        "reason_code": result.reason_code.value,
+        "gtin": result.gtin,
+        "location_key": result.location_key,
+        "zone_key": result.zone_key,
+        "lot_id": result.lot_id,
+        "score": f"{result.score:.6f}",
+        "threshold": f"{result.threshold:.6f}",
+        "calibrated_probability": (
+            f"{result.calibrated_probability:.6f}"
+            if result.calibrated_probability is not None
+            else None
+        ),
+        "artifact_id": result.artifact_id,
+        "feature_schema_version": result.feature_schema_version,
+        "feature_window_ids": [str(value) for value in result.feature_window_ids],
+        "feature_versions": list(result.feature_versions),
+        "context_level": result.context_level,
+        "baseline_value": f"{result.baseline_value:.6f}",
+        "shrinkage": f"{result.shrinkage:.6f}",
+        "effective_sample": f"{result.effective_sample:.6f}",
+        "variance_floor": f"{result.variance_floor:.6f}",
+        "state_revision": result.state_revision,
+        "state_hash": result.state_hash,
+        "raised_at": format_utc(alarm.raised_at),
+        "provisional": alarm.provisional,
+        "opens_case": alarm.opens_case,
+        "evidence": alarm.evidence_json(),
     }
 
 
@@ -299,6 +387,7 @@ def create_app(
     case_repository: CaseRepository | None = None,
     state_repository: Any | None = None,
     runtime_repository: TwinRuntimeRepository | None = None,
+    alarm_repository: DetectionAlarmRepository | None = None,
 ) -> FastAPI:
     resolved = settings or Settings.from_env()
     configure_logging(resolved.log_level)
@@ -331,12 +420,19 @@ def create_app(
             runtime = PostgresTwinRuntimeRepository(engine)
         else:
             runtime = InMemoryTwinRuntimeRepository()
+        if alarm_repository is not None:
+            alarms = alarm_repository
+        elif engine is not None:
+            alarms = PostgresDetectionAlarmRepository(engine)
+        else:
+            alarms = InMemoryDetectionAlarmRepository()
         app.state.settings = resolved
         app.state.engine = engine
         app.state.event_store = event_store
         app.state.case_repository = cases
         app.state.state_repository = states
         app.state.runtime_repository = runtime
+        app.state.alarm_repository = alarms
         logger.info(
             "api_started",
             extra={
@@ -708,6 +804,68 @@ def create_app(
         return {
             "items": [dict(row.canonical_dict()) for row in page],
             "next_cursor": next_cursor,
+        }
+
+    @app.get("/v1/runs/{run_id}/alarms", tags=["detection"])
+    async def list_alarms(
+        request: Request,
+        run_id: str,
+        limit: int = Query(20, ge=1, le=100),
+        cursor: str | None = None,
+        family: str | None = None,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        _validate_run_id(run_id)
+        after = _decode_offset_cursor(cursor) if cursor else 0
+        rows = await run_in_threadpool(
+            request.app.state.alarm_repository.list_alarms,
+            run_id,
+            after=after,
+            limit=limit + 1,
+        )
+        page = list(rows[:limit])
+        if family is not None:
+            page = [row for row in page if row.result.family.value == family]
+        next_cursor = _encode_offset_cursor(after + limit) if len(rows) > limit else None
+        return {"items": [_alarm_item(alarm) for alarm in page], "next_cursor": next_cursor}
+
+    @app.get("/v1/runs/{run_id}/detectors", tags=["detection"])
+    async def list_detectors(
+        request: Request,
+        run_id: str,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        _validate_run_id(run_id)
+        repository = request.app.state.alarm_repository
+        artifacts = await run_in_threadpool(repository.list_artifacts)
+        families = sorted({artifact.family for artifact in artifacts})
+        active = []
+        for name in families:
+            entry = await run_in_threadpool(repository.active_artifact, name, "run")
+            if entry is not None:
+                active.append(entry.canonical_dict())
+                DETECTION_ACTIVE_ARTIFACT_AGE.labels(name, "run").set(
+                    max(0.0, (datetime.now(tz=UTC) - entry.updated_at).total_seconds())
+                )
+        return {
+            "run_id": run_id,
+            "artifacts": [
+                {
+                    "artifact_id": artifact.artifact_id,
+                    "family": artifact.family,
+                    "version": artifact.version,
+                    "scope": artifact.scope,
+                    "feature_schema_version": artifact.feature_schema_version,
+                    "training_manifest_hash": artifact.training_manifest_hash,
+                    "training_split": artifact.training_split,
+                    "code_version": artifact.code_version,
+                    "created_at": (
+                        format_utc(artifact.created_at) if artifact.created_at else None
+                    ),
+                }
+                for artifact in artifacts
+            ],
+            "active": active,
         }
 
     @app.get("/v1/runs/{run_id}/metrics", tags=["metrics"])

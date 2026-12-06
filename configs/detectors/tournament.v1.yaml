@@ -1,0 +1,41 @@
+# Phase 4 tournament pre-registration. Hash this file before the run.
+version: tournament.v1
+preregistration: phase4.v1
+primary_metric: case_precision_injection_only
+secondary_metrics:
+  - recall
+  - latency_p50_ms
+  - latency_p95_ms
+  - brier
+  - ece
+  - alarms_per_case
+  - candidate_rate
+  - evidence_completeness
+selection_rule: >
+  A family is enabled only when its alarm-only injection precision Wilson lower bound is at
+  least 0.30, it contributes at least one matched injected episode not already matched by the
+  innate arm, and its false-positive count does not exceed its true-positive count. Arms are
+  ranked by primary precision, then recall, then lower candidate count. No family is added
+  after this file is hashed.
+minimum_positives: 3
+multiplicity:
+  method: holm_bonferroni
+  alpha: "0.05"
+arms:
+  - name: innate_only
+    families: [innate]
+  - name: stage1
+    families: [innate, residual_z, poisson_residual]
+  - name: stage1_if
+    families: [innate, residual_z, poisson_residual, isolation_forest]
+  - name: stage1_zoo
+    families: [innate, residual_z, poisson_residual, isolation_forest, mcd, lof, dwell_sequence]
+  - name: meta_ablation
+    families: [innate, residual_z, poisson_residual, isolation_forest, mcd, lof, dwell_sequence]
+    calibrator: meta
+negative_controls:
+  - random_alarms
+  - shuffled_labels
+  - detector_ablation
+seeds: [17, 23]
+resamples: 500

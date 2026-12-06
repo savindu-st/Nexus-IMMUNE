@@ -25,6 +25,7 @@ htmlcov/
 # Runtime data
 data/
 runs/
+artifacts/
 *.parquet
 *.db
 *.sqlite
