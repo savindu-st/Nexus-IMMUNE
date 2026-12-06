@@ -1,0 +1,285 @@
+"""Command-line entry point for the Phase 3 evaluation spine.
+
+``immune-eval demo`` generates (or reuses) a two-day dataset, runs the in-memory harness,
+runs the equal-budget baseline and writes JSON/Markdown reports. The holdout split is
+generated and sealed by ``immune-eval dataset --split detection_holdout`` but never
+evaluated here.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+from immune.eval.config import (
+    DEFAULT_BUDGET,
+    DEFAULT_NOISE,
+    DEFAULT_SCENARIO,
+    DEFAULT_SPLITS,
+    DEFAULT_TOLERANCES,
+    load_budget,
+    load_noise,
+    load_scenario,
+    load_splits,
+    load_tolerances,
+)
+from immune.eval.dataset import (
+    DatasetBundle,
+    generate_dataset,
+    load_dataset,
+)
+from immune.eval.harness import EvaluationResult, run_in_memory, run_postgres
+from immune.eval.query import query
+from immune.eval.report import write_report
+from immune.eval.splits import HoldoutSealedError, is_holdout, seal_dataset
+
+
+def _summary(result: EvaluationResult, paths: dict[str, Path] | None) -> dict[str, Any]:
+    payload = {
+        "dataset_id": result.dataset.dataset_id,
+        "run_id": result.dataset.run_id,
+        "storage": result.storage,
+        "cases": len(result.cases),
+        "injections": len(result.dataset.injections),
+        "episodes": len(result.dataset.episodes),
+        "injection_only": result.metrics.injection_only.metrics.to_dict(),
+        "all_truth": result.metrics.all_truth.metrics.to_dict(),
+        "baseline": result.baseline.to_dict(),
+        "action_log_hash": result.summary.action_log_hash,
+        "state_hash": result.summary.state_hash,
+    }
+    if paths:
+        payload["reports"] = {name: str(path) for name, path in paths.items()}
+    return payload
+
+
+def _run(
+    dataset: DatasetBundle,
+    *,
+    database_url: str | None,
+    out_root: Path,
+    tolerances_path: Path | None,
+    budget_path: Path | None,
+) -> tuple[EvaluationResult, dict[str, Path]]:
+    tolerances = load_tolerances(tolerances_path)
+    budget = load_budget(budget_path)
+    if database_url:
+        result = run_postgres(
+            dataset,
+            database_url=database_url,
+            tolerances=tolerances,
+            budget=budget,
+        )
+        from immune.adapters.db.engine import create_database_engine
+        from immune.adapters.db.truth import PostgresTruthStore
+        from immune.eval.truth_store import persist_truth
+
+        persist_truth(
+            PostgresTruthStore(create_database_engine(database_url)),
+            dataset,
+        )
+    else:
+        result = run_in_memory(dataset, tolerances=tolerances, budget=budget)
+    report_dir = out_root / "reports" / f"{dataset.run_id}-{dataset.dataset_id}"
+    paths = write_report(result, out_dir=report_dir, tolerances=tolerances, budget=budget)
+    return result, paths
+
+
+def _cmd_dataset(args: argparse.Namespace) -> int:
+    scenario = load_scenario(args.scenario)
+    noise = load_noise(args.noise)
+    tolerances = load_tolerances(args.tolerances)
+    budget = load_budget(args.budget)
+    splits = load_splits(args.splits)
+    if args.split:
+        scenario = replace(scenario, split=args.split)
+    if args.run_id:
+        scenario = replace(scenario, run_id=args.run_id)
+    dataset = generate_dataset(
+        scenario=scenario,
+        noise=noise,
+        tolerances=tolerances,
+        budget=budget,
+        splits=splits,
+        out_root=args.out / "datasets",
+        cache=not args.no_cache,
+    )
+    if is_holdout(dataset.scenario.split, splits):
+        seal_dataset(
+            dataset.directory,
+            dataset_id=dataset.dataset_id,
+            manifest_hash=dataset.manifest.manifest_hash(),
+            split=dataset.scenario.split,
+            splits=splits,
+        )
+    payload = {
+        "dataset_id": dataset.dataset_id,
+        "directory": str(dataset.directory),
+        "split": dataset.scenario.split,
+        "events": dataset.manifest.event_count,
+        "ticks": dataset.manifest.tick_count,
+        "injections": dataset.manifest.injection_count,
+        "episodes": dataset.manifest.episode_count,
+        "manifest_hash": dataset.manifest.manifest_hash(),
+        "truth_hash": dataset.manifest.truth_hash,
+        "sealed": is_holdout(dataset.scenario.split, splits),
+    }
+    print(json.dumps(payload, indent=2, sort_keys=True))
+    return 0
+
+
+def _cmd_demo(args: argparse.Namespace) -> int:
+    scenario = load_scenario(args.scenario)
+    if args.run_id:
+        scenario = replace(scenario, run_id=args.run_id)
+    dataset = generate_dataset(
+        scenario=scenario,
+        noise=load_noise(args.noise),
+        tolerances=load_tolerances(args.tolerances),
+        budget=load_budget(args.budget),
+        splits=load_splits(args.splits),
+        out_root=args.out / "datasets",
+        cache=not args.no_cache,
+    )
+    result, paths = _run(
+        dataset,
+        database_url=args.database_url,
+        out_root=args.out,
+        tolerances_path=args.tolerances,
+        budget_path=args.budget,
+    )
+    print(json.dumps(_summary(result, paths), indent=2, sort_keys=True))
+    return 0
+
+
+def _cmd_run(args: argparse.Namespace) -> int:
+    dataset = load_dataset(args.dataset)
+    result, paths = _run(
+        dataset,
+        database_url=args.database_url,
+        out_root=args.out,
+        tolerances_path=args.tolerances,
+        budget_path=args.budget,
+    )
+    print(json.dumps(_summary(result, paths), indent=2, sort_keys=True))
+    return 0
+
+
+def _cmd_perf(args: argparse.Namespace) -> int:
+    scenario = load_scenario(args.scenario)
+    scenario = replace(
+        scenario,
+        days=args.days,
+        tick_minutes=args.tick_minutes,
+        demand=replace(scenario.demand, sku_count=args.sku_count),
+        injections_per_archetype=args.injections_per_archetype,
+    )
+    started = time.perf_counter()
+    dataset = generate_dataset(
+        scenario=scenario,
+        noise=load_noise(args.noise),
+        tolerances=load_tolerances(args.tolerances),
+        budget=load_budget(args.budget),
+        splits=load_splits(args.splits),
+        out_root=args.out / "datasets",
+        cache=not args.no_cache,
+    )
+    generated = time.perf_counter()
+    result = run_in_memory(
+        dataset,
+        tolerances=load_tolerances(args.tolerances),
+        budget=load_budget(args.budget),
+    )
+    finished = time.perf_counter()
+    events = max(1, dataset.manifest.event_count + dataset.manifest.tick_count)
+    print(
+        json.dumps(
+            {
+                "dataset_id": dataset.dataset_id,
+                "days": scenario.days,
+                "events": dataset.manifest.event_count,
+                "ticks": dataset.manifest.tick_count,
+                "generation_seconds": round(generated - started, 3),
+                "evaluation_seconds": round(finished - generated, 3),
+                "ms_per_event_including_ticks": round((finished - generated) * 1000.0 / events, 6),
+                "action_log_hash": result.summary.action_log_hash,
+                "injection_only": result.metrics.injection_only.metrics.to_dict(),
+                "all_truth": result.metrics.all_truth.metrics.to_dict(),
+            },
+            indent=2,
+            sort_keys=True,
+        )
+    )
+    return 0
+
+
+def _cmd_query(args: argparse.Namespace) -> int:
+    rows = query(args.dataset, args.sql, matches=args.matches)
+    print(json.dumps(rows, indent=2, default=str))
+    return 0
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="IMMUNE Phase 3 evaluation spine")
+    sub = parser.add_subparsers(dest="command", required=True)
+    common = {
+        "scenario": DEFAULT_SCENARIO,
+        "noise": DEFAULT_NOISE,
+        "tolerances": DEFAULT_TOLERANCES,
+        "splits": DEFAULT_SPLITS,
+        "budget": DEFAULT_BUDGET,
+    }
+    for name in ("dataset", "demo", "perf"):
+        command = sub.add_parser(name)
+        command.add_argument("--scenario", type=Path, default=common["scenario"])
+        command.add_argument("--noise", type=Path, default=common["noise"])
+        command.add_argument("--tolerances", type=Path, default=common["tolerances"])
+        command.add_argument("--splits", type=Path, default=common["splits"])
+        command.add_argument("--budget", type=Path, default=common["budget"])
+        command.add_argument("--out", type=Path, default=Path("artifacts"))
+        command.add_argument("--run-id", default=None)
+        command.add_argument("--no-cache", action="store_true")
+        if name == "dataset":
+            command.add_argument("--split", default=None)
+            command.set_defaults(handler=_cmd_dataset)
+        elif name == "demo":
+            command.add_argument("--database-url", default=None)
+            command.set_defaults(handler=_cmd_demo)
+        else:
+            command.add_argument("--days", type=int, default=7)
+            command.add_argument("--tick-minutes", type=int, default=5)
+            command.add_argument("--sku-count", type=int, default=100)
+            command.add_argument("--injections-per-archetype", type=int, default=1)
+            command.set_defaults(handler=_cmd_perf)
+    run = sub.add_parser("run")
+    run.add_argument("--dataset", type=Path, required=True)
+    run.add_argument("--out", type=Path, default=Path("artifacts"))
+    run.add_argument("--tolerances", type=Path, default=common["tolerances"])
+    run.add_argument("--budget", type=Path, default=common["budget"])
+    run.add_argument("--database-url", default=None)
+    run.set_defaults(handler=_cmd_run)
+    query_parser = sub.add_parser("query")
+    query_parser.add_argument("--dataset", type=Path, required=True)
+    query_parser.add_argument("--matches", type=Path, default=None)
+    query_parser.add_argument("--sql", required=True)
+    query_parser.set_defaults(handler=_cmd_query)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _parser()
+    args = parser.parse_args(argv)
+    try:
+        return int(args.handler(args))
+    except HoldoutSealedError as exc:
+        print(f"holdout sealed: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
