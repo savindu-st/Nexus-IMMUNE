@@ -13,8 +13,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from immune.application.ports import AppendResult, EventSink, EventSource
-from immune.domain.errors import CorrectionTargetNotFound
-from immune.domain.events import EventPayload
+from immune.domain.errors import ControlCorrectionRejected, CorrectionTargetNotFound
+from immune.domain.events import EventClass, EventPayload
 
 
 class EventIngestionService:
@@ -30,6 +30,12 @@ class EventIngestionService:
         if target is None:
             raise CorrectionTargetNotFound(
                 "supersedes_event_id does not resolve in this run",
+                run_id=event.run_id,
+                supersedes_event_id=str(target_id),
+            )
+        if target.event.event_class == EventClass.CONTROL:
+            raise ControlCorrectionRejected(
+                "a correction cannot reverse a control event; reconciliation is required",
                 run_id=event.run_id,
                 supersedes_event_id=str(target_id),
             )

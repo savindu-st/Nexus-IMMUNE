@@ -64,7 +64,9 @@ def _badge(provisional: bool) -> str:
     return '<span class="badge final">final</span>'
 
 
-def render_index(cases: list[dict[str, Any]], run_id: str) -> str:
+def render_index(
+    cases: list[dict[str, Any]], run_id: str, gaps: list[dict[str, Any]] | None = None
+) -> str:
     rows = []
     for case in cases:
         case_id = html.escape(str(case["case_id"]))
@@ -81,11 +83,18 @@ def render_index(cases: list[dict[str, Any]], run_id: str) -> str:
         "<table><thead><tr><th>Case</th><th>Archetype</th><th>Status</th>"
         "<th>Basis</th><th>Created</th></tr></thead><tbody>" + "".join(rows) + "</tbody></table>"
         if rows
-        else "<p>No cases yet. Run <code>python -m immune.adapters.demo</code>.</p>"
+        else "<p>No cases yet. Run <code>python -m immune.adapters.demo_phase2</code>.</p>"
     )
+    gap_rows = "".join(
+        f"<li><code>{html.escape(str(gap.get('source_id')))}</code> "
+        f"{html.escape(str(gap.get('opened_at')))} → "
+        f"{html.escape(str(gap.get('closed_at') or 'open'))}</li>"
+        for gap in (gaps or [])
+    )
+    gap_block = f"<h2>Source gaps</h2><ul>{gap_rows}</ul>" if gap_rows else ""
     return _page(
         "IMMUNE — Case queue",
-        f"<p>Run <code>{html.escape(run_id)}</code></p><h2>Case queue</h2>{table}",
+        f"<p>Run <code>{html.escape(run_id)}</code></p><h2>Case queue</h2>{table}{gap_block}",
     ).decode("utf-8")
 
 
@@ -115,7 +124,9 @@ def render_case(case: dict[str, Any], evidence: list[dict[str, Any]]) -> str:
         f"<p>Key: <code>{html.escape(str(case.get('case_key') or ''))}</code><br>"
         f"Archetype: {html.escape(str(case.get('primary_archetype') or ''))}<br>"
         f"First seen: {html.escape(str(case.get('first_seen') or ''))} · "
-        f"Last seen: {html.escape(str(case.get('last_seen') or ''))}</p>"
+        f"Last seen: {html.escape(str(case.get('last_seen') or ''))}<br>"
+        f"Finalized: {html.escape(str(case.get('finalized_at') or 'not yet'))} · "
+        f"Canonical revision: {html.escape(str(case.get('canonical_state_revision') or '—'))}</p>"
         "<h2>Evidence</h2>" + ("".join(cards) or "<p>No evidence yet.</p>")
     )
     return _page(f"IMMUNE — {case['case_id']}", body).decode("utf-8")
@@ -151,7 +162,12 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/":
             try:
                 payload = _fetch_json(f"/v1/cases?run_id={RUN_ID}")
-                body = render_index(payload.get("items", []), RUN_ID).encode("utf-8")
+                try:
+                    watermarks = _fetch_json(f"/v1/runs/{RUN_ID}/watermarks")
+                    gaps = list(watermarks.get("gaps", []))
+                except (HTTPError, URLError):
+                    gaps = []
+                body = render_index(payload.get("items", []), RUN_ID, gaps).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
             except (HTTPError, URLError):

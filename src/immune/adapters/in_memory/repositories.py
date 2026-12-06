@@ -17,6 +17,7 @@ from uuid import UUID
 from immune.application.ports import (
     ArtifactRef,
     CaseRecord,
+    CorrectionRecord,
     Cursor,
     RunMetrics,
     StateSnapshot,
@@ -31,6 +32,7 @@ from immune.domain.errors import (
     CaseNotFound,
     EvidenceConflict,
 )
+from immune.domain.twin_v2 import FeatureWindow
 
 OPEN_CASE_STATUSES = frozenset({"OPEN", "TRIAGED", "AWAITING_APPROVAL", "ACTIONED"})
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
@@ -54,6 +56,11 @@ def _copy_case(case: CaseRecord, *, version: int) -> CaseRecord:
         approval_ref=case.approval_ref,
         approver_role=case.approver_role,
         evidence_version=case.evidence_version,
+        canonical_state_revision=case.canonical_state_revision,
+        finalized_at=case.finalized_at,
+        superseded_by_correction_id=case.superseded_by_correction_id,
+        plan_revision_required=case.plan_revision_required,
+        reconciliation_required=case.reconciliation_required,
     )
 
 
@@ -291,6 +298,94 @@ class InMemoryCaseRepository:
     def list_shadow_actions(self, case_id: UUID) -> Sequence[ShadowAction]:
         with self._lock:
             return tuple(self._shadow.get(case_id, []))
+
+
+class InMemoryTwinRuntimeRepository:
+    """In-memory Phase 2 runtime store; same semantics as the PostgreSQL adapter."""
+
+    def __init__(self) -> None:
+        self._runs: dict[str, dict[str, object]] = {}
+        self._corrections: dict[str, list[CorrectionRecord]] = {}
+        self._windows: dict[str, list[FeatureWindow]] = {}
+        self._dead_letters: dict[str, list[dict[str, object]]] = {}
+        self._metrics: dict[str, RunMetrics] = {}
+        self._lock = RLock()
+
+    def save_run(
+        self,
+        *,
+        run_id: str,
+        consumer_id: str,
+        last_offset: int,
+        state: Mapping[str, object],
+        state_hash: bytes,
+        canonical_key: str,
+        watermarks: Mapping[str, object],
+        corrections: Sequence[CorrectionRecord],
+        feature_windows: Sequence[FeatureWindow],
+        metrics: RunMetrics,
+    ) -> None:
+        if len(state_hash) != 32:
+            raise ValueError("state_hash must be 32 bytes")
+        with self._lock:
+            stored = deepcopy(dict(state))
+            stored["_watermarks"] = deepcopy(dict(watermarks))
+            stored["_consumer_id"] = consumer_id
+            stored["_last_offset"] = last_offset
+            stored["_canonical_key"] = canonical_key
+            self._runs[run_id] = stored
+            for correction in corrections:
+                correction_rows = self._corrections.setdefault(run_id, [])
+                if all(row.correction_id != correction.correction_id for row in correction_rows):
+                    correction_rows.append(correction)
+            for window in feature_windows:
+                window_rows = self._windows.setdefault(run_id, [])
+                if all(row.feature_window_id != window.feature_window_id for row in window_rows):
+                    window_rows.append(window)
+            self._metrics[run_id] = metrics
+
+    def load_run(self, run_id: str) -> Mapping[str, object] | None:
+        with self._lock:
+            value = self._runs.get(run_id)
+            return deepcopy(value) if value is not None else None
+
+    def load_run_metrics(self, run_id: str) -> RunMetrics | None:
+        with self._lock:
+            return self._metrics.get(run_id)
+
+    def list_corrections(
+        self, run_id: str, *, after: int = 0, limit: int = 100
+    ) -> Sequence[CorrectionRecord]:
+        with self._lock:
+            return tuple(self._corrections.get(run_id, [])[after : after + limit])
+
+    def list_feature_windows(
+        self, run_id: str, *, after: int = 0, limit: int = 1000
+    ) -> Sequence[FeatureWindow]:
+        with self._lock:
+            rows = sorted(
+                self._windows.get(run_id, []),
+                key=lambda row: (row.window_end, str(row.feature_window_id)),
+            )
+            return tuple(rows[after : after + limit])
+
+    def save_dead_letter(
+        self, *, run_id: str, event_offset: int, reason_code: str, payload_sha256: bytes
+    ) -> None:
+        if len(payload_sha256) != 32:
+            raise ValueError("payload_sha256 must be 32 bytes")
+        with self._lock:
+            self._dead_letters.setdefault(run_id, []).append(
+                {
+                    "event_offset": event_offset,
+                    "reason_code": reason_code,
+                    "payload_sha256": payload_sha256.hex(),
+                }
+            )
+
+    def dead_letter_depth(self, run_id: str) -> int:
+        with self._lock:
+            return len(self._dead_letters.get(run_id, []))
 
 
 class InMemoryArtifactStore:
