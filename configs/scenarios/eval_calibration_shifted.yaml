@@ -1,0 +1,33 @@
+# Powered Phase 4 calibration set, second seed and shifted noise profile (profile B).
+# Used only for the pre-registered seed/shift sensitivity report; never for the holdout.
+name: eval_calibration_shifted
+version: 2
+run_id: eval-calibration-b
+seed: 43
+start: "2026-04-15T00:00:00Z"
+days: 30
+tick_minutes: 1
+split: calibration
+noise_profile: profile-b.v1
+demand:
+  mode: synthetic
+  sku_count: 80
+  receipts_per_day: 20
+  orders_per_day: 30
+  moves_per_day: 10
+  temperature_readings_per_day: 12
+  unit_value_cents: 500
+archetypes:
+  - phantom_receipt
+  - wrong_location_putaway
+  - sku_substitution
+  - negative_available
+  - duplicate_serial
+  - cold_chain
+  - expiry_drift
+  - recurring_shrink
+injections_per_archetype: 30
+legitimate_patterns:
+  - slow_putaway
+  - bulk_move
+  - quiet_night
