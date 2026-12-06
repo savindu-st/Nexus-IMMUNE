@@ -91,6 +91,12 @@ def main() -> int:
                 "twin.feature_window",
                 "twin.correction",
                 "twin.source_health",
+                "sim_truth.run",
+                "sim_truth.physical_balance",
+                "sim_truth.physical_balance_event",
+                "sim_truth.injection",
+                "sim_truth.episode",
+                "sim_truth.dataset_manifest",
             ]
             for relation in required:
                 if connection.execute("SELECT to_regclass(%s)", (relation,)).fetchone()[0] is None:
