@@ -470,6 +470,8 @@ Separating the truth schema prevents the most damaging failure in a simulated ML
 
 ## 6. Detection
 
+**Implementation protocol:** [`detection.md`](detection.md) (Phase 4); ADR-0017/0018.
+
 ### 6.1 Stage 0: innate rules (in the twin, per event)
 
 - Negative available (`on_hand − allocated < 0`).

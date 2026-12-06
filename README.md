@@ -5,12 +5,12 @@ stream, maintains an explicit belief about what is really on the shelf, raises e
 cases, and routes them to humans. It never changes stock on its own.
 
 This repository has completed **Phase 0 foundation**, the **Phase 1 vertical slice**, the
-**Phase 2 event-time twin** and the **Phase 3 evaluation spine**: a SimPy physical/observed
-simulator, sealed `sim_truth`, truth episodes, Parquet datasets and manifests, a deterministic
-case-to-episode matcher, precision/recall/latency with Wilson and cluster-bootstrap intervals,
-an ABC equal-budget baseline, JSON/Markdown reports, split definitions and a sealed detection
-holdout. Adaptive detectors, case triage and learning beyond this slice arrive in later
-phases.
+**Phase 2 event-time twin**, the **Phase 3 evaluation spine** and implemented the **Phase 4
+detection spine**: all §6.1 innate rules, the `features.v2` pipeline, a hierarchical
+empirical-Bayes baseline, the Stage 2 detector zoo, per-family calibration, a pre-registered
+tournament, hash-addressed artifacts, detection case persistence, a task-context adapter,
+observable expiry/shrink signals, immutable evidence/registry and Query/UI read models. Case
+triage, control and learning beyond this slice arrive in later phases.
 
 - Architecture (behaviour, normative): [`docs/architecture.md`](docs/architecture.md)
 - Implementation plan: [`docs/implementation-plan.md`](docs/implementation-plan.md)
@@ -25,10 +25,13 @@ phases.
 - Phase 2 execution plan: [`docs/phases/phase-2-twin-and-time.md`](docs/phases/phase-2-twin-and-time.md)
 - Phase 2 verification report: [`docs/phases/phase-2-report.md`](docs/phases/phase-2-report.md)
 - Phase 3 execution plan: [`docs/phases/phase-3-evaluation-spine.md`](docs/phases/phase-3-evaluation-spine.md)
+- Phase 4 execution plan: [`docs/phases/phase-4-detection.md`](docs/phases/phase-4-detection.md)
 - Evaluation protocol (normative): [`docs/evaluation.md`](docs/evaluation.md)
 - Power analysis and pre-registration: [`docs/power-analysis.md`](docs/power-analysis.md)
 - Simulator fidelity and noise sensitivity: [`docs/simulator-fidelity.md`](docs/simulator-fidelity.md)
 - Phase 3 verification report: [`docs/phases/phase-3-report.md`](docs/phases/phase-3-report.md)
+- Phase 4 verification report: [`docs/phases/phase-4-report.md`](docs/phases/phase-4-report.md)
+- Detection protocol (normative): [`docs/detection.md`](docs/detection.md)
 - Living progress log: [`progress.md`](progress.md)
 - Agent rules: [`AGENTS.md`](AGENTS.md)
 
@@ -51,6 +54,8 @@ make demo           # Phase 1 phantom-receipt slice (in memory, deterministic)
 make demo-phase2    # Phase 2 disorder, correction and source-gap scenario
 make eval-demo      # Phase 3 dataset, in-memory evaluation and JSON/Markdown reports
 make eval-demo-db   # Phase 3 dataset through PostgreSQL and the sealed truth store
+make detect-eval    # Phase 4 calibrated detection tournament and reports
+make detect-eval-powered  # 30 injected episodes per archetype
 ```
 
 The demos print canonical action-log and state hashes. Two runs of the same scenario must
@@ -75,7 +80,7 @@ docker compose down -v
 
 After changing code or migrations, rebuild the image:
 `docker compose up --build --wait` (or `docker compose build --no-cache migrate`). A
-`Can't locate revision identified by '0013'` error means the persisted database is ahead of
+`Can't locate revision identified by '0015'` error means the persisted database is ahead of
 the image's migration set; rebuild first. Do not run `docker compose down -v` unless you
 intend to delete the database volume and start from an empty database.
 
@@ -96,6 +101,7 @@ make verify-phase0
 make verify-phase1
 make verify-phase2   # includes recovery and perf suites; Compose is recorded separately
 make verify-phase3   # includes eval, eval-perf and the demo report; Compose is separate
+make verify-phase4   # detection, detection-perf and the detection tournament; Compose is separate
 ```
 
 ## Layout
@@ -110,7 +116,8 @@ src/immune/
   policy/               RBAC and approval eligibility (pure)
   adapters/             API, PostgreSQL, in-memory, clock, simulator, WMS stubs
   workers/              worker, control-writer and simulator process stubs
-  eval/                 run-manifest and replay harness helpers
+  eval/                 dataset, simulator truth, matcher, metrics and detection tournament
+  detectors/            pure innate rules, features, baseline, signals, zoo and calibration
   ui/                   placeholder page; calls the API only
   observability/        structured JSON logging and metrics
 tests/                  unit, property, contract, golden, db, api, recovery

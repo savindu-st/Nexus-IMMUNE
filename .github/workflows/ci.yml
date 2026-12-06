@@ -158,6 +158,34 @@ jobs:
       - run: uv sync --frozen
       - run: make test-eval-perf
 
+  detection:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.9"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: make test-detection
+      - run: make detect-eval
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase4-detection-reports
+          path: artifacts/reports/detection/
+
+  detection-perf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.9"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: make test-detection-perf
+
   db:
     runs-on: ubuntu-latest
     services:

@@ -21,6 +21,8 @@ dependencies = [
   "pydantic>=2.10,<3",
   "pyyaml>=6.0,<7",
   "rfc8785>=0.1.4,<1",
+  "scikit-learn>=1.5,<2",
+  "scipy>=1.13,<2",
   "simpy>=4.1.2",
   "sqlalchemy>=2.0.36,<3",
   "uvicorn[standard]>=0.32,<1",
@@ -92,7 +94,7 @@ module = ["rfc8785.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = ["simpy.*", "numpy.*", "duckdb.*"]
+module = ["simpy.*", "numpy.*", "duckdb.*", "sklearn.*", "scipy.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
@@ -112,6 +114,8 @@ markers = [
   "perf: Phase 2 reference-workload latency tests",
   "eval: Phase 3 evaluation spine tests",
   "eval_perf: Phase 3 evaluation performance tests",
+  "detection: Phase 4 detection tests",
+  "detection_perf: Phase 4 detection performance tests",
 ]
 filterwarnings = [
   "error::DeprecationWarning:immune.*",

@@ -10,10 +10,10 @@ export OPENBLAS_NUM_THREADS := 1
 export MKL_NUM_THREADS := 1
 export NUMEXPR_NUM_THREADS := 1
 
-.PHONY: help setup lock schemas freeze-events lint format typecheck test-imports test-unit test-property test-contract test-golden test-api test-security test-recovery test-perf test-compose-config test-eval test-eval-perf test security migrate migrate-check test-db-invariants demo demo-db demo-phase2 demo-db-phase2 eval-dataset eval-demo eval-demo-db eval eval-report eval-perf eval-perf-120 verify-phase0 verify-phase1 verify-phase2 verify-phase3 db-local-up db-local-down compose-up compose-down compose-smoke clean
+.PHONY: help setup lock schemas freeze-events lint format typecheck test-imports test-unit test-property test-contract test-golden test-api test-security test-recovery test-perf test-compose-config test-eval test-eval-perf test-detection test-detection-perf test security migrate migrate-check test-db-invariants demo demo-db demo-phase2 demo-db-phase2 eval-dataset eval-demo eval-demo-db eval eval-report eval-perf eval-perf-120 detect-eval detect-eval-powered detect-eval-shifted verify-phase0 verify-phase1 verify-phase2 verify-phase3 verify-phase4 db-local-up db-local-down compose-up compose-down compose-smoke clean
 
 help: ## Show this help
-	@awk 'BEGIN {FS = ":.*##"; printf "\nIMMUNE Phase 0 targets\n\n"} /^[a-zA-Z0-9_-]+:.*##/ {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*##"; printf "\nIMMUNE targets\n\n"} /^[a-zA-Z0-9_-]+:.*##/ {printf "  \033[36m%-24s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 	@echo ""
 
 setup: ## Install the locked environment
@@ -72,6 +72,12 @@ test-eval: ## Phase 3 evaluation spine tests
 test-eval-perf: ## Phase 3 seven-day evaluation slice
 	$(PYTEST) -m eval_perf -q -s
 
+test-detection: ## Phase 4 innate, feature, baseline, detector, calibration and tournament tests
+	$(PYTEST) -m detection
+
+test-detection-perf: ## Phase 4 detection slice with candidate rate and latency
+	$(PYTEST) -m detection_perf -q -s
+
 test-compose-config: ## Validate the Compose file and bindings
 	$(PYTEST) -m compose tests/integration/test_compose_config.py
 
@@ -122,6 +128,15 @@ eval-perf: ## Seven-day Phase 3 evaluation slice with timings
 eval-perf-120: ## 120-day calibration workload with one-minute ticks
 	$(UV) run python -m immune.eval perf --days 120 --tick-minutes 1 --sku-count 400
 
+detect-eval: ## Phase 4 detection tournament on the demo calibration dataset
+	$(UV) run python -m immune.eval detect --out artifacts
+
+detect-eval-powered: ## Phase 4 detection tournament with 30 injections per archetype
+	$(UV) run python -m immune.eval detect --scenario configs/scenarios/eval_calibration.yaml --training-scenario configs/scenarios/eval_legitimate.yaml --out artifacts
+
+detect-eval-shifted: ## Phase 4 detection on the profile-B shifted calibration seed
+	$(UV) run python -m immune.eval detect --scenario configs/scenarios/eval_calibration_shifted.yaml --noise configs/noise/profile-b.v1.yaml --training-scenario configs/scenarios/eval_legitimate.yaml --out artifacts
+
 verify-phase0: lint typecheck test-imports test migrate-check test-db-invariants security compose-smoke ## Full Phase 0 gate
 	@echo "Phase 0 verification complete."
 
@@ -133,6 +148,9 @@ verify-phase2: lint typecheck test-imports test test-recovery test-perf migrate-
 
 verify-phase3: lint typecheck test-imports test test-eval test-eval-perf test-recovery test-perf migrate-check test-db-invariants security eval-demo ## Phase 3 gate
 	@echo "Phase 3 verification complete (Compose recorded separately when Docker is unavailable)."
+
+verify-phase4: lint typecheck test-imports test test-detection test-detection-perf test-eval test-recovery test-perf migrate-check test-db-invariants security detect-eval ## Phase 4 gate
+	@echo "Phase 4 verification complete (Compose is verified separately)."
 
 db-local-up: ## Start a throwaway local PostgreSQL and create immune_test
 	bash scripts/pg_local.sh start
