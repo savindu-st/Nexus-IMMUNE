@@ -1,0 +1,11 @@
+version: profile-clean.v1
+scan_miss_rate: "0.0"
+scan_delay_minutes: 0
+duplicate_rate: "0.0"
+sensor_latency_minutes: 0
+wrong_scan_rate: "0.0"
+outage_rate: "0.0"
+outage_duration_minutes: 0
+correction_rate: "0.0"
+calibration_source: synthetic-phase3
+calibration_version: "clean"

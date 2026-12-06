@@ -1,0 +1,11 @@
+version: profile-b.v1
+scan_miss_rate: "0.08"
+scan_delay_minutes: 12
+duplicate_rate: "0.03"
+sensor_latency_minutes: 20
+wrong_scan_rate: "0.02"
+outage_rate: "0.60"
+outage_duration_minutes: 90
+correction_rate: "0.01"
+calibration_source: synthetic-phase3
+calibration_version: "1-shifted"

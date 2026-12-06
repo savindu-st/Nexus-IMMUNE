@@ -1,0 +1,31 @@
+name: eval_calibration
+version: 1
+run_id: eval-calibration-a
+seed: 42
+start: "2026-03-01T00:00:00Z"
+days: 120
+tick_minutes: 1
+split: calibration
+noise_profile: profile-a.v1
+demand:
+  mode: synthetic
+  sku_count: 400
+  receipts_per_day: 40
+  orders_per_day: 60
+  moves_per_day: 20
+  temperature_readings_per_day: 24
+  unit_value_cents: 500
+archetypes:
+  - phantom_receipt
+  - wrong_location_putaway
+  - sku_substitution
+  - negative_available
+  - duplicate_serial
+  - cold_chain
+  - expiry_drift
+  - recurring_shrink
+injections_per_archetype: 2
+legitimate_patterns:
+  - slow_putaway
+  - bulk_move
+  - quiet_night

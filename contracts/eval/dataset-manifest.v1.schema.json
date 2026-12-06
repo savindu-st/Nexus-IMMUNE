@@ -1,0 +1,202 @@
+{
+  "$defs": {
+    "DatasetFile": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "rows": {
+          "minimum": 0,
+          "title": "Rows",
+          "type": "integer"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "rows",
+        "sha256",
+        "schema_version"
+      ],
+      "title": "DatasetFile",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Immutable dataset manifest (Phase 3, D3.5/HARN2).\n\n``generated_at`` is wall clock and is excluded from ``manifest_hash``. Every other field\nis deterministic for one ``(scenario, seed, noise_profile, split, code_version)``.",
+  "properties": {
+    "budget_hash": {
+      "title": "Budget Hash",
+      "type": "string"
+    },
+    "code_version": {
+      "title": "Code Version",
+      "type": "string"
+    },
+    "config_hash": {
+      "title": "Config Hash",
+      "type": "string"
+    },
+    "dataset_id": {
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "dependency_lock_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Dependency Lock Hash"
+    },
+    "episode_count": {
+      "minimum": 0,
+      "title": "Episode Count",
+      "type": "integer"
+    },
+    "event_count": {
+      "minimum": 0,
+      "title": "Event Count",
+      "type": "integer"
+    },
+    "event_schema_versions": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Event Schema Versions",
+      "type": "object"
+    },
+    "feature_schema_versions": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Feature Schema Versions",
+      "type": "object"
+    },
+    "feature_window_versions": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Feature Window Versions",
+      "type": "object"
+    },
+    "files": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/DatasetFile"
+      },
+      "title": "Files",
+      "type": "array"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "injection_count": {
+      "minimum": 0,
+      "title": "Injection Count",
+      "type": "integer"
+    },
+    "manifest_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Manifest Version",
+      "type": "integer"
+    },
+    "noise_profile": {
+      "title": "Noise Profile",
+      "type": "string"
+    },
+    "noise_profile_hash": {
+      "title": "Noise Profile Hash",
+      "type": "string"
+    },
+    "noise_profile_version": {
+      "title": "Noise Profile Version",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "scenario": {
+      "title": "Scenario",
+      "type": "string"
+    },
+    "scenario_hash": {
+      "title": "Scenario Hash",
+      "type": "string"
+    },
+    "seed": {
+      "minimum": 0,
+      "title": "Seed",
+      "type": "integer"
+    },
+    "source_sequences": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Source Sequences",
+      "type": "object"
+    },
+    "split": {
+      "title": "Split",
+      "type": "string"
+    },
+    "split_hash": {
+      "title": "Split Hash",
+      "type": "string"
+    },
+    "tick_count": {
+      "minimum": 0,
+      "title": "Tick Count",
+      "type": "integer"
+    },
+    "tolerance_version": {
+      "title": "Tolerance Version",
+      "type": "string"
+    },
+    "truth_hash": {
+      "title": "Truth Hash",
+      "type": "string"
+    }
+  },
+  "required": [
+    "dataset_id",
+    "run_id",
+    "scenario",
+    "scenario_hash",
+    "seed",
+    "split",
+    "noise_profile",
+    "noise_profile_version",
+    "noise_profile_hash",
+    "config_hash",
+    "split_hash",
+    "tolerance_version",
+    "budget_hash",
+    "code_version",
+    "event_count",
+    "tick_count",
+    "injection_count",
+    "episode_count",
+    "truth_hash"
+  ],
+  "title": "DatasetManifest",
+  "type": "object"
+}

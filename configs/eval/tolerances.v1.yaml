@@ -1,0 +1,9 @@
+version: tolerances.v1
+quantity_ratio: "0.02"
+quantity_units: "1.000"
+cold_chain_minutes: 15
+location_mode: exact_or_zone
+pre_grace_hours: 2
+post_grace_hours: 24
+expiry_fefo_days: 7
+unit_value_cents: 500
