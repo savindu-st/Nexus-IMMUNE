@@ -178,7 +178,8 @@ maintenance, not dataset generation.
 
 ## Phase 4 handoff
 
-Signed by this report, with the conditions below:
+Phase 4 must follow [`phase-4-detection.md`](phase-4-detection.md). Signed by this report,
+with the conditions below:
 
 - [x] `docs/evaluation.md` is normative; matcher and metric definitions are accepted
       (ADR-0016).

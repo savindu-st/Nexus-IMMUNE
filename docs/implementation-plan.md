@@ -347,6 +347,16 @@ policy are recorded in [ADR-0016](adr/0016-truth-episodes-matcher-holdout.md).
 
 # Phase 4 — Detection
 
+**Detailed execution plan:** [`docs/phases/phase-4-detection.md`](phases/phase-4-detection.md).
+
+**Implementation status:** Implemented — innate rules, `features.v2`, hierarchical
+empirical-Bayes baseline, Stage 2 zoo, calibration, tournament, immutable evidence/registry,
+migrations `0014`/`0015`, Query/UI read models and reports. Verification evidence is in
+[`docs/phases/phase-4-report.md`](phases/phase-4-report.md); the detection holdout remains
+sealed. PostgreSQL and Compose checks still need a capable environment.
+
+**Normative protocol:** [`docs/detection.md`](detection.md); ADR-0017/0018.
+
 **Goal.** Produce calibrated, explainable alarms that earn their place in the tournament.
 
 **Depends on.** Phase 2 (feature windows) and Phase 3 (splits and metrics).
