@@ -1,0 +1,89 @@
+{
+  "additionalProperties": false,
+  "description": "Report-side manifest linking every aggregate to dataset and code versions.",
+  "properties": {
+    "code_version": {
+      "title": "Code Version",
+      "type": "string"
+    },
+    "config_hash": {
+      "title": "Config Hash",
+      "type": "string"
+    },
+    "dataset_id": {
+      "title": "Dataset Id",
+      "type": "string"
+    },
+    "dataset_manifest_hash": {
+      "title": "Dataset Manifest Hash",
+      "type": "string"
+    },
+    "dataset_truth_hash": {
+      "title": "Dataset Truth Hash",
+      "type": "string"
+    },
+    "dependency_lock_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Dependency Lock Hash"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "manifest_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Manifest Version",
+      "type": "integer"
+    },
+    "metrics_hash": {
+      "title": "Metrics Hash",
+      "type": "string"
+    },
+    "noise_profile_hash": {
+      "title": "Noise Profile Hash",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "seed": {
+      "minimum": 0,
+      "title": "Seed",
+      "type": "integer"
+    },
+    "split": {
+      "title": "Split",
+      "type": "string"
+    },
+    "tolerance_version": {
+      "title": "Tolerance Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "dataset_id",
+    "dataset_manifest_hash",
+    "dataset_truth_hash",
+    "split",
+    "seed",
+    "code_version",
+    "config_hash",
+    "noise_profile_hash",
+    "tolerance_version",
+    "metrics_hash"
+  ],
+  "title": "ReportManifest",
+  "type": "object"
+}

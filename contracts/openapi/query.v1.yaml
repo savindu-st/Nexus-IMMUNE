@@ -16,6 +16,7 @@ tags:
   - name: cases
   - name: plans
   - name: metrics
+  - name: detection
 paths:
   /v1/cases:
     get:
@@ -189,6 +190,56 @@ paths:
                 $ref: '#/components/schemas/RunMetrics'
         '404':
           $ref: '#/components/responses/NotFound'
+  /v1/runs/{run_id}/alarms:
+    get:
+      tags: [detection]
+      operationId: listAlarms
+      summary: Immutable Phase 4 alarms with detector evidence
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: family
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [innate, residual_z, poisson_residual, isolation_forest, mcd, lof, dwell_sequence, v_detector]
+      responses:
+        '200':
+          description: Alarm page; no truth fields.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlarmPage'
+  /v1/runs/{run_id}/detectors:
+    get:
+      tags: [detection]
+      operationId: listDetectors
+      summary: Detector artifacts and active registry pointers
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Detector artifacts and active pointers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetectorStatus'
 components:
   securitySchemes:
     DemoRole:
@@ -366,7 +417,7 @@ components:
           format: date-time
         reason_code:
           type: string
-          enum: [missing_scan, phantom_receipt, wrong_location, sku_substitution, cold_chain, duplicate_serial, negative_available, data_gap]
+          enum: [missing_scan, phantom_receipt, wrong_location, sku_substitution, cold_chain, duplicate_serial, negative_available, data_gap, recurring_shrink, expiry_drift, quantity_mismatch]
         state_revision:
           type: integer
           minimum: 0
@@ -405,6 +456,10 @@ components:
           anyOf:
             - type: string
               format: date-time
+            - type: 'null'
+        detector:
+          anyOf:
+            - $ref: '#/components/schemas/DetectorEvidence'
             - type: 'null'
       example:
         evidence_id: 0192f4c1-0000-7000-8000-0000000000e1
@@ -701,6 +756,186 @@ components:
         audit_chain_ok: true
         processing_latency_p95_ms: 41.2
         correction_rate: 0.0021
+    DetectorEvidence:
+      type: object
+      description: Detector fields attached to an immutable evidence card. No free text.
+      required: [family, artifact_id, feature_schema_version]
+      properties:
+        alarm_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        family:
+          type: string
+          enum: [innate, residual_z, poisson_residual, isolation_forest, mcd, lof, dwell_sequence, v_detector]
+        artifact_id:
+          type: string
+          minLength: 1
+        feature_schema_version:
+          type: string
+        feature_versions:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+        score:
+          anyOf:
+            - type: string
+            - type: 'null'
+        calibrated_probability:
+          anyOf:
+            - type: string
+              pattern: '^(?:0|1)(?:\.[0-9]{1,6})?$'
+            - type: 'null'
+        baseline_context:
+          anyOf:
+            - type: string
+            - type: 'null'
+        baseline_value:
+          anyOf:
+            - type: string
+            - type: 'null'
+        shrinkage:
+          anyOf:
+            - type: string
+            - type: 'null'
+        effective_sample:
+          anyOf:
+            - type: string
+            - type: 'null'
+        variance_floor:
+          anyOf:
+            - type: string
+            - type: 'null'
+    AlarmItem:
+      type: object
+      required: [alarm_id, run_id, family, archetype_family, reason_code, gtin, location_key, artifact_id, feature_window_ids, feature_versions, feature_schema_version, state_revision, state_hash, raised_at, provisional, opens_case]
+      properties:
+        alarm_id:
+          type: string
+          format: uuid
+        run_id:
+          type: string
+        family:
+          type: string
+          enum: [innate, residual_z, poisson_residual, isolation_forest, mcd, lof, dwell_sequence, v_detector]
+        archetype_family:
+          type: string
+        reason_code:
+          type: string
+          enum: [missing_scan, phantom_receipt, wrong_location, sku_substitution, cold_chain, duplicate_serial, negative_available, data_gap, recurring_shrink, expiry_drift, quantity_mismatch]
+        gtin:
+          type: string
+        location_key:
+          type: string
+        zone_key:
+          anyOf:
+            - type: string
+            - type: 'null'
+        lot_id:
+          anyOf:
+            - type: string
+            - type: 'null'
+        score:
+          type: string
+        threshold:
+          type: string
+        calibrated_probability:
+          anyOf:
+            - type: string
+            - type: 'null'
+        artifact_id:
+          type: string
+        feature_schema_version:
+          type: string
+        feature_window_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        feature_versions:
+          type: array
+          items:
+            type: integer
+        context_level:
+          type: string
+        baseline_value:
+          type: string
+        shrinkage:
+          type: string
+        effective_sample:
+          type: string
+        variance_floor:
+          type: string
+        state_revision:
+          type: integer
+          minimum: 0
+        state_hash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        raised_at:
+          type: string
+          format: date-time
+        provisional:
+          type: boolean
+        opens_case:
+          type: boolean
+        evidence:
+          type: object
+          additionalProperties: true
+    AlarmPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AlarmItem'
+        next_cursor:
+          anyOf:
+            - type: string
+            - type: 'null'
+    DetectorArtifact:
+      type: object
+      required: [artifact_id, family, version, scope, feature_schema_version, training_manifest_hash, training_split, code_version]
+      properties:
+        artifact_id:
+          type: string
+        family:
+          type: string
+        version:
+          type: string
+        scope:
+          type: string
+        feature_schema_version:
+          type: string
+        training_manifest_hash:
+          type: string
+        training_split:
+          type: string
+        code_version:
+          type: string
+        created_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+    DetectorStatus:
+      type: object
+      required: [run_id, artifacts, active]
+      properties:
+        run_id:
+          type: string
+        artifacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetectorArtifact'
+        active:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
     Problem:
       type: object
       required: [type, title, status, detail, instance, code, trace_id]

@@ -75,6 +75,46 @@ SHADOW_ACTIONS = Counter(
     registry=REGISTRY,
 )
 
+DETECTION_ALARMS = Counter(
+    "immune_detection_alarms_total",
+    "Phase 4 alarms by family, archetype and case disposition.",
+    ["family", "archetype_family", "disposition"],
+    registry=REGISTRY,
+)
+
+DETECTION_CANDIDATES = Counter(
+    "immune_detection_candidates_total",
+    "Phase 4 candidate windows admitted by stage.",
+    ["stage"],
+    registry=REGISTRY,
+)
+
+DETECTION_LATENCY = Histogram(
+    "immune_detection_scoring_seconds",
+    "Phase 4 detection pipeline scoring latency.",
+    registry=REGISTRY,
+)
+
+DETECTION_EVIDENCE_GAPS = Counter(
+    "immune_detection_evidence_gaps_total",
+    "Alarms that did not carry a complete evidence card.",
+    registry=REGISTRY,
+)
+
+DETECTION_CALIBRATION_ECE = Gauge(
+    "immune_detection_calibration_ece",
+    "Last measured per-family expected calibration error.",
+    ["family"],
+    registry=REGISTRY,
+)
+
+DETECTION_ACTIVE_ARTIFACT_AGE = Gauge(
+    "immune_detection_active_artifact_age_seconds",
+    "Age of the active artifact pointer; filled by the registry read model.",
+    ["family", "scope"],
+    registry=REGISTRY,
+)
+
 
 def render_metrics() -> bytes:
     return generate_latest(REGISTRY)

@@ -277,6 +277,14 @@ are recorded in [`docs/phases/phase-2-report.md`](phases/phase-2-report.md).
 
 # Phase 3 — Evaluation spine
 
+**Detailed execution plan:** [`docs/phases/phase-3-evaluation-spine.md`](phases/phase-3-evaluation-spine.md).
+
+**Implementation status:** Implemented. SimPy world, sealed `sim_truth` migration `0013`,
+truth episodes, Parquet datasets and manifests, matcher, metrics, ABC baseline, in-memory and
+PostgreSQL parity, reports, splits and sealed holdout. Evidence:
+[`docs/phases/phase-3-report.md`](phases/phase-3-report.md). The primary metric and holdout
+policy are recorded in [ADR-0016](adr/0016-truth-episodes-matcher-holdout.md).
+
 **Goal.** Build an honest measurement system before optimizing detection.
 
 **Depends on.** Phase 2.
@@ -319,9 +327,9 @@ are recorded in [`docs/phases/phase-2-report.md`](phases/phase-2-report.md).
 - Full simulator and truth store.
 - Matcher and baseline.
 - Generated datasets with manifests.
-- Metrics and report skeleton.
-- Draft `docs/evaluation.md`.
-- Simulator fidelity note.
+- Metrics, reports and sealed holdout.
+- Normative `docs/evaluation.md` and power analysis.
+- Simulator fidelity and sensitivity note.
 
 ### Exit criteria
 
@@ -338,6 +346,16 @@ are recorded in [`docs/phases/phase-2-report.md`](phases/phase-2-report.md).
 ---
 
 # Phase 4 — Detection
+
+**Detailed execution plan:** [`docs/phases/phase-4-detection.md`](phases/phase-4-detection.md).
+
+**Implementation status:** Implemented — innate rules, `features.v2`, hierarchical
+empirical-Bayes baseline, Stage 2 zoo, calibration, tournament, immutable evidence/registry,
+migrations `0014`/`0015`, Query/UI read models and reports. Verification evidence is in
+[`docs/phases/phase-4-report.md`](phases/phase-4-report.md); the detection holdout remains
+sealed. PostgreSQL and Compose checks still need a capable environment.
+
+**Normative protocol:** [`docs/detection.md`](detection.md); ADR-0017/0018.
 
 **Goal.** Produce calibrated, explainable alarms that earn their place in the tournament.
 

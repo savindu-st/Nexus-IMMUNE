@@ -65,7 +65,10 @@ def _badge(provisional: bool) -> str:
 
 
 def render_index(
-    cases: list[dict[str, Any]], run_id: str, gaps: list[dict[str, Any]] | None = None
+    cases: list[dict[str, Any]],
+    run_id: str,
+    gaps: list[dict[str, Any]] | None = None,
+    alarms: list[dict[str, Any]] | None = None,
 ) -> str:
     rows = []
     for case in cases:
@@ -92,9 +95,29 @@ def render_index(
         for gap in (gaps or [])
     )
     gap_block = f"<h2>Source gaps</h2><ul>{gap_rows}</ul>" if gap_rows else ""
+    alarm_rows = "".join(
+        "<tr>"
+        f"<td><code>{html.escape(str(alarm.get('family') or ''))}</code></td>"
+        f"<td>{html.escape(str(alarm.get('archetype_family') or ''))}</td>"
+        f"<td>{html.escape(str(alarm.get('gtin') or ''))}</td>"
+        f"<td>{html.escape(str(alarm.get('location_key') or ''))}</td>"
+        f"<td>{html.escape(str(alarm.get('calibrated_probability') or '—'))}</td>"
+        f"<td>{html.escape(str(alarm.get('context_level') or ''))}</td>"
+        "</tr>"
+        for alarm in (alarms or [])
+    )
+    alarm_block = (
+        "<h2>Alarms</h2><table><thead><tr><th>Family</th><th>Archetype</th><th>GTIN</th>"
+        "<th>Location</th><th>π</th><th>Baseline</th></tr></thead><tbody>"
+        + alarm_rows
+        + "</tbody></table>"
+        if alarm_rows
+        else ""
+    )
     return _page(
         "IMMUNE — Case queue",
-        f"<p>Run <code>{html.escape(run_id)}</code></p><h2>Case queue</h2>{table}{gap_block}",
+        f"<p>Run <code>{html.escape(run_id)}</code></p><h2>Case queue</h2>{table}"
+        f"{alarm_block}{gap_block}",
     ).decode("utf-8")
 
 
@@ -106,7 +129,15 @@ def render_case(case: dict[str, Any], evidence: list[dict[str, Any]]) -> str:
             f"<strong>Evidence v{int(card['version'])}</strong> "
             f"{_badge(bool(card.get('provisional')))}<br>"
             f"Reason: <code>{html.escape(str(card.get('reason_code') or ''))}</code><br>"
-            f"State revision: {int(card.get('state_revision', 0))} · "
+            + (
+                f"Detector: <code>{html.escape(str(card['detector'].get('family')))}</code> "
+                f"π {html.escape(str(card['detector'].get('calibrated_probability')))} · "
+                f"baseline {html.escape(str(card['detector'].get('baseline_context')))} · "
+                f"shrinkage {html.escape(str(card['detector'].get('shrinkage')))}<br>"
+                if card.get("detector")
+                else ""
+            )
+            + f"State revision: {int(card.get('state_revision', 0))} · "
             f"Aggregate version: {int(card.get('aggregate_version', 0))}<br>"
             f"State hash: <code>{html.escape(str(card.get('state_hash') or ''))}</code><br>"
             f"GTIN {html.escape(str(card.get('gtin') or ''))} at "
@@ -167,7 +198,12 @@ class Handler(BaseHTTPRequestHandler):
                     gaps = list(watermarks.get("gaps", []))
                 except (HTTPError, URLError):
                     gaps = []
-                body = render_index(payload.get("items", []), RUN_ID, gaps).encode("utf-8")
+                try:
+                    alarm_payload = _fetch_json(f"/v1/runs/{RUN_ID}/alarms?limit=100")
+                    alarms = list(alarm_payload.get("items", []))
+                except (HTTPError, URLError):
+                    alarms = []
+                body = render_index(payload.get("items", []), RUN_ID, gaps, alarms).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
             except (HTTPError, URLError):

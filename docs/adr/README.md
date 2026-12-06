@@ -21,6 +21,10 @@ syntax.
 | [ADR-0012](0012-clocks-watermarks.md) | Two clocks, tick ownership, watermarks and source health | Accepted |
 | [ADR-0013](0013-corrections-recovery.md) | Canonical ordering, snapshot checkpoints and correction replay | Accepted |
 | [ADR-0014](0014-normalized-twin.md) | Normalized twin storage and Phase 1 migration | Accepted |
+| [ADR-0015](0015-simulator-truth-boundary.md) | Simulator truth boundary, noise profiles and dataset contract | Accepted |
+| [ADR-0016](0016-truth-episodes-matcher-holdout.md) | Truth episodes, matcher, metrics and holdout policy | Accepted |
+| [ADR-0017](0017-detection-artifacts-and-evidence.md) | Detection boundary, immutable artifacts, registry and evidence contract | Accepted |
+| [ADR-0018](0018-baseline-calibration-tournament.md) | Baseline hierarchy, robust score, calibration and tournament | Accepted |
 
-New decisions are added as ADR-0015 onward and linked from this index. A superseded ADR keeps
+New decisions are added as ADR-0019 onward and linked from this index. A superseded ADR keeps
 its file and gains a supersession note; it is never rewritten.

@@ -3,9 +3,9 @@
 > Living project state, maintained by agents. **Every codebase change must update this
 > file in the same turn** (see `AGENTS.md`). Add newest change-log entries at the top.
 
-**Last updated:** 2026-12-06
-**Current phase:** Phase 2 complete; PostgreSQL and Compose verified, kill fault injection and branch protection remain follow-ups
-**Working tree:** Clean on `dev` (Phase 2 and Compose port fix committed)
+**Last updated:** 2026-12-07
+**Current phase:** Phase 4 complete and verified; case persistence, innate artifact, task context and expiry/shrink signals implemented
+**Working tree:** Clean on `dev` (Phase 4 detection committed)
 
 ## Current status
 
@@ -15,29 +15,59 @@
 | Phase 1 vertical slice | ✅ Complete | Phantom receipt → case/evidence/shadow, Query API/UI, stable replay hash; `docs/phases/phase-1-report.md` |
 | Phase 2 event-time twin | ✅ Implemented | Clocks/ticks, watermarks, source health, normalized twin, obligations, corrections, feature windows, recovery store, Query/UI fields; `docs/phases/phase-2-report.md` |
 | Phase 2 verification | ✅ Verified | In-memory and PostgreSQL hashes agree; 55 DB tests and empty-database migration check pass; Compose stack healthy; kill fault injection remains follow-up |
-| CI workflow | ✅ Defined | GitHub-hosted run pending; `recovery` and `perf` jobs added; branch protection still to enable |
-| Compose skeleton | ✅ Running | Seven services healthy; Postgres published on host `55432` by default; Phase 2 wiring remains Phase 8 work |
-| Database invariants | ✅ Verified | 55 DB tests pass against Compose PostgreSQL; migrations from empty reach head `0012` |
-| Documentation | ✅ Phase 2 set | ADR-0011–0014, frozen event contract, determinism, Phase 2 report |
-| Phase 3 plan | 🟨 Not started | Phase 3 handoff is in the Phase 2 report |
+| CI workflow | ✅ Defined | GitHub-hosted run pending; `eval`, `eval-perf`, `detection`, `detection-perf`, `recovery` and `perf` jobs added; branch protection still to enable |
+| Compose skeleton | ✅ Verified | `immune:phase4` built; seven services healthy; API `/healthz`, `/readyz` (`storage=postgresql`), `/metrics` with `immune_detection_*`, and UI `/healthz` all pass. The destructive `make compose-smoke` wrapper was not invoked (volume preserved); worker/control-writer/simulator remain Phase 0/8 stubs |
+| Database invariants | ✅ Verified | 69 DB tests pass against PostgreSQL on port 55432; migrations from empty reach head `0015` |
+| Documentation | ✅ Phase 4 set | ADR-0017/0018, detection protocol, Phase 4 report, README/runbook updates |
+| Phase 3 evaluation spine | ✅ Implemented | SimPy world, sealed `sim_truth`, datasets/manifests, matcher, metrics, ABC baseline, reports, splits and holdout; `docs/phases/phase-3-report.md` |
+| Phase 3 verification | ✅ Verified | 205 non-DB tests, 43 eval tests, 63 DB tests, head `0013`, in-memory/PostgreSQL parity, seven-day perf slice; Compose not run |
+| Phase 4 detection | ✅ Verified | Innate rules including expiry/shrink signals, `features.v2`, hierarchical baseline, detector zoo, calibration, tournament, hash-addressed baseline/innate artifacts, case persistence, task-context adapter, migrations `0014`/`0015`, Query/UI, reports; `docs/phases/phase-4-report.md` |
+| Phase 4 verification | ✅ Verified | 164 unit, 10 property, 34 contract, 9 golden, 25 API, 49 detection, 1 detection-perf, 44 eval, 2 recovery, 2 perf, 69 DB, security clean, head `0015`, demo 0.889/1.000, powered 0.694/0.842, shifted 0.551/0.763; Compose and live read models verified |
 
-**Verification:** `uv run ruff check src tests scripts` and `ruff format --check` passed;
-`uv run mypy src` passed (69 files); `uv run lint-imports` kept 6/6 contracts;
-`uv run pytest -m 'not db and not compose'` passed 161 tests with 56 deselected
-(55 database tests + 1 Compose config; 217 collected); `uv run pytest -m recovery` passed 2 tests;
-`uv run pytest -m perf -q -s` passed (518-event reference workload, p95 ~0.20 ms/event,
-~99–124 ms wall); 4 security tests passed, the secret scan was clean and `pip-audit`
-reported no known vulnerabilities. Against the running Compose PostgreSQL:
-`uv run pytest -m db tests/integration/db` passed **55 tests**, `scripts/migrate_check.py`
-reached head `0012` from an empty database, and `demo-phase2 --database-url` reproduced the
-same state/action hashes as in-memory (PostgreSQL p95 3.503 ms/event). `/healthz`, `/readyz`,
-`/metrics`, UI `/healthz`, watermarks, corrections, cases and metrics were probed live.
-The Phase 2 in-memory demo reproduced action-log hash
-`7d45d22e3fb3738afa6071683ed40a12673ee9278a149298dc44cbd7aa190567` and state hash
-`792126287ec935aa5f72c1ac0ed0b46fe4cea1b1660ba52d9bc770fcae125d85` (3 corrections,
-1 closed source gap, 15 feature-window versions). `make verify-phase2` and
+**Verification:** Phase 4: Ruff/format clean, mypy 104 files, import-linter 6/6; **256**
+non-DB tests, **164** unit, **49** detection, **69** DB tests, 44 eval, 2 recovery, 2 perf,
+4 security and the secret/dependency scans pass. `make verify-phase4` passed before the final
+follow-up additions; the affected suites were re-run directly (detection 49, DB 69, non-DB
+256) and migration head is `0015`. The demo tournament (`eval-demo-a`, dataset
+`ds-9a860262e8aa52c3a4b5`) produced injection-only precision 0.889 (0.565–0.980), recall 1.000
+(0.676–1.000), 8 TP / 0 FP / 0 FN / 1 unresolved, 11/11 evidence cards, baseline artifact
+`de4bd9bacb219b0986d65c2b95deb927fb5c0caecc17a85b5ade98c3e5386a60`, innate artifact
+`32121b4204d5ec1c714735f0f41c8cae860f64e878beb81fa1e69b7c79e13ac9` and feature schema
+`13b82e857cbbeff2f3268c610dce7ca0cb6887b11733126e7ef8fa42126e008a`. The powered tournament
+(`eval-calibration-a`, 240 episodes) produced precision 0.694 (0.639–0.744) and recall 0.842
+(0.790–0.882); expiry drift is 30/30 and recurring shrink 24/30. The profile-B shifted run
+(`eval-calibration-b`, 240 episodes) produced precision 0.551 (0.497–0.604) and recall 0.763
+(0.705–0.812). Both remain `underpowered=true` for the overall 300-episode interval target.
+Compose is verified: `immune:phase4` built, seven services healthy, API/UI/metrics probes pass,
+and live `/detectors` and `/alarms` return data; detection cases are persisted in PostgreSQL
+and visible through `/v1/cases`.
+Phase 3 evidence: `uv run ruff check src tests scripts` and `ruff format --check` passed;
+`uv run mypy src` passed (89 files); `uv run lint-imports` kept 6/6 contracts;
+`uv run pytest -m 'not db and not compose'` passed **205 tests** with 64 deselected
+(63 database tests + 1 Compose config); `uv run pytest -m eval` passed **43 tests**;
+`uv run pytest -m eval_perf -q -s` passed the seven-day 50-SKU slice (generation 2.65 s,
+evaluation 1.47 s, 5,363 events+ticks, 0.275 ms/event); `uv run pytest -m recovery` passed
+2 tests; `uv run pytest -m perf` passed 2 tests (Phase 2 workload and the eval slice);
+4 security tests passed, the secret scan was clean and `pip-audit` reported no known
+vulnerabilities. Against the running PostgreSQL 16 on port 55432:
+`uv run pytest -m db tests/integration/db` passed **63 tests**, `scripts/migrate_check.py`
+reached head `0013` from an empty database, and the in-memory/PostgreSQL parity run produced
+the same action-log hash `9210f89f8577458a2c265ca727824eadc1fd8f1d3e2ee2a36f34ffc21b6439a5`
+and state hash `ceabfb19374d3489e8625e08fb9eba0ea85d26ab943c3b0131ba672eff598747`.
+The Phase 3 demo produced action-log hash
+`3b9d5f92a13036fdd9b203d2c29cfc596f506455fb771c1ffb6f78b105b0b15f`, state hash
+`af75a7f33e4d641bd86c103e403d45356848841b1d7c990b3434dfe27d1f8c6b`, dataset manifest hash
+`8e2c51ca60637aca3ccad714cb322cd77100fab38c208c9ef465d79879ccf041` and truth hash
+`3bde28d6f09819ca173fb7ae26d15b00b89e32aa5c2112dbac8b90b372939a91` (8 injections,
+57 episodes, 3 cases). The detection holdout `ds-c879e431951359d8873f` is sealed with
+`SEAL.json` and an access log and has no metrics file. `make verify-phase3` and
 `make compose-smoke` were not invoked as single targets because the agent shell has no `make`
-or Docker CLI; their components and the running stack were verified directly.
+or Docker CLI. The Compose stack was nevertheless rebuilt with `docker compose up --build --wait`;
+all seven services are healthy and the API `/healthz`, `/readyz`, UI `/healthz` and `/metrics`
+probes pass.
+The 120-day performance result is recorded in the Phase 3 report: 400 SKUs and 172,801 ticks
+ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded finding
+(~27 min projected).
 
 ## Phase overview
 
@@ -46,8 +76,8 @@ or Docker CLI; their components and the running stack were verified directly.
 | 0 — Foundation | ✅ Complete |
 | 1 — Vertical slice | ✅ Complete |
 | 2 — Twin and time | ✅ Complete | In-memory/PostgreSQL parity, DB invariants and live API verified |
-| 3 — Evaluation spine | ⬜ Not started |
-| 4 — Detection | ⬜ Not started |
+| 3 — Evaluation spine | ✅ Complete — simulator, truth, matcher, metrics, baseline, reports, sealed holdout |
+| 4 — Detection | ✅ Verified — innate rules including expiry/shrink signals, features, baseline, zoo, calibration, tournament, hash-addressed artifacts, case persistence, task context, migrations `0014`/`0015`; 69 DB tests and live Compose read models pass |
 | 5 — Triage and control | ⬜ Not started |
 | 6 — Learning | ⬜ Not started |
 | 7 — Evaluation at scale | ⬜ Not started |
@@ -55,19 +85,22 @@ or Docker CLI; their components and the running stack were verified directly.
 
 ## Next
 
-1. Rebuild the API container after the Phase 2 metrics-loader fix:
-   `docker compose up -d --build api` (the running container predates the fix).
-2. Run `make verify-phase2` and `make compose-smoke` from a shell with `make` and Docker, or
-   record the direct equivalents already captured in the Phase 2 report.
-3. Exercise the pending snapshot/cursor kill test and the `BOUND_EXCEEDED` path against the real
-   adapter; record the evidence in the Phase 2 report.
-4. Enable branch protection for the required checks, including the new `recovery` and `perf`
-   jobs (`lint`, `typecheck`, `unit`, `property`, `contract`, `golden`, `db`, `recovery`,
+1. Review/sign `docs/phases/phase-4-report.md`, ADR-0017/0018 and `docs/detection.md`. The
+   make gate, Compose probes, live read models, case persistence, innate artifact, task
+   context and demo/powered/shifted tournaments are recorded; the innate arm wins on every
+   slice and the Stage 1/2 families are disabled by the pre-registered rule.
+2. Enable branch protection for the required checks (`lint`, `typecheck`, `unit`, `property`,
+   `contract`, `golden`, `db`, `eval`, `eval-perf`, `detection`, `detection-perf`, `recovery`,
    `perf`, `compose`, `security`).
-5. Start Phase 3 with the sealed truth store, matcher, ABC baseline and evaluation datasets,
-   using the Phase 2 handoff checklist.
-6. After the freeze, any event schema change needs an accepted ADR, a version bump, an
-   upcaster and a regenerated freeze manifest.
+3. Decide whether to add an all-truth physical/observed lot-expiry ledger beyond the current
+   injection truth parameters and observable corrected-expiry event; the all-truth divergence
+   sweep still reconstructs quantity and negative-available differences only.
+4. Wire a production WMS source into `JsonTaskContext` (the adapter and CLI path are shipped;
+   the simulator demo remains degraded unless a context file is supplied).
+5. Keep the detection holdout sealed until the pre-registered Phase 7 unseal record with the
+   frozen config hash.
+6. Re-run `make verify-phase4` after the final four changes if a single-target record is
+   required (the affected suites currently pass directly).
 
 ## Known limitations
 
@@ -81,7 +114,34 @@ or Docker CLI; their components and the running stack were verified directly.
 - Cases are promoted on canonical confirmation in the Phase 2 path; cooldown, reopening, full
   lifecycle and Query `/v1/plans` remain Phase 5 work. Phase 2 records the plan/reconciliation
   hooks only.
-- `sim_truth` is a schema only; truth tables and the matcher arrive in Phase 3.
+- `sim_truth` now holds Phase 3 truth tables and is sealed by grants; the detection holdout
+  is generated but intentionally not evaluated in Phase 3.
+- Phase 3 cold-chain and expiry truth episodes remain injection-only; Phase 4 adds
+  physical/observed expiry and shrink-unit truth parameters plus an observable corrected-expiry
+  event and post-shrink count. A full physical/observed lot-expiry ledger is still Phase 7/8.
+- Phase 4 detects expiry drift and recurring shrink through observable signals. Phantom-receipt
+  recall remains lower under source outages (10/30 powered), and substitution is limited by
+  the degraded simulator task context.
+- Phase 4 demo metrics are underpowered (one injection per archetype): precision 0.889 and
+  recall 1.000 injection-only, with the innate arm selected. The powered run is precision
+  0.694 and recall 0.842; shifted is 0.551 and 0.763. The 300-episode overall interval target
+  is not met, so the primary interval remains exploratory.
+- The substitution rule is active when `--task-context` supplies expected GTINs; without a
+  context file the degraded mode is explicit. The event contract remains frozen.
+- Phase 4 feature vectors are referenced by content ID and persisted in reports; there is no
+  dedicated `twin.feature_vector` table. A production online scheduler must use the same
+  finalized-window and candidate contract.
+- `make verify-phase4` passed before the last four follow-up changes; the affected suites were
+  re-run directly (164 unit, 49 detection, 69 DB, 256 non-DB; head `0015`). Re-run the single
+  target for a final combined record.
+- Detection cases and evidence persist through `--database-url`; `/v1/cases` and
+  `/v1/cases/{id}/evidence` show them after the API image is rebuilt.
+- Parquet is written/read through DuckDB in this runtime because pyarrow wheels segfault with
+  the sandbox OpenSSL/`hashlib` build; the dataset contract remains Parquet + manifest +
+  SHA-256.
+- The 120-day 400-SKU/172,801-tick run completes in 8.9 min; the full ~720k-event reference
+  workload projects to ~27 min, so the 10-minute target is met for the tick-heavy reduced
+  workload but recorded as a finding for the full event volume.
 - Archive-backed rebuild beyond `max_correction_replay` and restore drills are Phase 7; Phase 2
   records `BOUND_EXCEEDED` and requires a rebuild rather than replaying unbounded history.
 - Feeds without serials populate no `twin.stock_serial` rows; `serial` is optional in the frozen
@@ -94,9 +154,364 @@ or Docker CLI; their components and the running stack were verified directly.
 
 ## Blocked
 
-- None. Verification blockers are environmental (no PostgreSQL/Docker), not design blockers.
+- None. Phase 4 is verified in memory, PostgreSQL and the live Compose stack. The detection
+  counters stay zero until a detection run is persisted with `--database-url`.
 
 ## Change log
+
+### 2026-12-07 — Phase 4 follow-ups: case persistence, innate artifact, task context, expiry/shrink
+
+- **Case/evidence persistence:** `immune-eval detect --database-url` now records alarms, cases,
+  evidence and shadow actions through `DetectionAlarmService` and the PostgreSQL case
+  repository. `record` is idempotent by alarm ID and backfills cases for alarms saved by the
+  earlier alarm-only path. Verified with `eval-demo-b`: 9 cases, 11 evidence cards, 11 alarms.
+- **Hash-addressed innate artifact:** the static rule set now has a rule/threshold content hash
+  (`32121b42…`), a registry manifest and a content-addressed file. Every innate alarm carries
+  that artifact ID instead of `innate.v1`. The manifest is dataset-independent so repeat runs
+  do not collide.
+- **Task context adapter:** added `JsonTaskContext` under `adapters/wms`, supporting a list of
+  `{run_id, task_id, gtin}` rows or a nested run/task mapping. `evaluate_detection` and
+  `immune-eval detect --task-context` wire it into the substitution rule; missing context is
+  explicitly degraded. Unit/integration tests cover the adapter and detector path.
+- **Expiry/shrink truth and signals:** expiry-drift injections now carry physical and observed
+  expiry truth parameters and emit a corrected-expiry receipt/putaway pair; recurring-shrink
+  injections carry `shrink_units` truth and emit a post-shrink count. Innate detection reports
+  `expiry_drift` on expiry changes and `recurring_shrink` on count shortfalls above the
+  count-noise threshold. The simulator truth remains in `sim_truth.injection.parameters` and
+  `physical_balance_event`; no event-contract change.
+- **Schema correction:** migration `0015` widens the Phase 1 evidence/shadow reason-code
+  constraints to include `expiry_drift`, `recurring_shrink` and `quantity_mismatch`; migration
+  `0014` had left the old eight-value checks in place. Head is now `0015`; triggers and grants
+  are unchanged.
+- **Results:** demo 0.889 precision / 1.000 recall with 11/11 complete evidence cards; powered
+  0.694 / 0.842 with expiry 30/30 and shrink 24/30; shifted 0.551 / 0.763. All eight injected
+  archetypes match in the demo. The innate arm still wins; Stage 1/2 families remain disabled.
+- **Checks:** Ruff/format clean; mypy 104 files; import-linter 6/6; 164 unit, 49 detection, 69
+  DB, 256 non-DB, 44 eval, 2 recovery, 2 perf, 4 security and secret/dependency scans pass;
+  migration head `0015`. The single `make verify-phase4` target was last run before these
+  changes; re-run it for a combined final record.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-07 — Final Phase 4 gate re-run
+
+- `make verify-phase4` passed again after the artifact read-model and content-hash fixes:
+  158 unit, 10 property, 34 contract, 9 golden, 25 API, 43 detection, detection-perf
+  (9.64 s), 43 eval, 2 recovery, 2 perf, 67 DB, 4 security, secret scan clean, `pip-audit`
+  clean, migration head `0014` and the demo tournament.
+- The Phase 4 Make target now reports Compose as verified separately instead of implying
+  Docker is unavailable.
+- Documentation and Makefile wording only; no schema or migration change. No commit made.
+
+### 2026-12-07 — Live detection read models verified
+
+- Rebuilt the API with the artifact read-model fix and verified the live Query endpoints:
+  `/v1/runs/eval-demo-a/detectors` returned HTTP 200 with both baseline artifact rows and the
+  active pointer on `b16b05081d5873ff00d5ec5fb5cb6ea1f76d67c3b7be01a1b33fd9a071532392`;
+  `/v1/runs/eval-demo-a/alarms?limit=5` returned HTTP 200 with immutable evidence, feature
+  window IDs, calibrated probabilities and templated reason codes.
+- The older `ae52ee22…` configuration-only artifact remains listed as inactive; it is
+  harmless and immutable. Detection cases are still not persisted by the CLI; `/v1/cases`
+  will not show detection cases until the DB-aware case hook is added.
+- Documentation evidence only; no source or schema change. No commit made.
+
+### 2026-12-07 — Detection read-model fix for incomplete artifact rows
+
+- The live `/v1/runs/eval-demo-a/detectors` endpoint returned 500 because DB tests had
+  inserted `twin.detector_artifact` rows with `manifest_json = '{}'`; the read model assumed
+  every row carried the full manifest. `PostgresDetectionAlarmRepository` now reads the typed
+  artifact columns and `list_artifacts` filters incomplete manifests, so test rows cannot break
+  the API.
+- The baseline registry manifest now records the full `BaselineArtifact.artifact_id` as its
+  `content_hash`; previously the registry stored the configuration-only manifest hash while
+  alarms referenced the full baseline hash. The active pointer now matches the alarm artifact.
+- Added regression coverage: artifact content-hash override, incomplete-manifest filtering,
+  and a 67th DB test. The full DB suite now passes **67 tests**.
+- Verified the fixed `/detectors` endpoint in-process with the PostgreSQL repository: HTTP 200
+  with the active baseline artifact. The running API container must be rebuilt to pick up the
+  fix (`docker compose up -d --build api`).
+- No commit made.
+
+### 2026-12-07 — Live Compose probes passed
+
+- Verified the running `immune:phase4` stack: API `/healthz` returned `{"status":"ok",
+  "service":"immune-api","version":"0.1.0","env":"demo"}`, `/readyz` returned
+  `{"status":"ready","storage":"postgresql"}`, `/metrics` exposed `immune_detection_alarms_total`,
+  `immune_detection_candidates_total`, `immune_detection_scoring_seconds`,
+  `immune_detection_evidence_gaps_total`, `immune_detection_calibration_ece` and
+  `immune_detection_active_artifact_age_seconds`, and UI `/healthz` returned
+  `{"status":"ok","service":"immune-ui"}`.
+- Compose is now recorded as **passed** for live health/metrics probes, not pending. The
+  detection counters are zero because no detection run has been persisted through the database
+  yet; alarm and detector read-model endpoints are live. The destructive `make compose-smoke`
+  wrapper was not invoked, so the database volume was preserved.
+- Documentation only; no source, schema or migration changed. No commit made.
+
+### 2026-12-07 — Phase 4 gate passed
+
+- `make verify-phase4` passed as a single target: Ruff/format, mypy (103 files), import-linter
+  6/6, 157 unit, 10 property, 34 contract, 9 golden, 25 API, 42 detection, detection-perf
+  (171 windows, 156 candidates, 155 results, 9.67 s), 43 eval, 2 recovery, 2 perf,
+  migration-from-empty (head `0014`), 66 DB tests, 4 security tests, secret scan clean,
+  `pip-audit` no known vulnerabilities and the demo tournament.
+- The gate ran against the Compose PostgreSQL at `127.0.0.1:55432/immune`; the local
+  throwaway cluster had already passed the same 66 DB tests and migration check.
+- `immune:phase4` built successfully. Live Compose API/UI health probes were not recorded after
+  the host-port conflict; Compose is therefore recorded separately as pending, which the Phase
+  4 report explicitly allows. Re-run `docker compose up --build --wait` and probe
+  `/healthz`, `/readyz`, `/metrics` and UI `/healthz` when the stack is up.
+- Documentation only after the verification run; no source, schema or migration changed.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-06 — Phase 4 PostgreSQL verification and UTC normalization fix
+
+- Fixed `PostgresTruthStore._ensure`: psycopg returns `timestamptz` in the session timezone;
+  the adapter now normalizes aware values with `astimezone(UTC)` before the domain's
+  `ensure_utc` validation. This was a pre-existing Phase 3 roundtrip bug exposed on a
+  non-UTC host (`Asia/Colombo`), not a Phase 4 schema issue.
+- Made the Phase 4 registry pointer test use a unique scope per run so repeated database runs
+  are idempotent; the registry trigger still rejects family/scope mutation.
+- Ran the PostgreSQL suite: **66 DB tests passed** against `postgres@127.0.0.1:55432/immune_test`,
+  including the Phase 3 truth roundtrip and Phase 4 detection/registry/grant tests.
+  `scripts/migrate_check.py` applied all migrations from an empty database and reached head
+  `0014`.
+- Re-ran Ruff/format (clean), mypy (103 files, clean) and the non-DB suite (**248 passed**,
+  67 deselected).
+- Compose and `make verify-phase4` as a single target were still not run in the agent shell
+  (no Docker daemon or `make`); the equivalent DB checks now pass.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-06 — Phase 4 detection implementation
+
+- **Configuration and dependencies:** added `configs/detectors/{baseline,families,calibration,tournament}.v1.yaml`,
+  the powered `eval_calibration` v2 scenario (30 injections per archetype, 30 days, 80 SKUs),
+  `eval_calibration_shifted.yaml` and `scikit-learn`/`scipy` to `pyproject.toml` and
+  `uv.lock`.
+- **Domain and detectors:** added `domain/detection.py` (`features.v2`, `DetectorResult`,
+  immutable `DetectionAlarm`, artifact/registry/calibration/tournament values) and
+  `detectors/`: innate rules, feature builder, hierarchical Gamma–Poisson/normal–normal
+  baseline with MAD/delta variance floor, Stage 1 signals, seeded Isolation Forest/MCD/LOF,
+  optional deterministic V-detector, candidate rate limiting and a detection pipeline.
+- **Calibration, tournament, evidence:** added per-family Platt/isotonic-guarded calibration,
+  `pi_case = max`, Brier/ECE/reliability bins, a Brier gate against the uncalibrated family
+  prior, pre-registered arms and family disablement, negative controls, profile A/B commands,
+  content-addressed artifacts, active pointers, promotion history and rollback. Evidence cards
+  gained optional detector fields; Phase 1–3 cards keep their canonical bytes and golden hashes.
+- **Application/persistence:** added `application/detection.py` (alarm/evidence/case factory,
+  registry), `DetectionAlarmRepository` port, in-memory and PostgreSQL detection repositories,
+  migration `0014` (`twin.baseline_profile`, `twin.detector_artifact`,
+  `twin.detector_registry`, `twin.detector_promotion`, `twin.calibration`, `triage.alarm`)
+  with least-privilege grants and immutability/pointer triggers.
+- **Query/UI/reports:** added `/v1/runs/{run_id}/alarms` and `/v1/runs/{run_id}/detectors`,
+  OpenAPI schemas, detector badges/alarm table in the UI, `immune-eval detect` and
+  `artifacts/reports/detection/<run_id>/` JSON/Markdown/manifest/Parquet reports. Added
+  Prometheus counters/histograms/gauges for alarms, candidates, scoring latency, ECE,
+  evidence gaps and active-artifact age. Compose image tag is now `immune:phase4`.
+- **Tests:** added domain/feature/innate/baseline/zoo/calibration/registry unit tests, a
+  demo tournament + holdout-refusal integration test, API read-model tests, Phase 4 DB
+  invariance/grant tests and a detection perf slice. Make/CI targets are `test-detection`,
+  `test-detection-perf`, `detect-eval`, `detect-eval-powered`, `detect-eval-shifted`,
+  `verify-phase4`, plus CI `detection`/`detection-perf` jobs.
+- **Docs:** added ADR-0017/0018, `docs/detection.md`, `docs/phases/phase-4-report.md`; updated
+  README, implementation plan, runbook, ADR index and the Phase 4 plan status.
+- **Demo evidence:** `eval-demo-a` (dataset `ds-c11d7cd515d55e8eb691`, manifest
+  `0c1a3a585637887e7eb3f9fd25f826de462288386ff71dee693d33e22d199d75`, truth
+  `3bde28d6f09819ca173fb7ae26d15b00b89e32aa5c2112dbac8b90b372939a91`) produced injection-only
+  precision 0.857 (0.487–0.974), recall 0.750 (0.409–0.929), 6 TP / 0 FP / 2 FN / 1 unresolved
+  and 8/8 complete evidence cards. Innate recovered cold chain, duplicate serial, negative
+  available, phantom receipt, substitution and wrong location; expiry drift and recurring
+  shrink remain undetected. The tournament selected `innate_only` and disabled
+  `residual_z`, `isolation_forest`, `mcd`, `lof`, `dwell_sequence` on the underpowered demo.
+  Baseline artifact `b16b05081d5873ff00d5ec5fb5cb6ea1f76d67c3b7be01a1b33fd9a071532392`;
+  feature schema `13b82e857cbbeff2f3268c610dce7ca0cb6887b11733126e7ef8fa42126e008a`;
+  tournament pre-registration `1dcac6cf41c0c4d172982ad57a77d861f41fe3e196002cb1ecae136277ef5e53`.
+- **Powered calibration:** `eval-calibration-a` (dataset `ds-825d20ada42c519aabf3`, manifest
+  `a39f14409ab8bbd165492d5c79a9883a6b8f5da22dd864d72fbe5ddd79463f0f`, truth
+  `99f87aa0a23879653daa8cd8f71fe15f27045128c1a057a563887fa783c14fb8`) ran 240 injected
+  episodes (30 per archetype; the per-archetype minimum is met but the 300-episode overall
+  target is not, so the run is labelled `underpowered=true` and the primary interval is
+  exploratory): injection-only precision 0.621
+  (0.559–0.680), recall 0.629 (0.566–0.688), 151 TP / 0 FP / 89 FN / 92 unresolved and 470/470
+  complete evidence cards. The tournament again selected `innate_only` and disabled
+  `residual_z`, `poisson_residual`, `isolation_forest`, `mcd`, `lof`, `dwell_sequence`.
+  Phantom-receipt recall is only 8/30 and expiry drift/recurring shrink are 0/30; these are
+  recorded limitations, not hidden results. Reports are in
+  `artifacts/reports/detection/eval-calibration-a/`.
+- **Shifted calibration:** `eval-calibration-b` (dataset `ds-96d5086c2b295b6284a8`, manifest
+  `57dd408496501cfa4026d88b31c9abc7f3f11ab8abb9d8aadd9d12de6487fbf4`, truth
+  `a0a68b04e0a74b843ff568666197f98875122e240530ca42b16ac20cb5be68bd`) produced precision
+  0.520 (0.461–0.579), recall 0.583 (0.520–0.644), 140 TP / 0 FP / 100 FN / 129 unresolved,
+  495/495 complete evidence cards, selected `innate_only`, and the same disabled families. It
+  is reported separately from profile A; no holdout was read.
+- **Checks run:** Ruff check/format clean; mypy clean (103 files); import-linter 6/6;
+  `pytest -m 'not db and not compose'` **248 passed** (67 deselected); `pytest -m eval`
+  **43 passed**; `pytest -m detection` **42 passed**; `pytest -m detection_perf -q -s`
+  passed (171 windows, 156 candidates, 155 results, 11.06 s); `pytest -m security` 4 passed;
+  secret scan clean. The demo and powered tournaments ran end to end in memory.
+- **Not run:** PostgreSQL DB tests, `make migrate-check`, `make test-db-invariants`,
+  `make verify-phase4` and Compose, because this shell has no PostgreSQL server, Docker daemon
+  or `make`. The DB tests and migration are implemented; the report records the pending
+  evidence explicitly.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-06 — Phase 4 detection implementation plan
+
+- Added `docs/phases/phase-4-detection.md`: a complete Phase 4 execution plan covering all
+  §6.1 innate rules, the versioned feature pipeline, hierarchical empirical-Bayes baselines,
+  additional signals, the Stage 2 detector zoo, candidate-rate limits, per-family calibration,
+  Brier/ECE/reliability reporting, the calibration-split tournament, immutable evidence cards,
+  artifact registry and rollback, migration `0014`, Query/UI read models, tests, performance,
+  risks and the Phase 5 handoff.
+- Captured the Phase 3 carry-over explicitly: the powered calibration dataset gap
+  (30 episodes/archetype), the sealed detection holdout, the 0.125 Phase 3 recall baseline,
+  the 8.9-minute 400-SKU/172,801-tick measurement and the ~27-minute full-reference projection.
+- Linked the plan from `docs/implementation-plan.md`, `README.md` and `progress.md`.
+- Documentation only: no source, schema, migration, fixture or configuration change. No Phase 4
+  code was started and migration head remains `0013`.
+- Checks: relative-link validation over the changed docs and a docs-only review; no source,
+  contract, schema or migration changed, so the code suites were not rerun.
+- Follow-up: review/sign the plan, then start Wave 0 (ADR-0017/0018, tournament
+  pre-registration, powered calibration dataset) before detector code.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-06 — Compose smoke-equivalent and PostgreSQL parity evidence
+
+- Operator ran `docker compose up --build --wait` with the `immune:phase3` image: all seven
+  services reported healthy, `migrate` exited successfully, and
+  `docker compose run --rm migrate alembic current` printed `0013 (head)`.
+- Live probes passed: API `/healthz` (`env=demo`), `/readyz` (`storage=postgresql`), UI
+  `/healthz`, and `/metrics` with `immune_*` counters. `docker compose ps` correctly omits the
+  one-shot `migrate` service after it exits.
+- Ran the Phase 3 demo against Compose PostgreSQL with a fresh run ID:
+  `storage=postgres`, 8 injections, 57 episodes, 3 cases, action-log
+  `0f147860dfa333cdc84c80dec5d38b8c2bd2a1d641902ea4892d941204c376b0`, state
+  `63e7cb6c84bceeb8cc132bc2b940d5d5845a91d96654b9729b802e1f51057ecd`.
+- Replayed the same dataset in memory: identical action-log and state hashes, confirming
+  in-memory/PostgreSQL parity on the Compose run.
+- The `make compose-smoke` wrapper still was not invoked as a single target because the
+  agent shell has no `make`; the operator ran the equivalent build/wait/probe steps. Note
+  that the wrapper is destructive (`down -v`) and was not run against this database volume.
+- No source, migration, contract or test semantics changed.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-06 — Compose Phase 3 image build and health verification
+
+- Rebuilt the stack with `docker compose up --build --wait`; `immune:phase3` built
+  successfully and all seven services reached healthy state: postgres, migrate, api, worker,
+  control-writer, simulator and ui.
+- Probed the live stack: API `/healthz` returned `{"status":"ok","service":"immune-api",
+  "version":"0.1.0","env":"demo"}`; `/readyz` returned `{"status":"ready",
+  "storage":"postgresql"}`; UI `/healthz` returned `{"status":"ok","service":"immune-ui"}`;
+  `/metrics` served the Prometheus exposition.
+- The `migrate` container exited successfully after applying/confirming revision `0013`.
+  The database volume was preserved.
+- Ran the Phase 3 demo through the Compose PostgreSQL:
+  `immune.eval demo --run-id eval-compose-a --database-url ...` reported `storage=postgres`,
+  8 injections, 57 episodes, 3 cases, action-log
+  `51304266fe189e070a9ae5077f00c8abf7f5a0ebfc3e4e992db4f1a872cfc5dc` and state
+  `5b3dece8162cfca6607b9acb4115288f559468617a891fe56ea00743a70ed45e`, with JSON/Markdown/
+  matches/manifest reports under `/tmp/eval-compose/`.
+- The `make compose-smoke` wrapper was still not invoked as a single target (no `make` in the
+  agent shell); the same build, wait and probe steps were run directly.
+- Documentation only after the build; no source, migration, contract or test semantics
+  changed.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-06 — Compose image tag for migration 0013
+
+- `docker compose up` reused the cached `immune:phase0` image, so `migrate` could not locate
+  revision `0013` even though the persisted Compose database was already at `0013` (the host
+  verification run applied it through the published port).
+- Changed the Compose image tag to `immune:phase3` so a cached older image is not silently
+  reused; added a `--build` note and migration-mismatch troubleshooting to `README.md` and
+  `docs/runbook.md`.
+- No application, migration, contract or test semantics changed.
+- Checks not rerun for source (none changed); the fix is a Compose tag/doc change. Rebuild
+  with `docker compose up --build --wait` or `docker compose build --no-cache migrate`; do not
+  delete `immune-pgdata` unless a reset is intended.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-06 — Phase 3 evaluation spine implementation
+
+- **Domain and config:** added `domain/evaluation.py` (archetypes, injections, episodes,
+  physical mutations/balances, scenarios, noise, tolerances, budget and split policies) and
+  `configs/eval/{tolerances,budget,splits}.v1.yaml`,
+  `configs/noise/{profile-a,profile-b,profile-clean}.v1.yaml`,
+  `configs/scenarios/{eval_demo,eval_calibration,eval_legitimate,eval_detection_holdout}.yaml`.
+- **Simulator:** added `adapters/simulator/world.py`: deterministic SimPy physical world,
+  separate observed scan layer, opening-balance events, missing/delayed/duplicate/wrong scans,
+  source outages and heartbeats, all eight archetypes, legitimate-pattern set and zone/bin
+  topology. The simulator never emits ticks or writes engine schemas.
+- **Truth:** added `eval/truth.py` (injection episodes, tick-grid physical/observed sweep,
+  deduplication, truth hash) and migration
+  `migrations/sim_truth/versions/0013_evaluation_truth.py` with `run`, `physical_balance`,
+  `physical_balance_event`, `injection`, `episode`, `dataset_manifest`, immutability triggers,
+  least-privilege grants and no cross-schema FKs. Added
+  `adapters/db/truth.py` and `eval/truth_store.py`.
+- **Datasets and manifests:** added `eval/dataset.py`, `eval/parquet.py`, `eval/manifest.py`
+  additions (`DatasetManifest`, `ReportManifest`, file/truth hashes), cached generation and
+  committed `contracts/eval/*.schema.json`. Parquet uses DuckDB in this runtime because
+  pyarrow fails with the sandbox OpenSSL/`hashlib` build; the Parquet artifact contract is
+  unchanged.
+- **Matcher/metrics/baseline:** added `eval/cases.py`, `eval/matcher.py`, `eval/metrics.py`,
+  `eval/stats.py` (Wilson and cluster bootstrap), `eval/controls.py`, `eval/baseline.py`
+  (ABC A/B/C, blind count, equal budget) and `eval/splits.py` (sealed holdout guard).
+- **Harness/reports/CLI:** added `eval/harness.py` (in-memory and PostgreSQL), `eval/report.py`
+  (JSON/Markdown/matches/report manifest), `eval/query.py` (DuckDB), `eval/cli.py` and the
+  `immune-eval` console script. `EventTimeRunner` gained optional `commit_interval_ticks` and
+  `canonical_order`; the harness uses 0 and canonical replay, commits once at the end, and
+  checks alarms against canonical state. Dataset load replays at occurrence time so clock
+  ticks cannot overtake earlier data events. This fixed a no-case canonical-replay bug and
+  brought the seven-day slice to 2.39 s (0.437 ms/event) and the 120-day 400-SKU/172,801-tick
+  run to 534.3 s (8.9 min).
+- **Make/CI/ignore:** added `eval-dataset`, `eval-demo`, `eval-demo-db`, `eval`,
+  `eval-report`, `eval-perf`, `test-eval`, `test-eval-perf` and `verify-phase3`; added CI
+  `eval` and `eval-perf` jobs; ignored `artifacts/`.
+- **Docs:** added ADR-0015/0016, `docs/evaluation.md`, `docs/power-analysis.md`,
+  `docs/simulator-fidelity.md`, this report and links from README/implementation plan/
+  determinism/ADR index. Updated `docs/phases/phase-3-evaluation-spine.md` status.
+- **Tests:** simulator determinism/missing-scan/archetypes/legitimate set/outage/noise
+  recovery; truth tolerance/negative-available/injection contract/truth hash; matcher
+  exact/zone/grace/FPs/unresolved/superseded/provisional/determinism/intervals; baseline
+  schedule/equality; dataset reproducibility/cache/manifest/holdout/query; report
+  JSON/Markdown/matches/manifest/truth-leakage; DB truth schema/grants/immutability/no-FK/
+  roundtrip/parity; seven-day perf slice.
+- **Verification:** Ruff clean; mypy 89 files; import-linter 6/6; 205 non-DB tests passed
+  (64 deselected: 63 DB + 1 Compose); 43 eval tests passed; 63 DB tests passed against
+  PostgreSQL 16 on port 55432; seven-day eval 2.39 s (0.437 ms/event including ticks); a 120-day 400-SKU/172,801-tick run took 534.3 s (8.9 min), inside the 10-minute target; the full ~720k-event reference workload projects to ~27 min and is the recorded finding;
+  migration from empty reached head `0013`; in-memory/PostgreSQL parity produced action-log
+  `9210f89f8577458a2c265ca727824eadc1fd8f1d3e2ee2a36f34ffc21b6439a5` and state
+  `ceabfb19374d3489e8625e08fb9eba0ea85d26ab943c3b0131ba672eff598747` for both; demo report
+  action-log `3b9d5f92a13036fdd9b203d2c29cfc596f506455fb771c1ffb6f78b105b0b15f` and state
+  `af75a7f33e4d641bd86c103e403d45356848841b1d7c990b3434dfe27d1f8c6b`; detection holdout
+  `ds-c879e431951359d8873f` sealed with `SEAL.json` and access log and no metrics; 4 security
+  tests passed, secret scan clean, `pip-audit` no known vulnerabilities.
+- **Not run:** `make verify-phase3` and `make compose-smoke` as single targets (no `make` or
+  Docker in the agent shell). The direct equivalents are recorded in the Phase 3 report.
+  Compose is explicitly not claimed.
+- **Findings:** Phase 3 detection recall is 0.125 because only the phantom-receipt path opens
+  cases; Phase 4 detectors are required. The demo does not meet the pre-registered 30
+  episodes/archetype power target. Cold-chain and expiry truth are injection-only. The
+  120-day 400-SKU/172,801-tick run took 534.3 s (8.9 min); the full ~720k-event reference
+  workload is a recorded finding (~27 min projected).
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-06 — Phase 3 evaluation-spine implementation plan
+
+- Added `docs/phases/phase-3-evaluation-spine.md`: a complete Phase 3 execution plan covering
+  the SimPy physical/observed simulator, all eight failure archetypes, noise profiles, sealed
+  `sim_truth` tables and migration `0013`, truth episodes, Parquet datasets and manifests, the
+  deterministic case-to-episode matcher, precision/recall/latency/uncertainty metrics, the ABC
+  baseline and equal-budget comparison, splits and holdout sealing, simulator fidelity,
+  reports, CLI/Make targets, tests, sequencing, risks and the Phase 4 handoff.
+- Linked the plan from `docs/implementation-plan.md` and `README.md`.
+- Documentation only: no source, schema, migration, fixture or configuration change. No
+  Phase 3 code was started and migration head remains `0012`.
+- Checks: relative-link validation over the changed docs passed; the existing documentation
+  contract test passed. No source, contract, schema or migration changed, so the code suites
+  were not rerun.
+- Follow-up: review/sign the plan, then start Wave 0 (ADR-0015/0016 and split definitions).
+  Close the Phase 2 kill/BOUND follow-ups or record a waiver before generating the detection
+  holdout.
 
 ### 2026-12-06 — PostgreSQL and live API verification for Phase 2
 

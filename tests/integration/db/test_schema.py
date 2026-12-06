@@ -51,6 +51,18 @@ def test_migrations_and_baseline_relations(db: psycopg.Connection[tuple[object, 
         "ops.retention_policy",
         "ops.run_metrics",
         "twin.aggregate_state",
+        "twin.baseline_profile",
+        "twin.detector_artifact",
+        "twin.detector_registry",
+        "twin.detector_promotion",
+        "twin.calibration",
+        "triage.alarm",
+        "sim_truth.run",
+        "sim_truth.physical_balance",
+        "sim_truth.physical_balance_event",
+        "sim_truth.injection",
+        "sim_truth.episode",
+        "sim_truth.dataset_manifest",
     ):
         assert db.execute("SELECT to_regclass(%s)", (relation,)).fetchone()[0] is not None
 
