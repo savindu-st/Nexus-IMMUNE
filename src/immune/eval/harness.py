@@ -24,6 +24,8 @@ from immune.application.event_time_runner import EventTimeRunner, EventTimeRunSu
 from immune.application.phase2_policy import load_policy
 from immune.application.ports import CaseRepository, TwinRuntimeRepository
 from immune.domain.evaluation import BudgetPolicy, EvaluationCase, TolerancePolicy
+from immune.domain.events import EventPayload
+from immune.domain.twin_v2 import TwinStateV2
 from immune.eval.baseline import EqualBudgetComparison, equal_budget
 from immune.eval.cases import extract_cases
 from immune.eval.dataset import DatasetBundle
@@ -45,6 +47,8 @@ class EvaluationResult:
     cluster: dict[str, dict[str, float]]
     feature_windows: tuple[Any, ...]
     storage: str
+    state: TwinStateV2
+    events: tuple[EventPayload, ...]
 
 
 def _guard(dataset: DatasetBundle) -> None:
@@ -118,6 +122,8 @@ def run_in_memory(
         bootstrap_resamples=bootstrap_resamples,
         feature_windows=tuple(runner.engine.state.feature_windows.values()),
         storage="memory",
+        state=runner.engine.state,
+        events=tuple(record.event for record in runner.engine.records),
     )
     return result
 
@@ -157,6 +163,8 @@ def run_postgres(
         bootstrap_resamples=bootstrap_resamples,
         feature_windows=tuple(runner.engine.state.feature_windows.values()),
         storage="postgres",
+        state=runner.engine.state,
+        events=tuple(record.event for record in runner.engine.records),
     )
 
 
@@ -171,6 +179,8 @@ def _analyze(
     bootstrap_resamples: int,
     feature_windows: tuple[Any, ...],
     storage: str,
+    state: TwinStateV2,
+    events: tuple[EventPayload, ...],
 ) -> EvaluationResult:
     cases = extract_cases(case_repository, dataset.scenario.run_id, dataset.zones)
     metrics = compute_evaluation_metrics(
@@ -207,6 +217,8 @@ def _analyze(
         cluster=cluster,
         feature_windows=feature_windows,
         storage=storage,
+        state=state,
+        events=events,
     )
 
 

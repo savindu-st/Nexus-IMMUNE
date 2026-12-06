@@ -90,6 +90,30 @@ def test_missing_scan_does_not_change_physical_truth() -> None:
     assert sum(row.qty for row in result.physical_balances) > 0
 
 
+def test_expiry_and_shrink_have_truth_and_observable_signals() -> None:
+    world = build_world(scenario(days=2, archetypes=tuple(FailureArchetype)), clean_noise())
+    expiry = next(row for row in world.injections if row.archetype is FailureArchetype.EXPIRY_DRIFT)
+    shrink = next(
+        row for row in world.injections if row.archetype is FailureArchetype.RECURRING_SHRINK
+    )
+    assert expiry.parameters["physical_expiry"]
+    assert expiry.parameters["observed_expiry"]
+    assert expiry.parameters["physical_expiry"] != expiry.parameters["observed_expiry"]
+    assert shrink.parameters["shrink_units"] == "6.000"
+    assert any(
+        getattr(event, "lot_id", None) == expiry.lot_id
+        and getattr(event, "expiry", None) is not None
+        and event.expiry.isoformat() == expiry.parameters["physical_expiry"]
+        for event in (row.event for row in world.stream.events)
+    )
+    assert any(
+        event.type.value == "count"
+        and getattr(event, "lot_id", None) == shrink.lot_id
+        and getattr(event, "gtin", None) == shrink.gtin
+        for event in (row.event for row in world.stream.events)
+    )
+
+
 def test_all_eight_archetypes_have_injection_episodes() -> None:
     tolerances = load_tolerances()
     world = build_world(scenario(days=2, archetypes=tuple(FailureArchetype)), clean_noise())

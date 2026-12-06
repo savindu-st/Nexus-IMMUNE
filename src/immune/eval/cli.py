@@ -33,6 +33,8 @@ from immune.eval.dataset import (
     generate_dataset,
     load_dataset,
 )
+from immune.eval.detection import evaluate_detection
+from immune.eval.detection_report import write_detection_report
 from immune.eval.harness import EvaluationResult, run_in_memory, run_postgres
 from immune.eval.query import query
 from immune.eval.report import write_report
@@ -224,6 +226,109 @@ def _cmd_query(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_detect(args: argparse.Namespace) -> int:
+    scenario = load_scenario(args.scenario)
+    if args.run_id:
+        from dataclasses import replace as _replace
+
+        scenario = _replace(scenario, run_id=args.run_id)
+    tolerances = load_tolerances(args.tolerances)
+    budget = load_budget(args.budget)
+    splits = load_splits(args.splits)
+    task_context = None
+    if args.task_context:
+        from immune.adapters.wms.task_context import JsonTaskContext
+
+        task_context = JsonTaskContext.from_path(args.task_context)
+    dataset = generate_dataset(
+        scenario=scenario,
+        noise=load_noise(args.noise),
+        tolerances=tolerances,
+        budget=budget,
+        splits=splits,
+        out_root=args.out / "datasets",
+        cache=not args.no_cache,
+    )
+    training_scenario = load_scenario(args.training_scenario)
+    training_dataset = generate_dataset(
+        scenario=training_scenario,
+        noise=load_noise(args.training_noise),
+        tolerances=tolerances,
+        budget=budget,
+        splits=splits,
+        out_root=args.out / "datasets",
+        cache=not args.no_cache,
+    )
+    evaluation = evaluate_detection(
+        dataset,
+        training_dataset=training_dataset,
+        tolerances=tolerances,
+        budget=budget,
+        seed=args.seed,
+        task_context=task_context,
+    )
+    from immune.adapters.artifacts import LocalArtifactStore
+    from immune.detectors.innate import innate_artifact_bytes
+
+    artifact_store = LocalArtifactStore(args.out / "detector-artifacts")
+    baseline_ref = artifact_store.put(evaluation.baseline.to_bytes(), media_type="application/json")
+    if baseline_ref.digest != f"sha256:{evaluation.baseline.artifact_id}":
+        raise ValueError("baseline artifact bytes do not match the content hash")
+    innate_ref = artifact_store.put(
+        innate_artifact_bytes(),
+        media_type="application/json",
+    )
+    if innate_ref.digest != f"sha256:{evaluation.innate_manifest.artifact_id}":
+        raise ValueError("innate artifact bytes do not match the content hash")
+    paths = write_detection_report(evaluation, out_root=args.out)
+    if args.database_url:
+        from immune.adapters.clock.system import FixedClock
+        from immune.adapters.db.detection import PostgresDetectionAlarmRepository
+        from immune.adapters.db.engine import create_database_engine
+        from immune.adapters.db.repositories import PostgresCaseRepository
+        from immune.application.detection import ArtifactRegistry, DetectionAlarmService
+
+        engine = create_database_engine(args.database_url)
+        alarm_repository = PostgresDetectionAlarmRepository(engine)
+        case_repository = PostgresCaseRepository(engine)
+        registry = ArtifactRegistry(alarm_repository)
+        registry.register(evaluation.baseline.registry_manifest)
+        registry.register(evaluation.innate_manifest)
+        registry.promote(
+            family="baseline",
+            artifact_id=evaluation.baseline.artifact_id,
+            version=evaluation.baseline.manifest.version,
+            reason_code="bootstrap",
+            actor_role="system",
+            at=dataset.scenario.run_end,
+        )
+        registry.promote(
+            family="innate",
+            artifact_id=evaluation.innate_manifest.artifact_id,
+            version=evaluation.innate_manifest.version,
+            reason_code="bootstrap",
+            actor_role="system",
+            at=dataset.scenario.run_end,
+        )
+        service = DetectionAlarmService(
+            alarm_repository,
+            case_repository,
+            FixedClock(dataset.scenario.run_end),
+        )
+        for alarm in evaluation.alarms:
+            service.record(
+                run_id=alarm.run_id,
+                result=alarm.result,
+                raised_at=alarm.raised_at,
+            )
+    payload = evaluation.summary()
+    payload["task_context"] = "configured" if task_context is not None else "degraded"
+    payload["persistence"] = "postgresql" if args.database_url else "memory"
+    payload["reports"] = {name: str(path) for name, path in paths.items()}
+    print(json.dumps(payload, indent=2, sort_keys=True, default=str))
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="IMMUNE Phase 3 evaluation spine")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -268,6 +373,27 @@ def _parser() -> argparse.ArgumentParser:
     query_parser.add_argument("--matches", type=Path, default=None)
     query_parser.add_argument("--sql", required=True)
     query_parser.set_defaults(handler=_cmd_query)
+    detect = sub.add_parser("detect")
+    detect.add_argument("--scenario", type=Path, default=Path("configs/scenarios/eval_demo.yaml"))
+    detect.add_argument(
+        "--training-scenario",
+        type=Path,
+        default=Path("configs/scenarios/eval_legitimate.yaml"),
+    )
+    detect.add_argument("--noise", type=Path, default=common["noise"])
+    detect.add_argument(
+        "--training-noise", type=Path, default=Path("configs/noise/profile-clean.v1.yaml")
+    )
+    detect.add_argument("--tolerances", type=Path, default=common["tolerances"])
+    detect.add_argument("--splits", type=Path, default=common["splits"])
+    detect.add_argument("--budget", type=Path, default=common["budget"])
+    detect.add_argument("--out", type=Path, default=Path("artifacts"))
+    detect.add_argument("--run-id", default=None)
+    detect.add_argument("--seed", type=int, default=17)
+    detect.add_argument("--task-context", type=Path, default=None)
+    detect.add_argument("--no-cache", action="store_true")
+    detect.add_argument("--database-url", default=None)
+    detect.set_defaults(handler=_cmd_detect)
     return parser
 
 
