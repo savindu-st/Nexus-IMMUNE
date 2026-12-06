@@ -1,0 +1,19 @@
+# Phase 2 obligation and twin policy defaults (FZ5).
+#
+# Every obligation records this version and the config hash, so a later policy change never
+# silently reinterprets an old decision. Money is integer cents; quantities are decimal
+# strings. These values are the suggested implementation defaults from the Phase 2 plan.
+version: obligations.v1
+policy_version: policy.phase2.v1
+putaway_due_minutes: 60
+return_due_minutes: 240
+count_due_minutes: 1440
+qa_hold_due_minutes: 30
+quantity_tolerance_ratio: "0.02"
+quantity_tolerance_units: "1.000"
+count_noise_units: "2.000"
+temperature_max_c: "8.00"
+temperature_min_excursion_minutes: 15
+tick_minutes: 1
+max_correction_replay_days: 7
+confidence_exponents: ["0.5", "0.3", "0.2"]

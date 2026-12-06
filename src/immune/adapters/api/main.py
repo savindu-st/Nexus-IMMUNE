@@ -33,13 +33,22 @@ from immune.adapters.clock.system import SystemClock
 from immune.adapters.db.engine import create_database_engine, database_ready
 from immune.adapters.db.event_store import PostgresEventStore
 from immune.adapters.db.repositories import PostgresCaseRepository, PostgresStateRepository
+from immune.adapters.db.twin import PostgresTwinRuntimeRepository
 from immune.adapters.in_memory.event_log import InMemoryEventLog
 from immune.adapters.in_memory.repositories import (
     InMemoryCaseRepository,
     InMemoryStateRepository,
+    InMemoryTwinRuntimeRepository,
 )
 from immune.application.ingest import EventIngestionService
-from immune.application.ports import CaseRecord, CaseRepository, Cursor, EventSink, EventSource
+from immune.application.ports import (
+    CaseRecord,
+    CaseRepository,
+    Cursor,
+    EventSink,
+    EventSource,
+    TwinRuntimeRepository,
+)
 from immune.domain.cases import EvidenceCard
 from immune.domain.errors import DomainError
 from immune.domain.events import is_control_event, parse_event
@@ -118,6 +127,26 @@ def _decode_version_cursor(value: str) -> int:
         ) from exc
 
 
+def _encode_offset_cursor(offset: int) -> str:
+    return base64.urlsafe_b64encode(json.dumps({"offset": offset}).encode()).decode()
+
+
+def _decode_offset_cursor(value: str) -> int:
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(value.encode()).decode())
+        offset = int(payload["offset"])
+        if offset < 0:
+            raise ValueError("offset must be non-negative")
+        return offset
+    except (ValueError, KeyError, TypeError, binascii.Error, json.JSONDecodeError) as exc:
+        raise ApiProblem(
+            400,
+            "INVALID_CURSOR",
+            "Invalid cursor",
+            "The cursor is opaque; use next_cursor from the previous page.",
+        ) from exc
+
+
 def _validate_run_id(value: str) -> None:
     try:
         validate_run_id(value)
@@ -154,6 +183,13 @@ def _case_detail(case: CaseRecord) -> dict[str, Any]:
             "approval_ref": str(case.approval_ref) if case.approval_ref else None,
             "approver_role": case.approver_role,
             "evidence_version": case.evidence_version,
+            "canonical_state_revision": case.canonical_state_revision,
+            "finalized_at": format_utc(case.finalized_at) if case.finalized_at else None,
+            "superseded_by_correction_id": (
+                str(case.superseded_by_correction_id) if case.superseded_by_correction_id else None
+            ),
+            "plan_revision_required": case.plan_revision_required,
+            "reconciliation_required": case.reconciliation_required,
         }
     )
     return body
@@ -162,6 +198,7 @@ def _case_detail(case: CaseRecord) -> dict[str, Any]:
 REJECTION_REASONS = {
     "EVENT_SEQUENCE_CONFLICT": "idempotency_conflict",
     "SUPERSEDES_TARGET_NOT_FOUND": "supersedes_unresolved",
+    "CONTROL_CORRECTION_REJECTED": "contract_invalid",
     "UNSUPPORTED_SCHEMA_VERSION": "unsupported_schema_version",
 }
 
@@ -204,6 +241,11 @@ def _evidence_item(evidence: EvidenceCard) -> dict[str, Any]:
         "state_hash": evidence.state_hash,
         "event_ids": [str(event_id) for event_id in evidence.event_ids],
         "feature_window_versions": {},
+        "feature_window_ids": [str(value) for value in evidence.feature_window_ids],
+        "state_basis": evidence.state_basis,
+        "state_hash_version": evidence.state_hash_version,
+        "canonical_state_revision": evidence.canonical_state_revision,
+        "finalized_at": format_utc(evidence.finalized_at) if evidence.finalized_at else None,
         "obligation_id": str(evidence.obligation_id),
         "gtin": evidence.gtin,
         "location_id": evidence.location_id,
@@ -256,6 +298,7 @@ def create_app(
     store: EventSink | EventSource | None = None,
     case_repository: CaseRepository | None = None,
     state_repository: Any | None = None,
+    runtime_repository: TwinRuntimeRepository | None = None,
 ) -> FastAPI:
     resolved = settings or Settings.from_env()
     configure_logging(resolved.log_level)
@@ -282,11 +325,18 @@ def create_app(
             states = PostgresStateRepository(engine)
         else:
             states = InMemoryStateRepository()
+        if runtime_repository is not None:
+            runtime = runtime_repository
+        elif engine is not None:
+            runtime = PostgresTwinRuntimeRepository(engine)
+        else:
+            runtime = InMemoryTwinRuntimeRepository()
         app.state.settings = resolved
         app.state.engine = engine
         app.state.event_store = event_store
         app.state.case_repository = cases
         app.state.state_repository = states
+        app.state.runtime_repository = runtime
         logger.info(
             "api_started",
             extra={
@@ -601,6 +651,65 @@ def create_app(
         next_cursor = _encode_version_cursor(page[-1].version) if len(rows) > limit else None
         return {"items": [_evidence_item(card) for card in page], "next_cursor": next_cursor}
 
+    @app.get("/v1/runs/{run_id}/watermarks", tags=["metrics"])
+    async def get_watermarks(
+        request: Request,
+        run_id: str,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        _validate_run_id(run_id)
+        runtime = request.app.state.runtime_repository
+        state = await run_in_threadpool(runtime.load_run, run_id)
+        if not state:
+            raise ApiProblem(
+                404, "RUN_NOT_FOUND", "Run not found", "The run has no event-time state."
+            )
+        sources = []
+        for source in state.get("sources", []):
+            sources.append(
+                {
+                    "source_id": source["source_id"],
+                    "status": source["status"],
+                    "last_seen": source.get("last_seen"),
+                    "watermark": source.get("source_watermark"),
+                    "event_count": source.get("event_count", 0),
+                    "lag_seconds": source.get("lag_seconds", 0),
+                }
+            )
+        return {
+            "run_id": run_id,
+            "global_watermark": state.get("global_watermark"),
+            "tick_index": state.get("tick_index", -1),
+            "sources": sources,
+            "gaps": state.get("gaps", []),
+        }
+
+    @app.get("/v1/runs/{run_id}/corrections", tags=["metrics"])
+    async def list_corrections(
+        request: Request,
+        run_id: str,
+        limit: int = Query(20, ge=1, le=100),
+        cursor: str | None = None,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        _validate_run_id(run_id)
+        runtime = request.app.state.runtime_repository
+        state = await run_in_threadpool(runtime.load_run, run_id)
+        if not state:
+            raise ApiProblem(
+                404, "RUN_NOT_FOUND", "Run not found", "The run has no event-time state."
+            )
+        after = _decode_offset_cursor(cursor) if cursor else 0
+        rows = await run_in_threadpool(
+            runtime.list_corrections, run_id, after=after, limit=limit + 1
+        )
+        page = list(rows[:limit])
+        next_cursor = _encode_offset_cursor(after + limit) if len(rows) > limit else None
+        return {
+            "items": [dict(row.canonical_dict()) for row in page],
+            "next_cursor": next_cursor,
+        }
+
     @app.get("/v1/runs/{run_id}/metrics", tags=["metrics"])
     async def get_run_metrics(
         request: Request,
@@ -609,6 +718,7 @@ def create_app(
     ) -> dict[str, Any]:
         _validate_run_id(run_id)
         repository = request.app.state.case_repository
+        runtime = request.app.state.runtime_repository
         events = await run_in_threadpool(_event_count, request.app.state.event_store, run_id)
         open_cases = await run_in_threadpool(
             repository.count,
@@ -624,9 +734,14 @@ def create_app(
         audit_ok = True
         if engine is not None:
             audit_ok = await run_in_threadpool(_audit_chain_ok, engine, run_id)
-        metrics = await run_in_threadpool(
-            request.app.state.state_repository.load_run_metrics, run_id
-        )
+        metrics = None
+        loader = getattr(runtime, "load_run_metrics", None)
+        if loader is not None:
+            metrics = await run_in_threadpool(loader, run_id)
+        if metrics is None:
+            metrics = await run_in_threadpool(
+                request.app.state.state_repository.load_run_metrics, run_id
+            )
         body: dict[str, Any] = {
             "run_id": run_id,
             "events_ingested": events,
@@ -635,7 +750,24 @@ def create_app(
             "audit_chain_ok": audit_ok,
         }
         if metrics is not None:
-            body["processing_latency_p95_ms"] = metrics.processing_latency_p95_ms
+            body.update(
+                {
+                    "processing_latency_p95_ms": metrics.processing_latency_p95_ms,
+                    "events_processed": metrics.events_processed,
+                    "events_live_updated": metrics.events_live_updated,
+                    "finalization_lag_p50_ms": metrics.finalization_lag_p50_ms,
+                    "finalization_lag_p95_ms": metrics.finalization_lag_p95_ms,
+                    "watermark_age_seconds": metrics.watermark_age_seconds,
+                    "correction_count": metrics.correction_count,
+                    "replay_length": metrics.replay_length,
+                    "snapshot_age_seconds": metrics.snapshot_age_seconds,
+                    "notify_fallbacks": metrics.notify_fallbacks,
+                    "open_gaps": metrics.open_gaps,
+                    "dead_letter_depth": metrics.dead_letter_depth,
+                    "state_revision": metrics.state_revision,
+                    "state_hash_version": metrics.state_hash_version,
+                }
+            )
         return body
 
     return app

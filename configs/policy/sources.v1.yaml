@@ -1,0 +1,29 @@
+# Phase 2 source registry policy (FZ5).
+#
+# Source ids are logical feeds, never people or devices. All windows are event-time
+# durations. The clock source is healthy from its first tick; a tick never refreshes a
+# data source.
+version: sources.v1
+policy_version: policy.phase2.v1
+allowed_lateness_minutes: 15
+sources:
+  clock:
+    source_class: clock
+    allowed_lateness_minutes: 0
+    max_idle_minutes: 2
+    heartbeat_minutes: 1
+  wms.receiving:
+    source_class: scanner
+    allowed_lateness_minutes: 15
+    max_idle_minutes: 30
+    heartbeat_minutes: 10
+  wms.manual:
+    source_class: manual
+    allowed_lateness_minutes: 15
+    max_idle_minutes: 120
+    heartbeat_minutes: 30
+  sensors.cold:
+    source_class: sensor
+    allowed_lateness_minutes: 15
+    max_idle_minutes: 30
+    heartbeat_minutes: 10

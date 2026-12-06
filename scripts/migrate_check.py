@@ -85,6 +85,12 @@ def main() -> int:
                 "ops.retention_policy",
                 "ops.run_metrics",
                 "twin.aggregate_state",
+                "twin.run_state",
+                "twin.stock_balance",
+                "twin.obligation",
+                "twin.feature_window",
+                "twin.correction",
+                "twin.source_health",
             ]
             for relation in required:
                 if connection.execute("SELECT to_regclass(%s)", (relation,)).fetchone()[0] is None:

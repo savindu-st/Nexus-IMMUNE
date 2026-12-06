@@ -98,12 +98,36 @@ jobs:
       - run: make test-api
       - run: cp tests/golden/fixtures/expected_hashes.json golden-hashes.json
       - run: cp tests/golden/fixtures/phase1_expected.json phase1-golden.json
+      - run: cp tests/golden/fixtures/phase2_expected.json phase2-golden.json
       - uses: actions/upload-artifact@v4
         with:
           name: golden-hashes
           path: |
             golden-hashes.json
             phase1-golden.json
+            phase2-golden.json
+
+  recovery:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.9"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: make test-recovery
+
+  perf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.9"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: make test-perf
 
   db:
     runs-on: ubuntu-latest

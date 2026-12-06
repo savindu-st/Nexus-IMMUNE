@@ -1,0 +1,32 @@
+{
+  "action_log_scopes": [
+    "finalized",
+    "fixed_arrival"
+  ],
+  "contract": "events.v1",
+  "schema_version": 1,
+  "schemas": {
+    "contracts/events/adjustment.v1.schema.json": "cbe65e671cb765f737c220b6ab12592b28ff6c78a8027db4539f8bfcc6edec39",
+    "contracts/events/allocate.v1.schema.json": "c82ba476ee77f1d7cc3258b868294b8ae314d9c94e1234201f6f17c95ce06345",
+    "contracts/events/approval.v1.schema.json": "5986f5cb6c8c9924779fd2823e80cd94ff6bbd231668ab27b7c24730798ba4b0",
+    "contracts/events/count.v1.schema.json": "7447ee788a59e8f1c25b1d3ce411aed56d56da5135d809ce872f44bb128ffadf",
+    "contracts/events/deallocate.v1.schema.json": "0554b1ba8d2a399ce75108de2cde37758d322a3ad0eb0c64122776138fcc8f85",
+    "contracts/events/envelope.v1.schema.json": "c7aaa0401ecb775a0781a1c726e6428c874d02ae01472fe594d67ae1901f2a1e",
+    "contracts/events/events.v1.schema.json": "7bdb5074d4bf4720153fb7e1ac6485e3ddf01e31a53e99b2b2cbbf9766037353",
+    "contracts/events/freeze.v1.schema.json": "e30121cdb6c89a1846fc63018578bc48bd6840fabb0b088dbeb8d7adc7405f5e",
+    "contracts/events/move.v1.schema.json": "5ee2e72a4efe1536bbcdd55d53bdf5a60557edf02953f261c7b61b5b61bf8feb",
+    "contracts/events/outcome.v1.schema.json": "eadbabdad3d4dd70ce73c862b1e13f1014d98f766a6187acf79fbe3e77967d02",
+    "contracts/events/pick.v1.schema.json": "71eac551a35585a2427155c28840861cbf2a86f870db1a9f7faceeae7f57ca83",
+    "contracts/events/putaway.v1.schema.json": "124de4d04cd85a001f2ae621905afb82352c8ec07a0f395b33cd760c15730ff2",
+    "contracts/events/quarantine.v1.schema.json": "aff703e6486bad9e0cdf6b871678a14d100facd4f73959fc40344989234bb46b",
+    "contracts/events/receipt.v1.schema.json": "9faba50909a22be8f7cd645f62607a63f885801a7ff1b261c5a29627bd3d59c7",
+    "contracts/events/rejection.v1.schema.json": "656e965cff62019906b89bfdb9fa2935dfde5ef3f67ab7246dd54013e6946b52",
+    "contracts/events/release.v1.schema.json": "5cfe01629d94b3120d755c9968b113fc117212a287c6d5474129989ae697120e",
+    "contracts/events/return.v1.schema.json": "b4ce49b77e460baa92529d773e837b178e40a4100263c01da547e4390b599d2f",
+    "contracts/events/source_heartbeat.v1.schema.json": "1a4907156dc21a1572bb7398a56552ea89ca1e85e841a003fe98cc610141190c",
+    "contracts/events/temperature.v1.schema.json": "7bf10e0ad7a57802c23fe4ed2340d29420c3c2675379c8d6bca037e2f64b09a2",
+    "contracts/events/tick.v1.schema.json": "6e98081be5d0abdeb9e302a4cd60b51d976291b6e110297783891eac3ae78e9f",
+    "contracts/events/unfreeze.v1.schema.json": "0b4d3c8de6d5b59e6c603b1f3e31a0424c453057f7bf5721afcf2a9db5d7929e"
+  },
+  "state_hash_version": "twin.v2"
+}

@@ -1,6 +1,7 @@
 # IMMUNE Event Contract v1
 
-**Status:** Phase 0 draft, freeze at the start of Phase 2
+**Status:** **Frozen** (2026-12-06). Manifest: `contracts/events/v1-freeze.json`.
+Any change after the freeze requires a version bump, an upcaster and an accepted ADR.
 **Normative syntax:** `contracts/events/*.v1.schema.json`
 **Executable source:** `src/immune/domain/events.py`
 **Behaviour:** `docs/architecture.md` §5
@@ -27,6 +28,7 @@ is no nested `payload` object.
 | `supersedes_event_id` | UUID or null | yes | null for a new event; must resolve for a correction |
 | `device_class` | string enum | no | `handheld`, `fixed_scanner`, `sensor`, `manual`; source health only |
 | `task_id`, `order_id`, `line_id`, `source_ref` | string | no | `hmac-sha256:<64 hex>`; never a raw business or personal identifier |
+| `serial` | string | no | opaque serial token used only to populate `twin.stock_serial`; unique per run |
 
 The gateway adds `ingested_at` to the stored record. Producers do not send it, and it is
 never part of the event hash.
@@ -79,8 +81,9 @@ for an optional field is treated as absent in the canonical hash.
 | decision | `rejection` | `case_id`, `reason_code` | `approval_id` |
 | decision | `outcome` | `case_id`, `outcome` | `reason_code` |
 
-Common optional envelope references (`task_id`, `order_id`, `line_id`, `source_ref`) are
-available on every event but should only be present when the source provides them.
+Common optional envelope references (`task_id`, `order_id`, `line_id`, `source_ref` and
+`serial`) are available on every event but should only be present when the source provides
+them. `serial` is optional because many feeds do not expose item-level identity.
 
 `tick` must use `source_id = "clock"` and `source_seq = tick_index`. Ticks are the only
 clock events that advance simulated time; heartbeat events only prove liveness.
@@ -142,7 +145,26 @@ unless:
 
 `approval_id` is forbidden on non-control events. See ADR-0006 for the full chain.
 
-## 8. Examples
+**Control-target correction rule.** A correction whose `supersedes_event_id` resolves to a
+control event is rejected. The engine cannot reverse a human-approved stock write; the caller
+must raise `reconciliation_required` instead. This is enforced at ingestion and covered by a
+contract/database test.
+
+## 8. Late events, corrections and the freeze
+
+- An event is **late** when its `occurred_at` is at or below the source watermark. Late events
+  are appended, classified and replayed through canonical order; they are never dropped.
+- A **correction** must mint a new `source_seq` and set `supersedes_event_id` to a resolvable
+  event in the same run. The original remains in the log.
+- A late event with a new sequence is late but **not** a correction.
+- The canonical effective stream drops superseded events; a chain resolves to its last
+  correction. The deterministic diff, replay range and downstream hooks are recorded in
+  `twin.correction`.
+- After the freeze, any schema change requires a new manifest (`make freeze-events`), an
+  accepted ADR and a version/upcaster. The manifest is checked by
+  `tests/integration/contract/test_freeze.py`.
+
+## 9. Examples
 
 A receipt (observation):
 
@@ -190,19 +212,22 @@ A decision event (approval) has no quantity:
 The full set of valid fixtures is in `tests/fixtures/events/`; invalid fixtures next to them
 are used as negative tests.
 
-## 9. Validation and drift
+## 10. Validation and drift
 
 ```bash
-make test-contract     # schema + Pydantic + idempotency/correction rules
+make test-contract     # schema + Pydantic + idempotency/correction/freeze rules
 make schemas           # regenerate committed JSON Schema after a model change
+make freeze-events     # regenerate schemas and the v1 freeze manifest
 make test-golden       # canonical bytes and event hashes
 ```
 
-CI fails if the committed schema differs from the generated schema (`test_committed_schemas_match_generator`).
-Unknown fields, signed or float quantities, non-UTC timestamps, forbidden keys and free-text
-fields are rejected by both layers.
+CI fails if the committed schema differs from the generated schema
+(`test_committed_schemas_match_generator`) or from the freeze manifest
+(`test_freeze_manifest_covers_every_committed_event_schema`). Unknown fields, signed or float
+quantities, non-UTC timestamps, forbidden keys and free-text fields are rejected by both
+layers.
 
-## 10. Hash scope
+## 11. Hash scope
 
 The event hash is SHA-256 over RFC 8785 JCS bytes of the envelope and payload, excluding
 `ingested_at` and arrival metadata. Null optional fields are treated as absent. See
