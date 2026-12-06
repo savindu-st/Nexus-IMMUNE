@@ -63,6 +63,19 @@ def _case_from_row(row: Mapping[Any, Any]) -> CaseRecord:
         approval_ref=UUID(str(row["approval_ref"])) if row["approval_ref"] else None,
         approver_role=row["approver_role"],
         evidence_version=int(row["evidence_version"]),
+        canonical_state_revision=(
+            int(row["canonical_state_revision"])
+            if row.get("canonical_state_revision") is not None
+            else None
+        ),
+        finalized_at=_as_utc(row["finalized_at"]) if row.get("finalized_at") else None,
+        superseded_by_correction_id=(
+            UUID(str(row["superseded_by_correction_id"]))
+            if row.get("superseded_by_correction_id")
+            else None
+        ),
+        plan_revision_required=bool(row.get("plan_revision_required", False)),
+        reconciliation_required=bool(row.get("reconciliation_required", False)),
     )
 
 
@@ -353,6 +366,18 @@ class PostgresStateRepository:
             processing_latency_p95_ms=float(row["processing_latency_p95_ms"]),
             cases_open=int(row["cases_open"]),
             cases_closed=int(row["cases_closed"]),
+            events_live_updated=int(row.get("events_live_updated", 0)),
+            finalization_lag_p50_ms=float(row.get("finalization_lag_p50_ms", 0.0)),
+            finalization_lag_p95_ms=float(row.get("finalization_lag_p95_ms", 0.0)),
+            watermark_age_seconds=float(row.get("watermark_age_seconds", 0.0)),
+            correction_count=int(row.get("correction_count", 0)),
+            replay_length=int(row.get("replay_length", 0)),
+            snapshot_age_seconds=float(row.get("snapshot_age_seconds", 0.0)),
+            notify_fallbacks=int(row.get("notify_fallbacks", 0)),
+            open_gaps=int(row.get("open_gaps", 0)),
+            dead_letter_depth=int(row.get("dead_letter_depth", 0)),
+            state_revision=int(row.get("state_revision", 0)),
+            state_hash_version=str(row.get("state_hash_version", "twin.v2")),
         )
 
 
@@ -371,7 +396,10 @@ class PostgresCaseRepository:
                                 case_id, run_id, case_key, status, version,
                                 primary_archetype, resolved_location_id, parent_case_id,
                                 provisional_basis, metadata, created_at, first_seen, last_seen,
-                                evidence_version, approval_ref, approver_role
+                                evidence_version, approval_ref, approver_role,
+                                canonical_state_revision, finalized_at,
+                                superseded_by_correction_id, plan_revision_required,
+                                reconciliation_required
                             ) VALUES (
                                 :case_id, :run_id, :case_key, :status, 0,
                                 :primary_archetype, :resolved_location_id, :parent_case_id,
@@ -379,7 +407,10 @@ class PostgresCaseRepository:
                                 COALESCE(CAST(:created_at AS timestamptz), now()),
                                 CAST(:first_seen AS timestamptz),
                                 CAST(:last_seen AS timestamptz),
-                                :evidence_version, :approval_ref, :approver_role
+                                :evidence_version, :approval_ref, :approver_role,
+                                :canonical_state_revision, CAST(:finalized_at AS timestamptz),
+                                :superseded_by_correction_id, :plan_revision_required,
+                                :reconciliation_required
                             )
                             RETURNING *
                             """
@@ -402,6 +433,11 @@ class PostgresCaseRepository:
                             "evidence_version": case.evidence_version,
                             "approval_ref": case.approval_ref,
                             "approver_role": case.approver_role,
+                            "canonical_state_revision": case.canonical_state_revision,
+                            "finalized_at": case.finalized_at,
+                            "superseded_by_correction_id": case.superseded_by_correction_id,
+                            "plan_revision_required": case.plan_revision_required,
+                            "reconciliation_required": case.reconciliation_required,
                         },
                     )
                     .mappings()
@@ -463,6 +499,11 @@ class PostgresCaseRepository:
                             evidence_version = :evidence_version,
                             approval_ref = :approval_ref,
                             approver_role = :approver_role,
+                            canonical_state_revision = :canonical_state_revision,
+                            finalized_at = CAST(:finalized_at AS timestamptz),
+                            superseded_by_correction_id = :superseded_by_correction_id,
+                            plan_revision_required = :plan_revision_required,
+                            reconciliation_required = :reconciliation_required,
                             updated_at = now()
                         WHERE case_id = :case_id AND version = :expected_version
                         RETURNING *
@@ -481,6 +522,11 @@ class PostgresCaseRepository:
                         "evidence_version": case.evidence_version,
                         "approval_ref": case.approval_ref,
                         "approver_role": case.approver_role,
+                        "canonical_state_revision": case.canonical_state_revision,
+                        "finalized_at": case.finalized_at,
+                        "superseded_by_correction_id": case.superseded_by_correction_id,
+                        "plan_revision_required": case.plan_revision_required,
+                        "reconciliation_required": case.reconciliation_required,
                         "expected_version": expected_version,
                     },
                 )
@@ -571,7 +617,12 @@ class PostgresCaseRepository:
         return int(value)
 
     def append_evidence(self, evidence: EvidenceCard) -> EvidenceCard:
-        payload = json.dumps(evidence.canonical_dict(), sort_keys=True, separators=(",", ":"))
+        canonical = (
+            evidence.canonical_dict_v2()
+            if evidence.state_hash_version == "twin.v2"
+            else evidence.canonical_dict()
+        )
+        payload = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
         try:
             with self._engine.begin() as connection:
                 connection.execute(
@@ -580,11 +631,15 @@ class PostgresCaseRepository:
                         INSERT INTO triage.evidence_card (
                             evidence_id, run_id, case_id, version, reason_code,
                             state_revision, aggregate_version, state_hash, event_ids,
-                            obligation_id, payload, created_at
+                            obligation_id, payload, created_at, state_basis,
+                            state_hash_version, feature_window_ids,
+                            canonical_state_revision, finalized_at
                         ) VALUES (
                             :evidence_id, :run_id, :case_id, :version, :reason_code,
                             :state_revision, :aggregate_version, :state_hash,
-                            :event_ids, :obligation_id, CAST(:payload AS jsonb), :created_at
+                            :event_ids, :obligation_id, CAST(:payload AS jsonb), :created_at,
+                            :state_basis, :state_hash_version, :feature_window_ids,
+                            :canonical_state_revision, :finalized_at
                         )
                         """
                     ),
@@ -601,6 +656,11 @@ class PostgresCaseRepository:
                         "obligation_id": evidence.obligation_id,
                         "payload": payload,
                         "created_at": evidence.created_at,
+                        "state_basis": evidence.state_basis,
+                        "state_hash_version": evidence.state_hash_version,
+                        "feature_window_ids": list(evidence.feature_window_ids),
+                        "canonical_state_revision": evidence.canonical_state_revision,
+                        "finalized_at": evidence.finalized_at,
                     },
                 )
         except IntegrityError as exc:

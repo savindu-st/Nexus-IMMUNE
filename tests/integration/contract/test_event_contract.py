@@ -12,6 +12,7 @@ from immune.application.ingest import EventIngestionService
 from immune.application.schema_versions import SchemaVersionPolicy
 from immune.contract_schemas import all_schema_files
 from immune.domain.errors import (
+    ControlCorrectionRejected,
     CorrectionTargetNotFound,
     IdempotencyConflict,
     UnsupportedSchemaVersion,
@@ -178,6 +179,20 @@ def test_correction_requires_a_resolvable_target(
     correction["source_seq"] = 50_001
     result = service.ingest(parse_event(correction))
     assert result.duplicate is False
+
+
+def test_correction_cannot_target_a_control_event(
+    event_log: object, event_fixtures: dict[str, dict[str, object]]
+) -> None:
+    service = EventIngestionService(event_log, event_log)  # type: ignore[arg-type]
+    control = parse_event(event_fixtures["adjustment"])
+    service.ingest(control)
+
+    correction = copy.deepcopy(event_fixtures["putaway"])
+    correction["supersedes_event_id"] = str(control.event_id)
+    correction["source_seq"] = 50_002
+    with pytest.raises(ControlCorrectionRejected):
+        service.ingest(parse_event(correction))
 
 
 def test_unknown_envelope_field_is_rejected(event_fixtures: dict[str, dict[str, object]]) -> None:

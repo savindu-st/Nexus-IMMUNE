@@ -17,6 +17,10 @@ syntax.
 | [ADR-0008](0008-compose-reference-container.md) | Compose skeleton and reference container | Accepted |
 | [ADR-0009](0009-trust-boundaries.md) | Trust boundaries and `sim_truth` isolation | Accepted |
 | [ADR-0010](0010-phase1-vertical-slice.md) | Phase 1 deterministic IDs, snapshot-backed twin, immutable evidence and shadow control | Accepted |
+| [ADR-0011](0011-event-contract-freeze.md) | Event-contract v1 freeze and Phase 2 hash scopes | Accepted |
+| [ADR-0012](0012-clocks-watermarks.md) | Two clocks, tick ownership, watermarks and source health | Accepted |
+| [ADR-0013](0013-corrections-recovery.md) | Canonical ordering, snapshot checkpoints and correction replay | Accepted |
+| [ADR-0014](0014-normalized-twin.md) | Normalized twin storage and Phase 1 migration | Accepted |
 
-New decisions are added as ADR-0011 onward and linked from this index. A superseded ADR
-keeps its file and gains a supersession note; it is never rewritten.
+New decisions are added as ADR-0015 onward and linked from this index. A superseded ADR keeps
+its file and gains a supersession note; it is never rewritten.

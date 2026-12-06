@@ -21,7 +21,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-demo-password-not-a-secret}
       POSTGRES_DB: immune
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
     volumes:
       - immune-pgdata:/var/lib/postgresql/data
     healthcheck:

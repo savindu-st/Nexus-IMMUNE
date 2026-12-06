@@ -1,0 +1,13 @@
+{
+  "action_log_hash": "7d45d22e3fb3738afa6071683ed40a12673ee9278a149298dc44cbd7aa190567",
+  "state_hash": "792126287ec935aa5f72c1ac0ed0b46fe4cea1b1660ba52d9bc770fcae125d85",
+  "state_hash_version": "twin.v2",
+  "state_revision": 500,
+  "live_revision": 517,
+  "tick_index": 480,
+  "events_processed": 500,
+  "events_live_updated": 517,
+  "corrections": 3,
+  "open_gaps": 0,
+  "promoted_cases": 2
+}

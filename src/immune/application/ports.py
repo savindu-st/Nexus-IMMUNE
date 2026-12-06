@@ -90,6 +90,11 @@ class CaseRecord:
     approval_ref: UUID | None = None
     approver_role: str | None = None
     evidence_version: int = 0
+    canonical_state_revision: int | None = None
+    finalized_at: datetime | None = None
+    superseded_by_correction_id: UUID | None = None
+    plan_revision_required: bool = False
+    reconciliation_required: bool = False
 
     def canonical_dict(self) -> Mapping[str, Any]:
         """Case fields included in the canonical action log.
@@ -116,6 +121,26 @@ class CaseRecord:
             "created_at": format_utc(self.created_at) if self.created_at else None,
         }
 
+    def canonical_dict_v2(self) -> Mapping[str, Any]:
+        """Finalized-scope case form including Phase 2 basis and hook fields."""
+        from immune.domain.time import format_utc
+
+        body = dict(self.canonical_dict())
+        body.update(
+            {
+                "canonical_state_revision": self.canonical_state_revision,
+                "finalized_at": format_utc(self.finalized_at) if self.finalized_at else None,
+                "superseded_by_correction_id": (
+                    str(self.superseded_by_correction_id)
+                    if self.superseded_by_correction_id
+                    else None
+                ),
+                "plan_revision_required": self.plan_revision_required,
+                "reconciliation_required": self.reconciliation_required,
+            }
+        )
+        return body
+
 
 @dataclass(frozen=True, slots=True)
 class RunMetrics:
@@ -124,6 +149,62 @@ class RunMetrics:
     processing_latency_p95_ms: float
     cases_open: int
     cases_closed: int
+    events_live_updated: int = 0
+    finalization_lag_p50_ms: float = 0.0
+    finalization_lag_p95_ms: float = 0.0
+    watermark_age_seconds: float = 0.0
+    correction_count: int = 0
+    replay_length: int = 0
+    snapshot_age_seconds: float = 0.0
+    notify_fallbacks: int = 0
+    open_gaps: int = 0
+    dead_letter_depth: int = 0
+    state_revision: int = 0
+    state_hash_version: str = "twin.v2"
+
+
+@dataclass(frozen=True, slots=True)
+class CorrectionRecord:
+    """Append-only correction audit record (Phase 2 §5.6)."""
+
+    correction_id: UUID
+    run_id: str
+    trigger_event_id: UUID
+    superseded_event_id: UUID | None
+    reason: str
+    replay_from_key: str
+    replay_to_key: str
+    old_state_hash: str
+    new_state_hash: str
+    diff_hash: str
+    replay_length: int
+    bound_exceeded: bool = False
+    plan_revision_required: bool = False
+    reconciliation_required: bool = False
+    occurred_at: datetime | None = None
+
+    def canonical_dict(self) -> Mapping[str, Any]:
+        from immune.domain.time import format_utc
+
+        return {
+            "correction_id": str(self.correction_id),
+            "run_id": self.run_id,
+            "trigger_event_id": str(self.trigger_event_id),
+            "superseded_event_id": (
+                str(self.superseded_event_id) if self.superseded_event_id else None
+            ),
+            "reason": self.reason,
+            "replay_from_key": self.replay_from_key,
+            "replay_to_key": self.replay_to_key,
+            "old_state_hash": self.old_state_hash,
+            "new_state_hash": self.new_state_hash,
+            "diff_hash": self.diff_hash,
+            "replay_length": self.replay_length,
+            "bound_exceeded": self.bound_exceeded,
+            "plan_revision_required": self.plan_revision_required,
+            "reconciliation_required": self.reconciliation_required,
+            "occurred_at": format_utc(self.occurred_at) if self.occurred_at else None,
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -237,6 +318,50 @@ class StateRepository(Protocol):
     def save_run_metrics(self, metrics: RunMetrics) -> None: ...
 
     def load_run_metrics(self, run_id: str) -> RunMetrics | None: ...
+
+
+@runtime_checkable
+class TwinRuntimeRepository(Protocol):
+    """Phase 2 runtime store: normalized twin rows, watermark snapshot and append-only audit.
+
+    The event log remains the source of truth. This store is a rebuildable read model plus
+    the append-only correction/window records that the Query API exposes.
+    """
+
+    def save_run(
+        self,
+        *,
+        run_id: str,
+        consumer_id: str,
+        last_offset: int,
+        state: Mapping[str, Any],
+        state_hash: bytes,
+        canonical_key: str,
+        watermarks: Mapping[str, Any],
+        corrections: Sequence[CorrectionRecord],
+        feature_windows: Sequence[Any],
+        metrics: RunMetrics,
+    ) -> None:
+        """Persist one batch atomically where the adapter supports transactions."""
+        ...
+
+    def load_run(self, run_id: str) -> Mapping[str, Any] | None:
+        """Return the latest persisted full state, including watermarks."""
+        ...
+
+    def list_corrections(
+        self, run_id: str, *, after: int = 0, limit: int = 100
+    ) -> Sequence[CorrectionRecord]: ...
+
+    def list_feature_windows(
+        self, run_id: str, *, after: int = 0, limit: int = 1000
+    ) -> Sequence[Any]: ...
+
+    def save_dead_letter(
+        self, *, run_id: str, event_offset: int, reason_code: str, payload_sha256: bytes
+    ) -> None: ...
+
+    def dead_letter_depth(self, run_id: str) -> int: ...
 
 
 @runtime_checkable

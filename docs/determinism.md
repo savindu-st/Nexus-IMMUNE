@@ -1,8 +1,7 @@
 # Determinism and Hashing
 
-**Scope:** Phase 0 harness and the Phase 1 vertical slice; expanded by the replay and
-evaluation phases
-**Normative decisions:** ADR-0004, ADR-0010
+**Scope:** Phase 0 harness, the Phase 1 vertical slice and the Phase 2 event-time twin
+**Normative decisions:** ADR-0004, ADR-0010, ADR-0011, ADR-0013
 
 Replay is only credible if two independent runs produce the same bytes for the same logical
 input. This note explains what is hashed, what is excluded, and how to reproduce the
@@ -52,6 +51,24 @@ offsets are transport metadata and are **not** state-hash inputs: the in-memory 
 PostgreSQL adapters assign different global offsets, while the canonical state and action
 log must agree. Snapshot metadata carries the offset for recovery.
 
+### 2.1 Phase 2 scopes
+
+Phase 2 deliberately versions both hashes:
+
+| Item | Phase 1 | Phase 2 |
+|---|---|---|
+| State hash | `twin.v1` over the snapshot-backed slice | `twin.v2` over the normalized canonical aggregates |
+| Action-log scope | `fixed_arrival` (provisional records included) | `finalized` by default; `fixed_arrival` kept for replay |
+| Canonical order | append order | `(occurred_at, source_id, source_seq, event_id)` |
+
+The `twin.v2` state hash includes `stock_balance`, `stock_serial`, `allocation`, `stock_lot`,
+`location`, `sku`, `obligation`, `confidence`, `graph_edge`, `state_revision` and
+`state_hash_version`. It excludes wall-clock fields, live revisions, arrival offsets,
+watermarks, source health, feature windows, task references and provisional-only records.
+Feature windows are versioned and referenced from evidence; they are not part of the state
+hash. `SUPERSEDED` cases are finalized records and remain in the finalized action log.
+Cross-scope comparisons are invalid and must be labelled in every report.
+
 Human decisions are recorded as events in canonical order and injected at the same position
 on replay. Wall-clock approval timestamps are excluded. Human decisions are never
 re-derived.
@@ -97,6 +114,11 @@ Mutation tests assert both directions:
 
 - changing an excluded wall-clock field does **not** change the hash;
 - changing an included decision field **does** change the hash.
+
+Phase 2 adds mutation coverage for the excluded field set of `state_hash` (watermarks, source
+health, feature windows, live revisions) and for `finalized` versus `fixed_arrival` action-log
+scopes. A feature-window rebuild appends a new `feature_version`; the old version remains
+readable.
 
 Run:
 
