@@ -1,0 +1,8 @@
+# Phase 4 per-family calibration (ADR-0018).
+version: calibration.v1
+method: platt
+isotonic_min_positives: 200
+case_probability: max
+meta_model: ablation
+bins: ["0.0", "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "1.0"]
+min_family_positives: 3

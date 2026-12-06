@@ -1,19 +1,21 @@
+# Powered Phase 4 calibration set: 30 injected episodes per archetype (240 total).
+# The 120-day 400-SKU reference workload remains available through `make eval-perf-120`.
 name: eval_calibration
-version: 1
+version: 3
 run_id: eval-calibration-a
 seed: 42
 start: "2026-03-01T00:00:00Z"
-days: 120
+days: 30
 tick_minutes: 1
 split: calibration
 noise_profile: profile-a.v1
 demand:
   mode: synthetic
-  sku_count: 400
-  receipts_per_day: 40
-  orders_per_day: 60
-  moves_per_day: 20
-  temperature_readings_per_day: 24
+  sku_count: 80
+  receipts_per_day: 20
+  orders_per_day: 30
+  moves_per_day: 10
+  temperature_readings_per_day: 12
   unit_value_cents: 500
 archetypes:
   - phantom_receipt
@@ -24,7 +26,7 @@ archetypes:
   - cold_chain
   - expiry_drift
   - recurring_shrink
-injections_per_archetype: 2
+injections_per_archetype: 30
 legitimate_patterns:
   - slow_putaway
   - bulk_move

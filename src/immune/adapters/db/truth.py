@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import Engine, text
@@ -293,9 +293,11 @@ class PostgresTruthStore(TruthStore):
 def _ensure(value: object) -> datetime:
     from immune.domain.time import ensure_utc
 
-    if isinstance(value, datetime):
-        return ensure_utc(value)
-    return ensure_utc(datetime.fromisoformat(str(value)))
+    parsed = value if isinstance(value, datetime) else datetime.fromisoformat(str(value))
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return ensure_utc(parsed)
+    # psycopg returns timestamptz in the session timezone; the domain requires UTC.
+    return ensure_utc(parsed.astimezone(UTC))
 
 
 __all__ = ["PostgresTruthStore"]

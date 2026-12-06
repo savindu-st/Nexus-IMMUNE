@@ -922,10 +922,20 @@ class WarehouseWorld:
             case_location = dock
         elif archetype is FailureArchetype.SKU_SUBSTITUTION:
             case_location = sub_location
+        physical_expiry: date | None = None
+        observed_expiry: date | None = None
+        if archetype is FailureArchetype.EXPIRY_DRIFT:
+            physical_expiry = self._scenario.start.date() + timedelta(days=3)
+            observed_expiry = self._scenario.start.date() + timedelta(days=240)
         parameters = {
             "qty": f"{qty:.3f}",
             "zone": zone_of_location(location),
         }
+        if physical_expiry is not None and observed_expiry is not None:
+            parameters["physical_expiry"] = physical_expiry.isoformat()
+            parameters["observed_expiry"] = observed_expiry.isoformat()
+        if archetype is FailureArchetype.RECURRING_SHRINK:
+            parameters["shrink_units"] = "6.000"
         injection = Injection(
             injection_id=injection_id,
             run_id=self._scenario.run_id,
@@ -990,6 +1000,8 @@ class WarehouseWorld:
                     can_miss=False,
                 )
         elif archetype is FailureArchetype.NEGATIVE_AVAILABLE:
+            available = self._physical.get((gtin, location, lot), Decimal("0.000"))
+            alloc_qty = max(qty + Decimal("50.000"), available + Decimal("50.000"))
             self._emit(
                 source=PICKING,
                 event_type="allocate",
@@ -1000,7 +1012,7 @@ class WarehouseWorld:
                     "location": location,
                     "order_id": _hmac_ref(self._scenario.run_id, "order", f"neg-{ordinal}"),
                     "line_id": _hmac_ref(self._scenario.run_id, "line", f"neg-{ordinal}"),
-                    "qty": f"{qty + Decimal('50.000'):.3f}",
+                    "qty": f"{alloc_qty:.3f}",
                     "uom": "EA",
                 },
                 observed=(
@@ -1008,7 +1020,7 @@ class WarehouseWorld:
                         location,
                         lot,
                         gtin,
-                        qty + Decimal("50.000"),
+                        alloc_qty,
                         MutationReason.ALLOCATE,
                     ),
                 ),
@@ -1093,8 +1105,7 @@ class WarehouseWorld:
             )
         elif archetype is FailureArchetype.EXPIRY_DRIFT:
             dock = DOCKS[ordinal % len(DOCKS)]
-            physical_expiry = self._scenario.start.date() + timedelta(days=3)
-            observed_expiry = self._scenario.start.date() + timedelta(days=240)
+            assert physical_expiry is not None and observed_expiry is not None
             self._emit(
                 source=RECEIVING,
                 event_type="receipt",
@@ -1136,6 +1147,55 @@ class WarehouseWorld:
                 injection_id=injection_id,
                 can_miss=False,
             )
+            # A WMS expiry correction arrives after the physical expiry has passed. The
+            # event contract has no expiry-correction type, so this is a tiny corrected
+            # receipt/putaway pair carrying the physical expiry. It is the observable
+            # signal that the recorded expiry was wrong; the domain never sees truth.
+            correction_at = min(
+                at + timedelta(hours=2),
+                self._scenario.run_end - timedelta(minutes=2),
+            )
+            if correction_at > at:
+                self._emit(
+                    source=RECEIVING,
+                    event_type="receipt",
+                    occurred_at=correction_at,
+                    fields={
+                        "gtin": gtin,
+                        "lot_id": lot,
+                        "to_location": dock,
+                        "qty": "0.001",
+                        "uom": "EA",
+                        "expiry": physical_expiry.isoformat(),
+                    },
+                    physical=((dock, lot, gtin, Decimal("0.001"), MutationReason.RECEIPT),),
+                    observed=((dock, lot, gtin, Decimal("0.001"), MutationReason.RECEIPT),),
+                    injection_id=injection_id,
+                    can_miss=False,
+                )
+                self._emit(
+                    source=RECEIVING,
+                    event_type="putaway",
+                    occurred_at=correction_at + timedelta(minutes=1),
+                    fields={
+                        "gtin": gtin,
+                        "lot_id": lot,
+                        "from_location": dock,
+                        "to_location": location,
+                        "qty": "0.001",
+                        "uom": "EA",
+                    },
+                    physical=(
+                        (dock, lot, gtin, -Decimal("0.001"), MutationReason.PUTAWAY),
+                        (location, lot, gtin, Decimal("0.001"), MutationReason.PUTAWAY),
+                    ),
+                    observed=(
+                        (dock, lot, gtin, -Decimal("0.001"), MutationReason.PUTAWAY),
+                        (location, lot, gtin, Decimal("0.001"), MutationReason.PUTAWAY),
+                    ),
+                    injection_id=injection_id,
+                    can_miss=False,
+                )
         elif archetype is FailureArchetype.RECURRING_SHRINK:
             shrink_end = ended_at or self._scenario.run_end
             step = max(1, int((shrink_end - at).total_seconds() // 60) // 6)
@@ -1150,6 +1210,35 @@ class WarehouseWorld:
                     delta=-Decimal("1.000"),
                     reason=MutationReason.SHRINK,
                     injection_id=injection_id,
+                )
+            count_at = min(at + timedelta(hours=1), self._scenario.run_end - timedelta(minutes=1))
+            if count_at > at:
+                physical_qty = max(
+                    Decimal("0.000"), self._physical.get((gtin, location, lot), Decimal("0.000"))
+                )
+                observed_qty = self._observed.get((gtin, location, lot), Decimal("0.000"))
+                self._emit(
+                    source=RECEIVING,
+                    event_type="count",
+                    occurred_at=count_at,
+                    fields={
+                        "gtin": gtin,
+                        "lot_id": lot,
+                        "location": location,
+                        "observed_qty": f"{physical_qty:.3f}",
+                        "uom": "EA",
+                    },
+                    observed=(
+                        (
+                            location,
+                            lot,
+                            gtin,
+                            _q(physical_qty - observed_qty),
+                            MutationReason.COUNT_CORRECTION,
+                        ),
+                    ),
+                    injection_id=injection_id,
+                    can_miss=False,
                 )
 
     @staticmethod

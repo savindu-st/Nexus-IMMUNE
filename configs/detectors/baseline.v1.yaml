@@ -1,0 +1,14 @@
+# Phase 4 Stage 1 baseline configuration (ADR-0018).
+version: baseline.v1
+contexts: [sku_location, sku, family_zone, family, zone, global]
+count_model: gamma_poisson
+quantity_model: normal_normal
+tau_method: method_of_moments
+variance_floor_epsilon: "0.000001"
+calendar:
+  strata: [shift, day_type]
+  half_life_days: {A: 14, B: 30, C: 90}
+  refit: daily
+minimum_support: 5
+robust_scale_factor: "1.4826"
+candidate_threshold: "1.5"

@@ -28,6 +28,12 @@ from typing import Any, Protocol, runtime_checkable
 from uuid import UUID
 
 from immune.domain.cases import EvidenceCard, ShadowAction
+from immune.domain.detection import (
+    ArtifactManifest,
+    DetectionAlarm,
+    PromotionRecord,
+    RegistryEntry,
+)
 from immune.domain.evaluation import Episode, Injection, PhysicalBalanceRow
 from immune.domain.events import ActionType, EventPayload
 
@@ -451,6 +457,47 @@ class TruthStore(Protocol):
     def load_episodes(self, run_id: str) -> Sequence[Episode]: ...
 
     def load_injections(self, run_id: str) -> Sequence[Injection]: ...
+
+
+@runtime_checkable
+class DetectionAlarmRepository(Protocol):
+    """Immutable Phase 4 alarm store and active detector read model."""
+
+    def save_alarm(self, alarm: DetectionAlarm) -> DetectionAlarm:
+        """Persist an immutable alarm; an identical alarm is idempotent."""
+        ...
+
+    def get_alarm(self, alarm_id: UUID) -> DetectionAlarm | None: ...
+
+    def list_alarms(
+        self, run_id: str, *, after: int = 0, limit: int = 100
+    ) -> Sequence[DetectionAlarm]: ...
+
+    def list_artifacts(self, family: str | None = None) -> Sequence[ArtifactManifest]: ...
+
+    def get_artifact(self, artifact_id: str) -> ArtifactManifest | None: ...
+
+    def save_artifact(self, manifest: ArtifactManifest) -> ArtifactManifest: ...
+
+    def active_artifact(self, family: str, scope: str = "run") -> RegistryEntry | None: ...
+
+    def promote(
+        self,
+        *,
+        family: str,
+        scope: str,
+        artifact_id: str,
+        version: str,
+        reason_code: str,
+        actor_role: str,
+        at: datetime,
+    ) -> RegistryEntry: ...
+
+    def promote_record(self, record: PromotionRecord) -> PromotionRecord: ...
+
+    def list_promotions(
+        self, family: str | None = None, scope: str = "run"
+    ) -> Sequence[PromotionRecord]: ...
 
 
 @runtime_checkable
