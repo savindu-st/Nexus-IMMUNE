@@ -11,7 +11,9 @@ x-api-image: &api-image
   build:
     context: .
     dockerfile: Dockerfile
-  image: immune:phase0
+  # Phase-tagged so a new migration set does not silently reuse an older cached image.
+  # After changing code or migrations, run `docker compose up --build` (or `make compose-up`).
+  image: immune:phase3
 
 services:
   postgres:

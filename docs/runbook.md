@@ -1,4 +1,4 @@
-# IMMUNE Runbook (Phase 2 placeholder)
+# IMMUNE Runbook (Phase 2/3 placeholder)
 
 The full operational runbook is Phase 8 work. This page records the Phase 2 alert mappings so
 dashboards and CI checks have a stable reference. It contains no operational secrets.
@@ -44,3 +44,33 @@ dashboards and CI checks have a stable reference. It contains no operational sec
 
 Compose wiring, managed PostgreSQL, backups/PITR, TLS, OIDC and external audit anchoring are
 Phase 8/pilot work.
+
+## Phase 3 evaluation operations
+
+| Task | Command | First response |
+|---|---|---|
+| Generate/reuse demo dataset | `make eval-dataset` | Check `artifacts/datasets/<id>/manifest.json`; do not edit a cached dataset. |
+| Run demo evaluation and report | `make eval-demo` | Inspect `artifacts/reports/<run>-<dataset>/metrics.json` and `report.md`. |
+| Run through PostgreSQL | `make eval-demo-db` with `IMMUNE_DATABASE_URL` | Verify `sim_truth` grants; engine roles must remain denied. |
+| Seven-day timing slice | `make eval-perf` | Record generation/evaluation seconds and ms/event; do not compare across hardware silently. |
+| Detection holdout | `python -m immune.eval dataset --scenario configs/scenarios/eval_detection_holdout.yaml --noise configs/noise/profile-b.v1.yaml` | The dataset is sealed; `immune.eval run` must refuse it. Never publish a Phase 3 metric from it. |
+
+If a dataset hash mismatch appears, stop: the cache was modified. Regenerate with a new
+output directory and compare manifests. If `sim_truth` rejects a write with
+`SIM_TRUTH_IMMUTABLE`, do not disable the trigger; correct the process that attempted the
+mutation. If the engine role can read truth, treat it as a safety incident and verify migration
+`0013` grants.
+
+## Compose migration mismatch
+
+If `migrate` exits with `Can't locate revision identified by '0013'`, the persisted database
+has a migration revision the running image does not contain. The database is usually ahead,
+not corrupt:
+
+1. Confirm the code contains the migration: `ls migrations/sim_truth/versions/0013_*.py`.
+2. Rebuild the image: `docker compose up --build --wait` or
+   `docker compose build --no-cache migrate`.
+3. Re-run `docker compose up --wait`. The migrate job should be a no-op or apply the missing
+   revision.
+4. Do not delete the `immune-pgdata` volume unless a reset is intended. `docker compose down -v`
+   destroys the database.
