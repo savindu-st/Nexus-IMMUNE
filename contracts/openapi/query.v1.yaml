@@ -119,6 +119,254 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PlanPage'
+  /v1/plans/{plan_id}:
+    get:
+      tags: [plans]
+      operationId: getPlan
+      summary: Plan detail with capacity math and items
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - name: plan_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Plan detail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionPlan'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/cases/{case_id}/tasks:
+    get:
+      tags: [cases]
+      operationId: listCaseTasks
+      summary: Action tasks for a case
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - name: case_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Case tasks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaseTaskPage'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/runs/{run_id}/approvals:
+    get:
+      tags: [cases]
+      operationId: listPendingApprovals
+      summary: Pending L3/L4 approval queue
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Pending approval queue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueuePage'
+  /v1/approvals/{approval_id}:
+    get:
+      tags: [cases]
+      operationId: getApproval
+      summary: Approval detail (role and reference only, never identity)
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - name: approval_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Approval detail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Approval'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/runs/{run_id}/control-commands:
+    get:
+      tags: [cases]
+      operationId: listControlCommands
+      summary: Control-writer saga status
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Control command page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControlCommandPage'
+  /v1/runs/{run_id}/audit/verify:
+    get:
+      tags: [metrics]
+      operationId: verifyAuditChain
+      summary: Verify the append-only audit hash chain
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Audit verification.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditVerification'
+  /v1/cases/{case_id}/decision:
+    post:
+      tags: [cases]
+      operationId: decideCase
+      summary: Approve or reject the selected plan action
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - name: case_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionRequest'
+      responses:
+        '202':
+          description: Decision accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecisionResult'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+  /v1/cases/{case_id}/outcome:
+    post:
+      tags: [cases]
+      operationId: recordCaseOutcome
+      summary: Record a human or sim-operator outcome
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - name: case_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OutcomeRequest'
+      responses:
+        '202':
+          description: Outcome accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutcomeResult'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+  /v1/reconciliations/{reconciliation_id}/resolve:
+    post:
+      tags: [cases]
+      operationId: resolveReconciliation
+      summary: Resolve a control-writer reconciliation
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - name: reconciliation_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReconciliationResolveRequest'
+      responses:
+        '200':
+          description: Reconciliation resolved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReconciliationResult'
   /v1/runs/{run_id}/watermarks:
     get:
       tags: [metrics]
@@ -300,6 +548,32 @@ components:
         created_at:
           type: string
           format: date-time
+        episode_count:
+          type: integer
+          minimum: 1
+        severity:
+          anyOf:
+            - type: string
+            - type: 'null'
+        priority:
+          anyOf:
+            - type: string
+            - type: 'null'
+        action:
+          anyOf:
+            - type: string
+              enum: [L1_observe, L2_count, L3_quarantine, L4_freeze]
+            - type: 'null'
+        execution_mode:
+          anyOf:
+            - type: string
+              enum: [shadow, assisted]
+            - type: 'null'
+        cooldown_until:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
       example:
         case_id: 0192f4c1-0000-7000-8000-0000000000c1
         run_id: run-2026-01-05-a
@@ -359,6 +633,53 @@ components:
               type: boolean
             reconciliation_required:
               type: boolean
+            lot_id:
+              anyOf:
+                - type: string
+                - type: 'null'
+            zone_id:
+              anyOf:
+                - type: string
+                - type: 'null'
+            window_start:
+              anyOf:
+                - type: string
+                  format: date-time
+                - type: 'null'
+            window_end:
+              anyOf:
+                - type: string
+                  format: date-time
+                - type: 'null'
+            closed_at:
+              anyOf:
+                - type: string
+                  format: date-time
+                - type: 'null'
+            close_reason:
+              anyOf:
+                - type: string
+                  enum: [confirmed, rejected, superseded, expired, cooldown]
+                - type: 'null'
+            last_plan_id:
+              anyOf:
+                - type: string
+                  format: uuid
+                - type: 'null'
+            suppression_reason:
+              anyOf:
+                - type: string
+                - type: 'null'
+            suppression_expires_at:
+              anyOf:
+                - type: string
+                  format: date-time
+                - type: 'null'
+            approval_due_at:
+              anyOf:
+                - type: string
+                  format: date-time
+                - type: 'null'
           example:
             case_id: 0192f4c1-0000-7000-8000-0000000000c1
             run_id: run-2026-01-05-a
@@ -634,6 +955,35 @@ components:
         revision:
           type: integer
           minimum: 1
+        previous_plan_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        shift_key:
+          type: string
+        shift_start:
+          type: string
+          format: date-time
+        shift_end:
+          type: string
+          format: date-time
+        policy_version:
+          type: string
+        policy_hash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        plan_hash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        capacity:
+          type: object
+          additionalProperties:
+            type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanItem'
         created_at:
           type: string
           format: date-time
@@ -668,9 +1018,19 @@ components:
         case_id:
           type: string
           format: uuid
+        disposition:
+          type: string
+          enum: [selected, deferred, suppressed]
+        rank:
+          type: integer
+          minimum: 0
         priority:
-          type: number
-          description: Benefit per minute; quantized before comparison.
+          type: string
+          description: Benefit per minute as a decimal string; quantized before comparison.
+        benefit_cents:
+          type: integer
+        adjusted_benefit_cents:
+          type: integer
         minutes:
           type: integer
           minimum: 0
@@ -679,7 +1039,30 @@ components:
           enum: [L1_observe, L2_count, L3_quarantine, L4_freeze]
         reason_code:
           type: string
-          enum: [ranked, guardrail, aging, capacity, suppressed]
+          enum: [ranked, guardrail, aging, capacity, suppressed, cooldown, provisional, no_action, data_gap, policy, duplicate]
+        severity:
+          type: string
+        probability:
+          type: string
+        value_at_risk_cents:
+          type: integer
+          minimum: 0
+        cost_none_cents:
+          type: integer
+        cost_action_cents:
+          type: integer
+        expires_at:
+          type: string
+          format: date-time
+        near_tie:
+          type: boolean
+        capacity_overrun:
+          type: boolean
+        alternatives:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
     PlanPage:
       type: object
       required: [items, next_cursor]
@@ -692,6 +1075,291 @@ components:
           anyOf:
             - type: string
             - type: 'null'
+    CaseTask:
+      type: object
+      required: [task_id, case_id, plan_id, action, assigned_role, status, due_at]
+      properties:
+        task_id:
+          type: string
+          format: uuid
+        case_id:
+          type: string
+          format: uuid
+        plan_id:
+          type: string
+          format: uuid
+        action:
+          type: string
+          enum: [L1_observe, L2_count, L3_quarantine, L4_freeze]
+        assigned_role:
+          type: string
+          enum: [controller, QA, manager]
+        status:
+          type: string
+          enum: [open, claimed, done, cancelled, expired]
+        due_at:
+          type: string
+          format: date-time
+        outcome_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+    CaseTaskPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CaseTask'
+    ApprovalQueueItem:
+      type: object
+      required: [case_id, plan_id, action, severity, priority, probability, benefit_cents, minutes]
+      properties:
+        case_id:
+          type: string
+          format: uuid
+        case_key:
+          type: string
+        plan_id:
+          type: string
+          format: uuid
+        plan_revision:
+          type: integer
+          minimum: 1
+        action:
+          type: string
+          enum: [L3_quarantine, L4_freeze]
+        severity:
+          type: string
+        priority:
+          type: string
+        probability:
+          type: string
+        benefit_cents:
+          type: integer
+        minutes:
+          type: integer
+          minimum: 0
+        approval_due_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        evidence_version:
+          type: integer
+          minimum: 0
+    ApprovalQueuePage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApprovalQueueItem'
+        next_cursor:
+          anyOf:
+            - type: string
+            - type: 'null'
+    Approval:
+      type: object
+      required: [approval_id, run_id, case_id, plan_id, action, action_level, action_type, policy_version, approved_by_role, expires_at, created_at]
+      properties:
+        approval_id:
+          type: string
+          format: uuid
+        run_id:
+          type: string
+        case_id:
+          type: string
+          format: uuid
+        plan_id:
+          type: string
+          format: uuid
+        action:
+          type: string
+          enum: [L1_observe, L2_count, L3_quarantine, L4_freeze]
+        action_level:
+          type: string
+          enum: [L3, L4]
+        action_type:
+          type: string
+          enum: [adjustment, quarantine, release, freeze, unfreeze]
+        policy_version:
+          type: string
+        approved_by_role:
+          type: string
+          enum: [controller, QA, manager]
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    ControlCommand:
+      type: object
+      required: [command_id, run_id, case_id, plan_id, approval_id, mode, action, action_level, action_type, status, attempts, created_at]
+      properties:
+        command_id:
+          type: string
+          format: uuid
+        run_id:
+          type: string
+        case_id:
+          type: string
+          format: uuid
+        plan_id:
+          type: string
+          format: uuid
+        approval_id:
+          type: string
+          format: uuid
+        mode:
+          type: string
+          enum: [shadow, assisted]
+        action:
+          type: string
+          enum: [L1_observe, L2_count, L3_quarantine, L4_freeze]
+        action_level:
+          type: string
+          enum: [L3, L4]
+        action_type:
+          type: string
+          enum: [adjustment, quarantine, release, freeze, unfreeze]
+        status:
+          type: string
+          enum: [pending, applied, failed, unknown, shadowed]
+        attempts:
+          type: integer
+          minimum: 0
+        external_ref:
+          anyOf:
+            - type: string
+            - type: 'null'
+        error_code:
+          anyOf:
+            - type: string
+            - type: 'null'
+        created_at:
+          type: string
+          format: date-time
+        reserved_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        applied_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+    ControlCommandPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ControlCommand'
+        next_cursor:
+          anyOf:
+            - type: string
+            - type: 'null'
+    AuditVerification:
+      type: object
+      required: [run_id, audit_chain_ok, head_hash]
+      properties:
+        run_id:
+          type: string
+        audit_chain_ok:
+          type: boolean
+        head_hash:
+          anyOf:
+            - type: string
+              pattern: '^[0-9a-f]{64}$'
+            - type: 'null'
+    DecisionRequest:
+      type: object
+      required: [decision, plan_id, action_level, action_type, expected_case_version]
+      properties:
+        decision:
+          type: string
+          enum: [approve, reject]
+        plan_id:
+          type: string
+          format: uuid
+        action_level:
+          type: string
+          enum: [L3, L4]
+        action_type:
+          type: string
+          enum: [adjustment, quarantine, release, freeze, unfreeze]
+        expected_case_version:
+          type: integer
+          minimum: 0
+        reason_code:
+          type: string
+          enum: [insufficient_evidence, capacity, safety, expired, duplicate, policy]
+    OutcomeRequest:
+      type: object
+      required: [outcome, source, expected_case_version]
+      properties:
+        outcome:
+          type: string
+          enum: [confirmed, rejected, inconclusive, duplicate, superseded]
+        reason_code:
+          type: string
+          enum: [count_matched, count_variance, wrong_location, cold_chain, data_gap, reconciled, policy]
+        source:
+          type: string
+          enum: [human, sim_operator]
+        expected_case_version:
+          type: integer
+          minimum: 0
+    DecisionResult:
+      type: object
+      required: [case]
+      properties:
+        case:
+          $ref: '#/components/schemas/CaseDetail'
+        approval:
+          anyOf:
+            - $ref: '#/components/schemas/Approval'
+            - type: 'null'
+        command:
+          anyOf:
+            - $ref: '#/components/schemas/ControlCommand'
+            - type: 'null'
+    OutcomeResult:
+      type: object
+      required: [case, decision_id]
+      properties:
+        case:
+          $ref: '#/components/schemas/CaseDetail'
+        decision_id:
+          type: string
+          format: uuid
+    ReconciliationResolveRequest:
+      type: object
+      required: [resolution_code]
+      properties:
+        resolution_code:
+          type: string
+          minLength: 1
+          maxLength: 64
+    ReconciliationResult:
+      type: object
+      required: [reconciliation_id, status, resolution_code]
+      properties:
+        reconciliation_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [open, resolved]
+        resolution_code:
+          type: string
     RunMetrics:
       type: object
       required: [run_id, events_ingested, cases_open, cases_closed, audit_chain_ok]
@@ -972,6 +1640,24 @@ components:
             $ref: '#/components/schemas/Problem'
     NotFound:
       description: Case or run not found.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: Role or separation-of-duties violation.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: Optimistic version or idempotency conflict.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnprocessableEntity:
+      description: The command violates the triage contract.
       content:
         application/problem+json:
           schema:
