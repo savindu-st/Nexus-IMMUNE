@@ -32,6 +32,7 @@ COPY --from=builder /app/src /app/src
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY contracts ./contracts
+COPY configs ./configs
 
 USER immune
 EXPOSE 8000

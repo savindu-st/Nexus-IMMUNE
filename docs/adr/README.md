@@ -25,6 +25,10 @@ syntax.
 | [ADR-0016](0016-truth-episodes-matcher-holdout.md) | Truth episodes, matcher, metrics and holdout policy | Accepted |
 | [ADR-0017](0017-detection-artifacts-and-evidence.md) | Detection boundary, immutable artifacts, registry and evidence contract | Accepted |
 | [ADR-0018](0018-baseline-calibration-tournament.md) | Baseline hierarchy, robust score, calibration and tournament | Accepted |
+| [ADR-0019](0019-case-lifecycle.md) | Case lifecycle, episode identity, cooldown and suppression | Accepted |
+| [ADR-0020](0020-capacity-triage.md) | Capacity-constrained triage, guardrails and plan hash scope | Accepted |
+| [ADR-0021](0021-approval-control-saga.md) | Approval workflow and control-writer saga | Accepted |
+| [ADR-0022](0022-assisted-mode-go-no-go.md) | Assisted-mode go/no-go: stub GO, real-WMS NO-GO | Accepted |
 
-New decisions are added as ADR-0019 onward and linked from this index. A superseded ADR keeps
+New decisions are added as ADR-0023 onward and linked from this index. A superseded ADR keeps
 its file and gains a supersession note; it is never rewritten.

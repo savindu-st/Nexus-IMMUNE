@@ -1,4 +1,4 @@
-# IMMUNE Runbook (Phase 2–4 placeholder)
+# IMMUNE Runbook (Phase 2–5 placeholder)
 
 The full operational runbook is Phase 8 work. This page records the Phase 2 alert mappings so
 dashboards and CI checks have a stable reference. It contains no operational secrets.
@@ -87,6 +87,29 @@ If an alarm or artifact update/delete fails with `ALARM_IMMUTABLE` or
 `DETECTION_IMMUTABLE`, the control is working. Never disable the trigger; record a new alarm
 or promote a new artifact instead. If an engine role reads `sim_truth`, treat it as a safety
 incident and verify migration `0013`/`0014`/`0015` grants.
+
+## Phase 5 triage and control operations
+
+| Task | Command/endpoint | First response |
+|---|---|---|
+| Build a shift plan | `TriageService.plan_shift(run_id, at, watermark)` after a tick | A plan is emitted only after `shift_end + allowed_lateness`; inspect `selected`, `deferred`, `suppressed` and capacity. |
+| Inspect plans | `GET /v1/plans?run_id=...`, `GET /v1/plans/{plan_id}` | Verify the plan hash, capacity math and reason/expiry on every item. A revision creates a new plan ID; old plans do not change. |
+| Pending approvals | `GET /v1/runs/{run_id}/approvals` | L3/L4 only. The queue must never expose approver identity. |
+| Approve/reject | `POST /v1/cases/{case_id}/decision` with `Idempotency-Key` and `X-Immune-Demo-Approver-Ref` | 403 = role/SoD; 409 = stale version; 422 = expired/mismatched plan. Do not bypass with SQL. |
+| Record outcome | `POST /v1/cases/{case_id}/outcome` | `human`/`sim_operator` only; `sim_truth_eval` must be rejected. |
+| Control mode | `IMMUNE_CONTROL_MODE=shadow` (default) / `assisted` | Shadow records no reservation/consumption and calls no WMS. Assisted requires the go/no-go record. |
+| Saga status | `GET /v1/runs/{run_id}/control-commands` | `pending`/`unknown` are reconciled on control-writer restart; `failed` needs a human reconciliation. |
+| Reconciliation | `POST /v1/reconciliations/{id}/resolve` | A late correction after a completed action opens reconciliation; never auto-reverse stock. |
+| Audit | `GET /v1/runs/{run_id}/audit/verify` | `audit_chain_ok=false` is an incident; do not rewrite/repair rows. Restore from a verified backup and investigate. |
+| Plan capacity | `immune_triage_plan_items_total` / plan JSON | A guardrail overrun is recorded and alerted; never silently suppress a guardrail. |
+| Approval SLA | `immune_approvals_total`, `approval_due_at` | A tick escalates at SLA and expires at TTL; there is no auto-approval. |
+| Control failures | `immune_control_commands_total{status}`, `immune_reconciliation_open` | Unknown/failed commands stay reserved; query the WMS before retrying and never create a second command for one approval. |
+| Equal-budget curve | `make triage-eval` | Reports a negative finding if triage does not beat ABC; do not tune on the detection holdout. |
+
+If an approval update/delete fails with `APPROVAL_IMMUTABLE`, a reservation reuse fails with
+`APPROVAL_ALREADY_CONSUMED`, or a control insert fails with `CONTROL_WITHOUT_APPROVAL`,
+`APPROVAL_HASH_MISMATCH` or `APPROVAL_EXPIRED`, the database safety chain is working. Never
+disable the trigger; create a new approval for a new action.
 
 ## Compose migration mismatch
 
