@@ -415,6 +415,16 @@ sealed. PostgreSQL and Compose checks still need a capable environment.
 
 # Phase 5 — Triage and control
 
+**Detailed execution plan:** [`docs/phases/phase-5-triage-and-control.md`](phases/phase-5-triage-and-control.md).
+
+**Implementation status:** Verified — case lifecycle, severity/cost, capacity planner,
+approvals, control-writer saga, audit writer, migration `0016`, Query/UI read models and the
+equal-budget curve. `make verify-phase5`, **75 PostgreSQL DB tests**, the `immune:phase5`
+Compose stack and the assisted-mode go/no-go (ADR-0022: GO stub, NO-GO real WMS) pass.
+Evidence: [`docs/phases/phase-5-report.md`](phases/phase-5-report.md).
+
+**Normative protocol:** [`docs/triage.md`](triage.md); ADR-0019/0020/0021/0022.
+
 **Goal.** Turn alarms into capacity-aware cases and let humans approve safe stock actions.
 
 **Depends on.** Phase 4 (alarms and evidence) and Phase 0 (approval schema).

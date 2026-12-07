@@ -477,7 +477,7 @@ EventDiscriminated: TypeAlias = Annotated[  # noqa: UP040 - TypeAdapter and mypy
 ]
 
 EventAdapter: TypeAdapter[EventPayload] = TypeAdapter(
-    TypeForm(EventDiscriminated),
+    TypeForm(EventDiscriminated),  # type: ignore[arg-type]
 )
 
 

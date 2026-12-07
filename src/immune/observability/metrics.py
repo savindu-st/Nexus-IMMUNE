@@ -115,6 +115,47 @@ DETECTION_ACTIVE_ARTIFACT_AGE = Gauge(
     registry=REGISTRY,
 )
 
+TRIAGE_PLANS = Counter(
+    "immune_triage_plans_total",
+    "Phase 5 plans emitted or revised.",
+    ["outcome"],
+    registry=REGISTRY,
+)
+
+TRIAGE_PLAN_SECONDS = Histogram(
+    "immune_triage_plan_seconds",
+    "Time spent building one capacity-constrained plan.",
+    registry=REGISTRY,
+)
+
+TRIAGE_PLAN_ITEMS = Counter(
+    "immune_triage_plan_items_total",
+    "Plan items by disposition and reason.",
+    ["disposition", "reason"],
+    registry=REGISTRY,
+)
+
+APPROVALS = Counter(
+    "immune_approvals_total",
+    "Approval decisions by action and outcome.",
+    ["action", "result"],
+    registry=REGISTRY,
+)
+
+CONTROL_COMMANDS = Counter(
+    "immune_control_commands_total",
+    "Control-writer commands by terminal or intermediate status.",
+    ["status"],
+    registry=REGISTRY,
+)
+
+RECONCILIATION_OPEN = Gauge(
+    "immune_reconciliation_open",
+    "Open control-writer reconciliations for a run.",
+    ["run_id"],
+    registry=REGISTRY,
+)
+
 
 def render_metrics() -> bytes:
     return generate_latest(REGISTRY)

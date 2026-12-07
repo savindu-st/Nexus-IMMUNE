@@ -61,6 +61,22 @@ def _copy_case(case: CaseRecord, *, version: int) -> CaseRecord:
         superseded_by_correction_id=case.superseded_by_correction_id,
         plan_revision_required=case.plan_revision_required,
         reconciliation_required=case.reconciliation_required,
+        lot_id=case.lot_id,
+        zone_id=case.zone_id,
+        window_start=case.window_start,
+        window_end=case.window_end,
+        episode_count=case.episode_count,
+        closed_at=case.closed_at,
+        close_reason=case.close_reason,
+        cooldown_until=case.cooldown_until,
+        severity=case.severity,
+        priority=case.priority,
+        last_plan_id=case.last_plan_id,
+        action=case.action,
+        execution_mode=case.execution_mode,
+        suppression_reason=case.suppression_reason,
+        suppression_expires_at=case.suppression_expires_at,
+        approval_due_at=case.approval_due_at,
     )
 
 
@@ -152,7 +168,7 @@ class InMemoryStateRepository:
 class InMemoryCaseRepository:
     def __init__(self) -> None:
         self._cases: dict[UUID, CaseRecord] = {}
-        self._by_key: dict[tuple[str, str], UUID] = {}
+        self._by_key: dict[tuple[str, str], list[UUID]] = {}
         self._evidence: dict[UUID, list[EvidenceCard]] = {}
         self._evidence_ids: dict[UUID, EvidenceCard] = {}
         self._shadow: dict[UUID, list[ShadowAction]] = {}
@@ -161,7 +177,8 @@ class InMemoryCaseRepository:
 
     def create(self, case: CaseRecord) -> CaseRecord:
         with self._lock:
-            if (case.run_id, case.case_key) in self._by_key:
+            existing_ids = self._by_key.get((case.run_id, case.case_key), [])
+            if any(self._cases[case_id].status in OPEN_CASE_STATUSES for case_id in existing_ids):
                 raise CaseKeyConflict(
                     "a case already exists for this case key",
                     run_id=case.run_id,
@@ -169,7 +186,7 @@ class InMemoryCaseRepository:
                 )
             stored = _copy_case(case, version=0)
             self._cases[stored.case_id] = stored
-            self._by_key[(stored.run_id, stored.case_key)] = stored.case_id
+            self._by_key.setdefault((stored.run_id, stored.case_key), []).append(stored.case_id)
             return stored
 
     def get(self, case_id: UUID) -> CaseRecord | None:
@@ -178,8 +195,14 @@ class InMemoryCaseRepository:
 
     def get_by_key(self, run_id: str, case_key: str) -> CaseRecord | None:
         with self._lock:
-            case_id = self._by_key.get((run_id, case_key))
-            return self._cases.get(case_id) if case_id else None
+            case_ids = self._by_key.get((run_id, case_key), [])
+            rows = [self._cases[case_id] for case_id in case_ids]
+            active = [row for row in rows if row.status in OPEN_CASE_STATUSES]
+            if active:
+                return max(active, key=lambda row: (row.created_at or _EPOCH, str(row.case_id)))
+            if rows:
+                return max(rows, key=lambda row: (row.created_at or _EPOCH, str(row.case_id)))
+            return None
 
     def update(self, case: CaseRecord, *, expected_version: int) -> CaseRecord:
         with self._lock:

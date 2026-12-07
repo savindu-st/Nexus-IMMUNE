@@ -1,0 +1,50 @@
+# Phase 5 severity and expected-cost policy. All money is integer cents.
+version: costs.v1
+policy_version: policy.costs.v1
+severity:
+  beta0: "0.0"
+  beta_c: "4.0"
+  beta_value: "0.8"
+  beta_perishability: "1.2"
+  beta_criticality: "0.6"
+  beta_score: "0.5"
+costs:
+  miss_default_cents: 25000
+  false_alarm_cents: 4000
+actions:
+  L1_observe:
+    minutes: 0
+    act_cents: 0
+    false_cents: 0
+    effectiveness: "0.0"
+    stock_write: false
+    approval: none
+  L2_count:
+    minutes: 8
+    act_cents: 1200
+    false_cents: 0
+    effectiveness: "0.60"
+    stock_write: false
+    approval: none
+  L3_quarantine:
+    minutes: 15
+    act_cents: 2500
+    false_cents: 6000
+    effectiveness: "0.90"
+    stock_write: true
+    approval: L3
+  L4_freeze:
+    minutes: 25
+    act_cents: 5000
+    false_cents: 15000
+    effectiveness: "0.95"
+    stock_write: true
+    approval: L4
+guardrails:
+  cold_chain_min_level: L3
+  negative_available_min_level: L2
+  provisional_max_level: L2
+quantization:
+  probability_places: 6
+  benefit_places: 6
+  near_tie_cents: 1

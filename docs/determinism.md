@@ -1,7 +1,8 @@
 # Determinism and Hashing
 
-**Scope:** Phase 0 harness, the Phase 1 vertical slice and the Phase 2 event-time twin
-**Normative decisions:** ADR-0004, ADR-0010, ADR-0011, ADR-0013
+**Scope:** Phase 0 harness, the Phase 1 vertical slice, the Phase 2 event-time twin and the
+Phase 5 triage/control records
+**Normative decisions:** ADR-0004, ADR-0010, ADR-0011, ADR-0013, ADR-0020, ADR-0021
 
 Replay is only credible if two independent runs produce the same bytes for the same logical
 input. This note explains what is hashed, what is excluded, and how to reproduce the
@@ -72,6 +73,22 @@ Cross-scope comparisons are invalid and must be labelled in every report.
 Human decisions are recorded as events in canonical order and injected at the same position
 on replay. Wall-clock approval timestamps are excluded. Human decisions are never
 re-derived.
+
+### 2.2 Phase 5 triage scopes
+
+Phase 5 adds immutable plans/items, approvals, action tasks, control commands, outcomes and
+reconciliations to the finalized action log. Plan records include the capacity snapshot and
+sorted items; `created_at` is excluded. Approvals include the binding hashes, action and
+policy version but not the approver reference/identity or wall-clock timestamps. Control
+commands include the stable command ID, approval ID, idempotency key, action, binding hashes
+and terminal state; `external_ref`, retry timestamps and wall-clock fields are excluded.
+Outcomes include outcome, reason and label source (`human`/`sim_operator`); truth labels are
+never stored.
+
+A plan is identified by its content hash. Re-emitting the same plan must produce the same
+hash; a revision has a new plan ID and `previous_plan_id`. Plan ID is derived from
+`(run_id, shift_key, revision)`. The same inputs and policy produce the same hash in memory
+and PostgreSQL.
 
 The audit chain starts at 32 zero bytes. Each entry's `entry_hash` is
 `SHA-256(prev_hash ‖ payload)`. The PostgreSQL trigger recomputes it; `audit.verify_chain(run_id)`

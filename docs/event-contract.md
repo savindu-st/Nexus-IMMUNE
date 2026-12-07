@@ -5,6 +5,9 @@ Any change after the freeze requires a version bump, an upcaster and an accepted
 **Normative syntax:** `contracts/events/*.v1.schema.json`
 **Executable source:** `src/immune/domain/events.py`
 **Behaviour:** `docs/architecture.md` §5
+**Phase 5 note:** triage uses the existing `approval`, `rejection`, `outcome` and control
+events. Plan, approval-saga and reconciliation state live in `triage` tables and the audit
+chain; no event field is added in Phase 5.
 
 The event log is the system of truth. Everything else — twin state, cases, evidence,
 detectors — is rebuildable from it. This guide explains the rules a producer must satisfy;

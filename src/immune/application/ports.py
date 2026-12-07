@@ -23,6 +23,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 from typing import Any, Protocol, runtime_checkable
 from uuid import UUID
@@ -36,6 +37,18 @@ from immune.domain.detection import (
 )
 from immune.domain.evaluation import Episode, Injection, PhysicalBalanceRow
 from immune.domain.events import ActionType, EventPayload
+from immune.domain.triage import (
+    ActionTask,
+    ApprovalRecord,
+    AuditEntry,
+    CaseDecisionRecord,
+    CaseLink,
+    CaseOutcomeRecord,
+    ControlCommandRecord,
+    ReconciliationRecord,
+    SuppressionRecord,
+    TriagePlan,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +115,22 @@ class CaseRecord:
     superseded_by_correction_id: UUID | None = None
     plan_revision_required: bool = False
     reconciliation_required: bool = False
+    lot_id: str | None = None
+    zone_id: str | None = None
+    window_start: datetime | None = None
+    window_end: datetime | None = None
+    episode_count: int = 1
+    closed_at: datetime | None = None
+    close_reason: str | None = None
+    cooldown_until: datetime | None = None
+    severity: Decimal | None = None
+    priority: Decimal | None = None
+    last_plan_id: UUID | None = None
+    action: str | None = None
+    execution_mode: str | None = None
+    suppression_reason: str | None = None
+    suppression_expires_at: datetime | None = None
+    approval_due_at: datetime | None = None
 
     def canonical_dict(self) -> Mapping[str, Any]:
         """Case fields included in the canonical action log.
@@ -146,6 +175,38 @@ class CaseRecord:
                 "reconciliation_required": self.reconciliation_required,
             }
         )
+        if self.lot_id is not None:
+            body["lot_id"] = self.lot_id
+        if self.zone_id is not None:
+            body["zone_id"] = self.zone_id
+        if self.window_start is not None:
+            body["window_start"] = format_utc(self.window_start)
+        if self.window_end is not None:
+            body["window_end"] = format_utc(self.window_end)
+        if self.episode_count != 1:
+            body["episode_count"] = self.episode_count
+        if self.closed_at is not None:
+            body["closed_at"] = format_utc(self.closed_at)
+        if self.close_reason is not None:
+            body["close_reason"] = self.close_reason
+        if self.cooldown_until is not None:
+            body["cooldown_until"] = format_utc(self.cooldown_until)
+        if self.severity is not None:
+            body["severity"] = f"{self.severity:f}"
+        if self.priority is not None:
+            body["priority"] = f"{self.priority:f}"
+        if self.last_plan_id is not None:
+            body["last_plan_id"] = str(self.last_plan_id)
+        if self.action is not None:
+            body["action"] = self.action
+        if self.execution_mode is not None:
+            body["execution_mode"] = self.execution_mode
+        if self.suppression_reason is not None:
+            body["suppression_reason"] = self.suppression_reason
+        if self.suppression_expires_at is not None:
+            body["suppression_expires_at"] = format_utc(self.suppression_expires_at)
+        if self.approval_due_at is not None:
+            body["approval_due_at"] = format_utc(self.approval_due_at)
         return body
 
 
@@ -498,6 +559,123 @@ class DetectionAlarmRepository(Protocol):
     def list_promotions(
         self, family: str | None = None, scope: str = "run"
     ) -> Sequence[PromotionRecord]: ...
+
+
+@runtime_checkable
+class TriageRepository(Protocol):
+    """Phase 5 plans, approvals, tasks, outcomes and control-saga records.
+
+    Historical records are immutable. Commands and tasks use explicit state transitions;
+    approval reservations are single-use.
+    """
+
+    def next_event_seq(self, run_id: str, source_id: str) -> int: ...
+
+    def save_plan(self, plan: TriagePlan) -> TriagePlan: ...
+
+    def get_plan(self, plan_id: UUID) -> TriagePlan | None: ...
+
+    def latest_plan(self, run_id: str, shift_key: str) -> TriagePlan | None: ...
+
+    def list_plans(
+        self, run_id: str, *, after: int = 0, limit: int = 20
+    ) -> Sequence[TriagePlan]: ...
+
+    def save_approval(self, approval: ApprovalRecord) -> ApprovalRecord: ...
+
+    def get_approval(self, approval_id: UUID) -> ApprovalRecord | None: ...
+
+    def list_approvals(
+        self, run_id: str, *, case_id: UUID | None = None, limit: int = 100
+    ) -> Sequence[ApprovalRecord]: ...
+
+    def save_command(self, command: ControlCommandRecord) -> ControlCommandRecord: ...
+
+    def get_command(self, command_id: UUID) -> ControlCommandRecord | None: ...
+
+    def list_commands(
+        self, run_id: str, *, states: Sequence[str] | None = None, limit: int = 100
+    ) -> Sequence[ControlCommandRecord]: ...
+
+    def reserve_approval(
+        self, approval_id: UUID, command_id: UUID, *, reserved_at: datetime
+    ) -> None: ...
+
+    def consume_approval(self, approval_id: UUID, *, consumed_at: datetime) -> None: ...
+
+    def approval_reservation(self, approval_id: UUID) -> Mapping[str, Any] | None: ...
+
+    def save_outcome(self, outcome: CaseOutcomeRecord) -> CaseOutcomeRecord: ...
+
+    def get_outcome(self, case_id: UUID) -> CaseOutcomeRecord | None: ...
+
+    def list_outcomes(self, run_id: str, *, limit: int = 100) -> Sequence[CaseOutcomeRecord]: ...
+
+    def save_task(self, task: ActionTask) -> ActionTask: ...
+
+    def update_task(self, task: ActionTask) -> ActionTask: ...
+
+    def list_tasks(self, case_id: UUID) -> Sequence[ActionTask]: ...
+
+    def save_suppression(self, suppression: SuppressionRecord) -> SuppressionRecord: ...
+
+    def list_suppressions(
+        self, run_id: str, *, limit: int = 100
+    ) -> Sequence[SuppressionRecord]: ...
+
+    def save_reconciliation(self, record: ReconciliationRecord) -> ReconciliationRecord: ...
+
+    def update_reconciliation(self, record: ReconciliationRecord) -> ReconciliationRecord: ...
+
+    def get_reconciliation(self, reconciliation_id: UUID) -> ReconciliationRecord | None: ...
+
+    def list_reconciliations(
+        self, run_id: str, *, limit: int = 100
+    ) -> Sequence[ReconciliationRecord]: ...
+
+    def save_link(self, link: CaseLink) -> CaseLink: ...
+
+    def list_links(self, case_id: UUID) -> Sequence[CaseLink]: ...
+
+    def save_decision(self, decision: CaseDecisionRecord) -> CaseDecisionRecord: ...
+
+    def get_decision(self, run_id: str, idempotency_key: str) -> CaseDecisionRecord | None: ...
+
+
+@runtime_checkable
+class AuditRepository(Protocol):
+    """Append-only audit hash chain (architecture §11.1)."""
+
+    def append(
+        self,
+        *,
+        run_id: str,
+        event_type: str,
+        actor_role: str,
+        payload: Mapping[str, Any],
+        occurred_at: datetime,
+    ) -> AuditEntry: ...
+
+    def list_entries(
+        self, run_id: str, *, after_seq: int = 0, limit: int = 100
+    ) -> Sequence[AuditEntry]: ...
+
+    def verify(self, run_id: str) -> bool: ...
+
+    def head_hash(self, run_id: str) -> str | None: ...
+
+
+@runtime_checkable
+class ControlEventSink(Protocol):
+    """The control writer's event-log path.
+
+    The public gateway cannot set the control binding hashes; this sink writes them next to
+    the control event so ``ingestion.enforce_control_approval()`` can verify the action.
+    """
+
+    def append_control(
+        self, event: EventPayload, *, target_hash: bytes, parameters_hash: bytes
+    ) -> AppendResult: ...
 
 
 @runtime_checkable

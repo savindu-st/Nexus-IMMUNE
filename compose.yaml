@@ -5,6 +5,8 @@ x-common-env: &common-env
   IMMUNE_LOG_LEVEL: INFO
   IMMUNE_AUTH_MODE: demo
   IMMUNE_HEARTBEAT_DIR: /tmp/immune
+  IMMUNE_RUN_ID: ${IMMUNE_RUN_ID:-run-2026-01-05-a}
+  IMMUNE_CONTROL_MODE: ${IMMUNE_CONTROL_MODE:-shadow}
   IMMUNE_DATABASE_URL: postgresql+psycopg://immune:${POSTGRES_PASSWORD:-local-demo-password-not-a-secret}@postgres:5432/immune
 
 x-api-image: &api-image
@@ -13,7 +15,7 @@ x-api-image: &api-image
     dockerfile: Dockerfile
   # Phase-tagged so a new migration set does not silently reuse an older cached image.
   # After changing code or migrations, run `docker compose up --build` (or `make compose-up`).
-  image: immune:phase4
+  image: immune:phase5
 
 services:
   postgres:
