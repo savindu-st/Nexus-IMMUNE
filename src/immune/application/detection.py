@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import uuid5
 
+from immune.application.case_lifecycle import CaseLifecycleService
 from immune.application.ports import (
     CaseRecord,
     CaseRepository,
@@ -123,10 +124,13 @@ class DetectionAlarmService:
         alarm_repository: DetectionAlarmRepository,
         case_repository: CaseRepository,
         clock: Clock,
+        *,
+        case_lifecycle: CaseLifecycleService | None = None,
     ) -> None:
         self._alarms = alarm_repository
         self._cases = case_repository
         self._clock = clock
+        self._lifecycle = case_lifecycle
 
     def record(
         self,
@@ -166,34 +170,49 @@ class DetectionAlarmService:
             self._attach_case(saved)
         return saved
 
-    def _attach_case(self, alarm: DetectionAlarm) -> CaseRecord:
+    def _attach_case(self, alarm: DetectionAlarm) -> CaseRecord | None:
+        case: CaseRecord | None
         stable_key = CaseKey(
             alarm.run_id,
             alarm.gtin,
             alarm.location_key,
             alarm.result.archetype_family,
         ).as_string()
-        case = self._cases.get_by_key(alarm.run_id, stable_key)
-        if case is None:
-            candidate = CaseRecord(
-                case_id=case_id_for(stable_key),
+        if self._lifecycle is not None:
+            lifecycle_case, _created = self._lifecycle.attach_alarm(
                 run_id=alarm.run_id,
-                case_key=stable_key,
-                status="OPEN",
-                version=0,
-                primary_archetype=alarm.result.archetype_family,
-                provisional_basis=True,
-                created_at=alarm.raised_at,
-                first_seen=alarm.result.evidence_window_start,
-                last_seen=alarm.raised_at,
+                gtin=alarm.gtin,
+                location_key=alarm.location_key,
+                family=alarm.result.archetype_family,
+                provisional=alarm.provisional,
+                at=alarm.raised_at,
+                alarm_id=alarm.alarm_id,
             )
-            try:
-                case = self._cases.create(candidate)
-            except CaseKeyConflict:
-                loaded = self._cases.get_by_key(alarm.run_id, stable_key)
-                if loaded is None:
-                    raise
-                case = loaded
+            if lifecycle_case is None:
+                return None
+            case = lifecycle_case
+        else:
+            case = self._cases.get_by_key(alarm.run_id, stable_key)
+            if case is None:
+                candidate = CaseRecord(
+                    case_id=case_id_for(stable_key),
+                    run_id=alarm.run_id,
+                    case_key=stable_key,
+                    status="OPEN",
+                    version=0,
+                    primary_archetype=alarm.result.archetype_family,
+                    provisional_basis=True,
+                    created_at=alarm.raised_at,
+                    first_seen=alarm.result.evidence_window_start,
+                    last_seen=alarm.raised_at,
+                )
+                try:
+                    case = self._cases.create(candidate)
+                except CaseKeyConflict:
+                    loaded = self._cases.get_by_key(alarm.run_id, stable_key)
+                    if loaded is None:
+                        raise
+                    case = loaded
         for card in self._cases.list_evidence(case.case_id, limit=10_000):
             if card.alarm_id == alarm.alarm_id:
                 return case
@@ -216,6 +235,9 @@ class DetectionAlarmService:
                 case,
                 evidence_version=appended.version,
                 last_seen=alarm.raised_at,
+                plan_revision_required=(
+                    case.plan_revision_required or case.last_plan_id is not None
+                ),
             ),
             expected_version=case.version,
         )

@@ -27,6 +27,16 @@ EVIDENCE_NAMESPACE = uuid5(SIMULATED_EVENT_NAMESPACE, "evidence")
 SHADOW_ACTION_NAMESPACE = uuid5(SIMULATED_EVENT_NAMESPACE, "shadow_action")
 OBLIGATION_NAMESPACE = uuid5(SIMULATED_EVENT_NAMESPACE, "obligation")
 ALARM_NAMESPACE = uuid5(SIMULATED_EVENT_NAMESPACE, "alarm")
+TRIAGE_NAMESPACE = uuid5(SIMULATED_EVENT_NAMESPACE, "triage")
+PLAN_NAMESPACE = uuid5(TRIAGE_NAMESPACE, "plan")
+APPROVAL_NAMESPACE = uuid5(TRIAGE_NAMESPACE, "approval")
+TASK_NAMESPACE = uuid5(TRIAGE_NAMESPACE, "task")
+OUTCOME_NAMESPACE = uuid5(TRIAGE_NAMESPACE, "outcome")
+COMMAND_NAMESPACE = uuid5(TRIAGE_NAMESPACE, "command")
+RECONCILIATION_NAMESPACE = uuid5(TRIAGE_NAMESPACE, "reconciliation")
+SUPPRESSION_NAMESPACE = uuid5(TRIAGE_NAMESPACE, "suppression")
+LINK_NAMESPACE = uuid5(TRIAGE_NAMESPACE, "case_link")
+DECISION_NAMESPACE = uuid5(TRIAGE_NAMESPACE, "decision")
 
 RUN_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
 SOURCE_ID_PATTERN = r"^[a-z][a-z0-9._-]{0,63}$"
@@ -94,9 +104,17 @@ def alarm_id_for(run_id: str, obligation_id: UUID, reason_code: str) -> UUID:
     return uuid5(ALARM_NAMESPACE, f"{run_id}:{obligation_id}:{reason_code}")
 
 
-def case_id_for(case_key: str) -> UUID:
-    """Deterministic case ID for the stable case key (architecture §7.1)."""
-    return uuid5(CASE_NAMESPACE, case_key)
+def case_id_for(case_key: str, episode: int = 1) -> UUID:
+    """Deterministic case ID for the stable case key (architecture §7.1).
+
+    ``episode`` is 1 for the first case and increments when a cooldown has passed and a
+    distinct episode reopens the same stable key. Existing callers keep episode 1 and their
+    golden hashes unchanged.
+    """
+    if episode < 1:
+        raise ValueError("episode must be >= 1")
+    suffix = case_key if episode == 1 else f"{case_key}:episode:{episode}"
+    return uuid5(CASE_NAMESPACE, suffix)
 
 
 def evidence_id_for(case_id: UUID, version: int) -> UUID:
@@ -107,6 +125,45 @@ def evidence_id_for(case_id: UUID, version: int) -> UUID:
 
 def shadow_action_id_for(case_id: UUID, action: str) -> UUID:
     return uuid5(SHADOW_ACTION_NAMESPACE, f"{case_id}:{action}")
+
+
+def plan_id_for(run_id: str, shift_key: str, revision: int) -> UUID:
+    validate_run_id(run_id)
+    if revision < 1:
+        raise ValueError("plan revision must be >= 1")
+    return uuid5(PLAN_NAMESPACE, f"{run_id}:{shift_key}:{revision}")
+
+
+def approval_id_for(case_id: UUID, plan_id: UUID, action: str) -> UUID:
+    return uuid5(APPROVAL_NAMESPACE, f"{case_id}:{plan_id}:{action}")
+
+
+def task_id_for(plan_id: UUID, case_id: UUID, action: str) -> UUID:
+    return uuid5(TASK_NAMESPACE, f"{plan_id}:{case_id}:{action}")
+
+
+def outcome_id_for(case_id: UUID, outcome: str) -> UUID:
+    return uuid5(OUTCOME_NAMESPACE, f"{case_id}:{outcome}")
+
+
+def command_id_for(approval_id: UUID) -> UUID:
+    return uuid5(COMMAND_NAMESPACE, str(approval_id))
+
+
+def reconciliation_id_for(command_id: UUID, reason_code: str) -> UUID:
+    return uuid5(RECONCILIATION_NAMESPACE, f"{command_id}:{reason_code}")
+
+
+def suppression_id_for(run_id: str, case_key: str, starts_at: str) -> UUID:
+    return uuid5(SUPPRESSION_NAMESPACE, f"{run_id}:{case_key}:{starts_at}")
+
+
+def case_link_id_for(parent_case_id: UUID, child_case_id: UUID, relation: str) -> UUID:
+    return uuid5(LINK_NAMESPACE, f"{parent_case_id}:{child_case_id}:{relation}")
+
+
+def decision_id_for(run_id: str, idempotency_key: str) -> UUID:
+    return uuid5(DECISION_NAMESPACE, f"{run_id}:{idempotency_key}")
 
 
 @dataclass(frozen=True, slots=True, order=True)
