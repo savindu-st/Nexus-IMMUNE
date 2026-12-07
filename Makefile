@@ -10,7 +10,7 @@ export OPENBLAS_NUM_THREADS := 1
 export MKL_NUM_THREADS := 1
 export NUMEXPR_NUM_THREADS := 1
 
-.PHONY: help setup lock schemas freeze-events lint format typecheck test-imports test-unit test-property test-contract test-golden test-api test-security test-recovery test-perf test-compose-config test-eval test-eval-perf test-detection test-detection-perf test security migrate migrate-check test-db-invariants demo demo-db demo-phase2 demo-db-phase2 eval-dataset eval-demo eval-demo-db eval eval-report eval-perf eval-perf-120 detect-eval detect-eval-powered detect-eval-shifted verify-phase0 verify-phase1 verify-phase2 verify-phase3 verify-phase4 db-local-up db-local-down compose-up compose-down compose-smoke clean
+.PHONY: help setup lock schemas freeze-events lint format typecheck test-imports test-unit test-property test-contract test-golden test-api test-security test-recovery test-perf test-compose-config test-eval test-eval-perf test-detection test-detection-perf test-triage test-triage-perf test security migrate migrate-check test-db-invariants demo demo-db demo-phase2 demo-db-phase2 eval-dataset eval-demo eval-demo-db eval eval-report eval-perf eval-perf-120 detect-eval detect-eval-powered detect-eval-shifted triage-eval demo-phase5 verify-phase0 verify-phase1 verify-phase2 verify-phase3 verify-phase4 verify-phase5 db-local-up db-local-down compose-up compose-down compose-smoke clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"; printf "\nIMMUNE targets\n\n"} /^[a-zA-Z0-9_-]+:.*##/ {printf "  \033[36m%-24s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -78,6 +78,12 @@ test-detection: ## Phase 4 innate, feature, baseline, detector, calibration and 
 test-detection-perf: ## Phase 4 detection slice with candidate rate and latency
 	$(PYTEST) -m detection_perf -q -s
 
+test-triage: ## Phase 5 lifecycle, cost, planner, approval, control and API tests
+	$(PYTEST) tests/unit/test_case_lifecycle.py tests/unit/test_triage_policy.py tests/unit/test_triage_planner.py tests/unit/test_triage_approval.py tests/unit/test_triage_curve.py tests/integration/api/test_triage_api.py
+
+test-triage-perf: ## Phase 5 5,000-case plan performance slice
+	$(PYTEST) -m perf tests/perf/test_phase5_triage_perf.py -q -s
+
 test-compose-config: ## Validate the Compose file and bindings
 	$(PYTEST) -m compose tests/integration/test_compose_config.py
 
@@ -137,6 +143,11 @@ detect-eval-powered: ## Phase 4 detection tournament with 30 injections per arch
 detect-eval-shifted: ## Phase 4 detection on the profile-B shifted calibration seed
 	$(UV) run python -m immune.eval detect --scenario configs/scenarios/eval_calibration_shifted.yaml --noise configs/noise/profile-b.v1.yaml --training-scenario configs/scenarios/eval_legitimate.yaml --out artifacts
 
+triage-eval: ## Phase 5 capacity-constrained equal-budget curve
+	$(UV) run python -m immune.eval triage-curve --out artifacts
+
+demo-phase5: triage-eval ## Alias for the Phase 5 triage curve demo
+
 verify-phase0: lint typecheck test-imports test migrate-check test-db-invariants security compose-smoke ## Full Phase 0 gate
 	@echo "Phase 0 verification complete."
 
@@ -151,6 +162,9 @@ verify-phase3: lint typecheck test-imports test test-eval test-eval-perf test-re
 
 verify-phase4: lint typecheck test-imports test test-detection test-detection-perf test-eval test-recovery test-perf migrate-check test-db-invariants security detect-eval ## Phase 4 gate
 	@echo "Phase 4 verification complete (Compose is verified separately)."
+
+verify-phase5: lint typecheck test-imports test test-triage test-triage-perf test-eval test-recovery test-perf migrate-check test-db-invariants security triage-eval ## Phase 5 gate
+	@echo "Phase 5 verification complete (Compose is verified separately)."
 
 db-local-up: ## Start a throwaway local PostgreSQL and create immune_test
 	bash scripts/pg_local.sh start

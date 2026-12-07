@@ -9,8 +9,12 @@ This repository has completed **Phase 0 foundation**, the **Phase 1 vertical sli
 detection spine**: all §6.1 innate rules, the `features.v2` pipeline, a hierarchical
 empirical-Bayes baseline, the Stage 2 detector zoo, per-family calibration, a pre-registered
 tournament, hash-addressed artifacts, detection case persistence, a task-context adapter,
-observable expiry/shrink signals, immutable evidence/registry and Query/UI read models. Case
-triage, control and learning beyond this slice arrive in later phases.
+observable expiry/shrink signals, immutable evidence/registry and Query/UI read models. The
+**Phase 5 triage and control** implementation adds the case lifecycle, capacity plans,
+approvals, control-writer saga, audit verification and shadow mode. `make verify-phase5`,
+75 PostgreSQL DB tests, the `immune:phase5` Compose stack and the ADR-0022 assisted-mode
+go/no-go pass (GO stub, NO-GO real WMS). Case learning beyond this slice arrives in later
+phases.
 
 - Architecture (behaviour, normative): [`docs/architecture.md`](docs/architecture.md)
 - Implementation plan: [`docs/implementation-plan.md`](docs/implementation-plan.md)
@@ -26,6 +30,9 @@ triage, control and learning beyond this slice arrive in later phases.
 - Phase 2 verification report: [`docs/phases/phase-2-report.md`](docs/phases/phase-2-report.md)
 - Phase 3 execution plan: [`docs/phases/phase-3-evaluation-spine.md`](docs/phases/phase-3-evaluation-spine.md)
 - Phase 4 execution plan: [`docs/phases/phase-4-detection.md`](docs/phases/phase-4-detection.md)
+- Phase 5 execution plan: [`docs/phases/phase-5-triage-and-control.md`](docs/phases/phase-5-triage-and-control.md)
+- Triage and control protocol (normative): [`docs/triage.md`](docs/triage.md)
+- Phase 5 verification report: [`docs/phases/phase-5-report.md`](docs/phases/phase-5-report.md)
 - Evaluation protocol (normative): [`docs/evaluation.md`](docs/evaluation.md)
 - Power analysis and pre-registration: [`docs/power-analysis.md`](docs/power-analysis.md)
 - Simulator fidelity and noise sensitivity: [`docs/simulator-fidelity.md`](docs/simulator-fidelity.md)

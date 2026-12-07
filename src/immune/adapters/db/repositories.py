@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -76,6 +77,24 @@ def _case_from_row(row: Mapping[Any, Any]) -> CaseRecord:
         ),
         plan_revision_required=bool(row.get("plan_revision_required", False)),
         reconciliation_required=bool(row.get("reconciliation_required", False)),
+        lot_id=row.get("lot_id"),
+        zone_id=row.get("zone_id"),
+        window_start=_as_utc(row["window_start"]) if row.get("window_start") else None,
+        window_end=_as_utc(row["window_end"]) if row.get("window_end") else None,
+        episode_count=int(row.get("episode_count", 1)),
+        closed_at=_as_utc(row["closed_at"]) if row.get("closed_at") else None,
+        close_reason=row.get("close_reason"),
+        cooldown_until=(_as_utc(row["cooldown_until"]) if row.get("cooldown_until") else None),
+        severity=(Decimal(str(row["severity"])) if row.get("severity") is not None else None),
+        priority=(Decimal(str(row["priority"])) if row.get("priority") is not None else None),
+        last_plan_id=(UUID(str(row["last_plan_id"])) if row.get("last_plan_id") else None),
+        action=row.get("action"),
+        execution_mode=row.get("execution_mode"),
+        suppression_reason=row.get("suppression_reason"),
+        suppression_expires_at=(
+            _as_utc(row["suppression_expires_at"]) if row.get("suppression_expires_at") else None
+        ),
+        approval_due_at=(_as_utc(row["approval_due_at"]) if row.get("approval_due_at") else None),
     )
 
 
@@ -399,7 +418,11 @@ class PostgresCaseRepository:
                                 evidence_version, approval_ref, approver_role,
                                 canonical_state_revision, finalized_at,
                                 superseded_by_correction_id, plan_revision_required,
-                                reconciliation_required
+                                reconciliation_required, lot_id, zone_id, window_start,
+                                window_end, episode_count, closed_at, close_reason,
+                                cooldown_until, severity, priority, last_plan_id, action,
+                                execution_mode, suppression_reason, suppression_expires_at,
+                                approval_due_at
                             ) VALUES (
                                 :case_id, :run_id, :case_key, :status, 0,
                                 :primary_archetype, :resolved_location_id, :parent_case_id,
@@ -410,7 +433,15 @@ class PostgresCaseRepository:
                                 :evidence_version, :approval_ref, :approver_role,
                                 :canonical_state_revision, CAST(:finalized_at AS timestamptz),
                                 :superseded_by_correction_id, :plan_revision_required,
-                                :reconciliation_required
+                                :reconciliation_required, :lot_id, :zone_id,
+                                CAST(:window_start AS timestamptz),
+                                CAST(:window_end AS timestamptz), :episode_count,
+                                CAST(:closed_at AS timestamptz), :close_reason,
+                                CAST(:cooldown_until AS timestamptz), :severity, :priority,
+                                :last_plan_id, :action, :execution_mode,
+                                :suppression_reason,
+                                CAST(:suppression_expires_at AS timestamptz),
+                                CAST(:approval_due_at AS timestamptz)
                             )
                             RETURNING *
                             """
@@ -438,6 +469,22 @@ class PostgresCaseRepository:
                             "superseded_by_correction_id": case.superseded_by_correction_id,
                             "plan_revision_required": case.plan_revision_required,
                             "reconciliation_required": case.reconciliation_required,
+                            "lot_id": case.lot_id,
+                            "zone_id": case.zone_id,
+                            "window_start": case.window_start,
+                            "window_end": case.window_end,
+                            "episode_count": case.episode_count,
+                            "closed_at": case.closed_at,
+                            "close_reason": case.close_reason,
+                            "cooldown_until": case.cooldown_until,
+                            "severity": case.severity,
+                            "priority": case.priority,
+                            "last_plan_id": case.last_plan_id,
+                            "action": case.action,
+                            "execution_mode": case.execution_mode,
+                            "suppression_reason": case.suppression_reason,
+                            "suppression_expires_at": case.suppression_expires_at,
+                            "approval_due_at": case.approval_due_at,
                         },
                     )
                     .mappings()
@@ -471,6 +518,13 @@ class PostgresCaseRepository:
                         """
                         SELECT * FROM triage."case"
                         WHERE run_id = :run_id AND case_key = :case_key
+                        ORDER BY
+                            CASE WHEN status IN
+                                ('OPEN','TRIAGED','AWAITING_APPROVAL','ACTIONED')
+                            THEN 0 ELSE 1 END,
+                            created_at DESC,
+                            case_id DESC
+                        LIMIT 1
                         """
                     ),
                     {"run_id": run_id, "case_key": case_key},
@@ -504,6 +558,22 @@ class PostgresCaseRepository:
                             superseded_by_correction_id = :superseded_by_correction_id,
                             plan_revision_required = :plan_revision_required,
                             reconciliation_required = :reconciliation_required,
+                            lot_id = :lot_id,
+                            zone_id = :zone_id,
+                            window_start = CAST(:window_start AS timestamptz),
+                            window_end = CAST(:window_end AS timestamptz),
+                            episode_count = :episode_count,
+                            closed_at = CAST(:closed_at AS timestamptz),
+                            close_reason = :close_reason,
+                            cooldown_until = CAST(:cooldown_until AS timestamptz),
+                            severity = :severity,
+                            priority = :priority,
+                            last_plan_id = :last_plan_id,
+                            action = :action,
+                            execution_mode = :execution_mode,
+                            suppression_reason = :suppression_reason,
+                            suppression_expires_at = CAST(:suppression_expires_at AS timestamptz),
+                            approval_due_at = CAST(:approval_due_at AS timestamptz),
                             updated_at = now()
                         WHERE case_id = :case_id AND version = :expected_version
                         RETURNING *
@@ -527,6 +597,22 @@ class PostgresCaseRepository:
                         "superseded_by_correction_id": case.superseded_by_correction_id,
                         "plan_revision_required": case.plan_revision_required,
                         "reconciliation_required": case.reconciliation_required,
+                        "lot_id": case.lot_id,
+                        "zone_id": case.zone_id,
+                        "window_start": case.window_start,
+                        "window_end": case.window_end,
+                        "episode_count": case.episode_count,
+                        "closed_at": case.closed_at,
+                        "close_reason": case.close_reason,
+                        "cooldown_until": case.cooldown_until,
+                        "severity": case.severity,
+                        "priority": case.priority,
+                        "last_plan_id": case.last_plan_id,
+                        "action": case.action,
+                        "execution_mode": case.execution_mode,
+                        "suppression_reason": case.suppression_reason,
+                        "suppression_expires_at": case.suppression_expires_at,
+                        "approval_due_at": case.approval_due_at,
                         "expected_version": expected_version,
                     },
                 )

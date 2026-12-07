@@ -11,14 +11,14 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID, uuid4
 
 import uvicorn
 from fastapi import Depends, FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
@@ -34,6 +34,10 @@ from immune.adapters.db.detection import PostgresDetectionAlarmRepository
 from immune.adapters.db.engine import create_database_engine, database_ready
 from immune.adapters.db.event_store import PostgresEventStore
 from immune.adapters.db.repositories import PostgresCaseRepository, PostgresStateRepository
+from immune.adapters.db.triage import (
+    PostgresAuditRepository,
+    PostgresTriageRepository,
+)
 from immune.adapters.db.twin import PostgresTwinRuntimeRepository
 from immune.adapters.in_memory.detection import InMemoryDetectionAlarmRepository
 from immune.adapters.in_memory.event_log import InMemoryEventLog
@@ -42,22 +46,51 @@ from immune.adapters.in_memory.repositories import (
     InMemoryStateRepository,
     InMemoryTwinRuntimeRepository,
 )
+from immune.adapters.in_memory.triage import (
+    InMemoryAuditRepository,
+    InMemoryTriageRepository,
+)
 from immune.application.ingest import EventIngestionService
 from immune.application.ports import (
+    AuditRepository,
     CaseRecord,
     CaseRepository,
     Cursor,
     DetectionAlarmRepository,
     EventSink,
     EventSource,
+    TriageRepository,
     TwinRuntimeRepository,
+)
+from immune.application.triage import TriageService
+from immune.application.triage_config import (
+    load_control_policy,
+    load_cost_policy,
+    load_triage_policy,
+    load_valuation_policy,
 )
 from immune.domain.cases import EvidenceCard
 from immune.domain.detection import DetectionAlarm
 from immune.domain.errors import DomainError
-from immune.domain.events import is_control_event, parse_event
+from immune.domain.events import (
+    ActionLevel,
+    ActionType,
+    OutcomeKind,
+    OutcomeReason,
+    RejectionReason,
+    is_control_event,
+    parse_event,
+)
 from immune.domain.ids import validate_run_id
 from immune.domain.time import format_utc
+from immune.domain.triage import (
+    ActionTask,
+    ApprovalRecord,
+    ControlCommandRecord,
+    PlanDisposition,
+    PlanItem,
+    TriagePlan,
+)
 from immune.observability.logging import bind_context, clear_context, configure_logging, get_logger
 from immune.observability.metrics import (
     DATABASE_UP,
@@ -86,6 +119,32 @@ CASE_STATUSES = frozenset(
     }
 )
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+
+
+class DecisionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Literal["approve", "reject"]
+    plan_id: UUID
+    action_level: ActionLevel
+    action_type: ActionType
+    expected_case_version: int = Field(ge=0)
+    reason_code: RejectionReason | None = None
+
+
+class OutcomeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: OutcomeKind
+    reason_code: OutcomeReason | None = None
+    source: Literal["human", "sim_operator"] = "human"
+    expected_case_version: int = Field(ge=0)
+
+
+class ReconciliationResolveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    resolution_code: str = Field(min_length=1, max_length=64)
 
 
 def _encode_case_cursor(case: CaseRecord) -> str:
@@ -174,6 +233,12 @@ def _case_summary(case: CaseRecord) -> dict[str, Any]:
         "primary_archetype": case.primary_archetype,
         "provisional_basis": case.provisional_basis,
         "created_at": format_utc(case.created_at or case.first_seen or _EPOCH),
+        "episode_count": case.episode_count,
+        "severity": f"{case.severity:.6f}" if case.severity is not None else None,
+        "priority": f"{case.priority:.6f}" if case.priority is not None else None,
+        "action": case.action,
+        "execution_mode": case.execution_mode,
+        "cooldown_until": format_utc(case.cooldown_until) if case.cooldown_until else None,
     }
 
 
@@ -195,6 +260,18 @@ def _case_detail(case: CaseRecord) -> dict[str, Any]:
             ),
             "plan_revision_required": case.plan_revision_required,
             "reconciliation_required": case.reconciliation_required,
+            "lot_id": case.lot_id,
+            "zone_id": case.zone_id,
+            "window_start": format_utc(case.window_start) if case.window_start else None,
+            "window_end": format_utc(case.window_end) if case.window_end else None,
+            "closed_at": format_utc(case.closed_at) if case.closed_at else None,
+            "close_reason": case.close_reason,
+            "last_plan_id": str(case.last_plan_id) if case.last_plan_id else None,
+            "suppression_reason": case.suppression_reason,
+            "suppression_expires_at": (
+                format_utc(case.suppression_expires_at) if case.suppression_expires_at else None
+            ),
+            "approval_due_at": (format_utc(case.approval_due_at) if case.approval_due_at else None),
         }
     )
     return body
@@ -346,6 +423,106 @@ def _alarm_item(alarm: DetectionAlarm) -> dict[str, Any]:
     }
 
 
+def _plan_item_json(item: PlanItem) -> dict[str, Any]:
+    return {
+        "case_id": str(item.case_id),
+        "disposition": item.disposition.value,
+        "rank": item.rank,
+        "priority": f"{item.priority:.6f}",
+        "benefit_cents": item.benefit_cents,
+        "adjusted_benefit_cents": item.adjusted_benefit_cents,
+        "minutes": item.minutes,
+        "action": item.action.value,
+        "reason_code": item.reason.value,
+        "severity": f"{item.severity:.6f}",
+        "probability": f"{item.probability:.6f}",
+        "value_at_risk_cents": item.value_at_risk_cents,
+        "cost_none_cents": item.cost_none_cents,
+        "cost_action_cents": item.cost_action_cents,
+        "expires_at": format_utc(item.expires_at),
+        "near_tie": item.near_tie,
+        "capacity_overrun": item.capacity_overrun,
+        "alternatives": [entry.canonical_dict() for entry in item.alternatives],
+    }
+
+
+def _plan_json(plan: TriagePlan) -> dict[str, Any]:
+    selected = [item for item in plan.items if item.disposition is PlanDisposition.SELECTED]
+    deferred = [item for item in plan.items if item.disposition is PlanDisposition.DEFERRED]
+    suppressed = [item for item in plan.items if item.disposition is PlanDisposition.SUPPRESSED]
+    return {
+        "plan_id": str(plan.plan_id),
+        "run_id": plan.run_id,
+        "shift_key": plan.shift_key,
+        "shift_start": format_utc(plan.shift_start),
+        "shift_end": format_utc(plan.shift_end),
+        "revision": plan.revision,
+        "previous_plan_id": str(plan.previous_plan_id) if plan.previous_plan_id else None,
+        "policy_version": plan.policy_version,
+        "policy_hash": plan.policy_hash,
+        "plan_hash": plan.plan_hash(),
+        "capacity_minutes": int(plan.capacity.get("controller_minutes", 0)),
+        "capacity": dict(plan.capacity),
+        "created_at": format_utc(plan.created_at),
+        "selected": [_plan_item_json(item) for item in selected],
+        "deferred": [_plan_item_json(item) for item in deferred],
+        "suppressed": [_plan_item_json(item) for item in suppressed],
+        "items": [_plan_item_json(item) for item in plan.items],
+    }
+
+
+def _approval_json(approval: ApprovalRecord) -> dict[str, Any]:
+    return {
+        "approval_id": str(approval.approval_id),
+        "run_id": approval.run_id,
+        "case_id": str(approval.case_id),
+        "plan_id": str(approval.plan_id),
+        "action": approval.action.value,
+        "action_level": approval.action_level.value,
+        "action_type": approval.action_type.value,
+        "policy_version": approval.policy_version,
+        "approved_by_role": approval.approved_by_role,
+        "expires_at": format_utc(approval.expires_at),
+        "created_at": format_utc(approval.created_at),
+    }
+
+
+def _command_json(command: ControlCommandRecord) -> dict[str, Any]:
+    return {
+        "command_id": str(command.command_id),
+        "run_id": command.run_id,
+        "case_id": str(command.case_id),
+        "plan_id": str(command.plan_id),
+        "approval_id": str(command.approval_id),
+        "mode": command.mode.value,
+        "action": command.action.value,
+        "action_level": command.action_level.value,
+        "action_type": command.action_type.value,
+        "status": command.state.value,
+        "attempts": command.attempts,
+        "external_ref": command.external_ref,
+        "error_code": command.error_code,
+        "created_at": format_utc(command.created_at),
+        "reserved_at": (format_utc(command.reserved_at) if command.reserved_at else None),
+        "applied_at": format_utc(command.applied_at) if command.applied_at else None,
+    }
+
+
+def _task_json(task: ActionTask) -> dict[str, Any]:
+    return {
+        "task_id": str(task.task_id),
+        "run_id": task.run_id,
+        "case_id": str(task.case_id),
+        "plan_id": str(task.plan_id),
+        "action": task.action.value,
+        "assigned_role": task.assigned_role,
+        "status": task.status.value,
+        "due_at": format_utc(task.due_at),
+        "created_at": format_utc(task.created_at),
+        "outcome_id": str(task.outcome_id) if task.outcome_id else None,
+    }
+
+
 class _TraceMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         trace_id = request.headers.get("X-Trace-Id") or str(uuid4())
@@ -388,6 +565,9 @@ def create_app(
     state_repository: Any | None = None,
     runtime_repository: TwinRuntimeRepository | None = None,
     alarm_repository: DetectionAlarmRepository | None = None,
+    triage_repository: TriageRepository | None = None,
+    audit_repository: AuditRepository | None = None,
+    clock: Any | None = None,
 ) -> FastAPI:
     resolved = settings or Settings.from_env()
     configure_logging(resolved.log_level)
@@ -426,6 +606,34 @@ def create_app(
             alarms = PostgresDetectionAlarmRepository(engine)
         else:
             alarms = InMemoryDetectionAlarmRepository()
+        if triage_repository is not None:
+            triage = triage_repository
+        elif engine is not None:
+            triage = PostgresTriageRepository(engine)
+        else:
+            triage = InMemoryTriageRepository()
+        if audit_repository is not None:
+            audit = audit_repository
+        elif engine is not None:
+            audit = PostgresAuditRepository(engine)
+        else:
+            audit = InMemoryAuditRepository()
+        triage_policy = load_triage_policy()
+        cost_policy = load_cost_policy()
+        control_policy = load_control_policy()
+        valuation_policy = load_valuation_policy()
+        resolved_clock = clock or SystemClock()
+        triage_service = TriageService(
+            case_repository=cases,
+            triage_repository=triage,
+            audit_repository=audit,
+            event_sink=event_store,
+            clock=resolved_clock,
+            triage_policy=triage_policy,
+            cost_policy=cost_policy,
+            control_policy=control_policy,
+            valuation_policy=valuation_policy,
+        )
         app.state.settings = resolved
         app.state.engine = engine
         app.state.event_store = event_store
@@ -433,6 +641,9 @@ def create_app(
         app.state.state_repository = states
         app.state.runtime_repository = runtime
         app.state.alarm_repository = alarms
+        app.state.triage_repository = triage
+        app.state.audit_repository = audit
+        app.state.triage_service = triage_service
         logger.info(
             "api_started",
             extra={
@@ -499,6 +710,53 @@ def create_app(
                 "Send X-Immune-Demo-Role: viewer (or a triage role).",
             )
         return role
+
+    def require_triage_role(request: Request) -> str:
+        role = require_read(request)
+        if role not in {"controller", "QA", "manager"}:
+            raise ApiProblem(
+                403,
+                "TRIAGE_ROLE_REQUIRED",
+                "Triage role required",
+                "Only controller, QA or manager may make a triage decision.",
+            )
+        return role
+
+    def require_approver_ref(request: Request) -> str:
+        value = request.headers.get("X-Immune-Demo-Approver-Ref")
+        if not value:
+            raise ApiProblem(
+                401,
+                "APPROVER_REF_REQUIRED",
+                "Approver reference required",
+                "Send X-Immune-Demo-Approver-Ref with a pseudonymous reference.",
+            )
+        if len(value) > 128 or any(character.isspace() for character in value):
+            raise ApiProblem(
+                422,
+                "INVALID_APPROVER_REF",
+                "Invalid approver reference",
+                "The approver reference must be a single token of at most 128 characters.",
+            )
+        return value
+
+    def require_idempotency_key(request: Request) -> str:
+        value = request.headers.get("Idempotency-Key")
+        if not value:
+            raise ApiProblem(
+                422,
+                "IDEMPOTENCY_KEY_REQUIRED",
+                "Idempotency key required",
+                "Send an Idempotency-Key header for decision and outcome commands.",
+            )
+        if len(value) > 128:
+            raise ApiProblem(
+                422,
+                "INVALID_IDEMPOTENCY_KEY",
+                "Invalid idempotency key",
+                "The idempotency key must be at most 128 characters.",
+            )
+        return value
 
     @app.exception_handler(ApiProblem)
     async def handle_api_problem(request: Request, exc: ApiProblem) -> JSONResponse:
@@ -746,6 +1004,211 @@ def create_app(
         page = list(rows[:limit])
         next_cursor = _encode_version_cursor(page[-1].version) if len(rows) > limit else None
         return {"items": [_evidence_item(card) for card in page], "next_cursor": next_cursor}
+
+    @app.get("/v1/plans", tags=["plans"])
+    async def list_plans(
+        request: Request,
+        run_id: str,
+        limit: int = Query(20, ge=1, le=100),
+        cursor: str | None = None,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        _validate_run_id(run_id)
+        try:
+            after = int(cursor) if cursor else 0
+        except ValueError as exc:
+            raise ApiProblem(422, "INVALID_CURSOR", "Invalid cursor", "Cursor is opaque.") from exc
+        rows = await run_in_threadpool(
+            request.app.state.triage_repository.list_plans,
+            run_id,
+            after=after,
+            limit=limit + 1,
+        )
+        page = list(rows[:limit])
+        next_cursor = str(after + limit) if len(rows) > limit else None
+        return {"items": [_plan_json(plan) for plan in page], "next_cursor": next_cursor}
+
+    @app.get("/v1/plans/{plan_id}", tags=["plans"])
+    async def get_plan(
+        request: Request,
+        plan_id: UUID,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        plan = await run_in_threadpool(request.app.state.triage_repository.get_plan, plan_id)
+        if plan is None:
+            raise ApiProblem(404, "PLAN_NOT_FOUND", "Plan not found", "The plan does not exist.")
+        return _plan_json(plan)
+
+    @app.get("/v1/cases/{case_id}/tasks", tags=["cases"])
+    async def list_case_tasks(
+        request: Request,
+        case_id: UUID,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        case = await run_in_threadpool(request.app.state.case_repository.get, case_id)
+        if case is None:
+            raise ApiProblem(404, "CASE_NOT_FOUND", "Case not found", "The case does not exist.")
+        rows = await run_in_threadpool(request.app.state.triage_repository.list_tasks, case_id)
+        return {"items": [_task_json(task) for task in rows]}
+
+    @app.get("/v1/runs/{run_id}/approvals", tags=["cases"])
+    async def list_pending_approvals(
+        request: Request,
+        run_id: str,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        _validate_run_id(run_id)
+        cases = await run_in_threadpool(
+            request.app.state.case_repository.list_open, run_id, limit=1000
+        )
+        items: list[dict[str, Any]] = []
+        for case in cases:
+            if case.status != "AWAITING_APPROVAL" or case.last_plan_id is None:
+                continue
+            plan = await run_in_threadpool(
+                request.app.state.triage_repository.get_plan, case.last_plan_id
+            )
+            if plan is None:
+                continue
+            item = next(
+                (
+                    row
+                    for row in plan.items
+                    if row.case_id == case.case_id and row.disposition is PlanDisposition.SELECTED
+                ),
+                None,
+            )
+            if item is None:
+                continue
+            items.append(
+                {
+                    "case_id": str(case.case_id),
+                    "case_key": case.case_key,
+                    "plan_id": str(plan.plan_id),
+                    "plan_revision": plan.revision,
+                    "action": item.action.value,
+                    "severity": f"{item.severity:.6f}",
+                    "priority": f"{item.priority:.6f}",
+                    "probability": f"{item.probability:.6f}",
+                    "benefit_cents": item.benefit_cents,
+                    "minutes": item.minutes,
+                    "approval_due_at": (
+                        format_utc(case.approval_due_at) if case.approval_due_at else None
+                    ),
+                    "evidence_version": case.evidence_version,
+                }
+            )
+        return {"items": items, "next_cursor": None}
+
+    @app.get("/v1/approvals/{approval_id}", tags=["cases"])
+    async def get_approval(
+        request: Request,
+        approval_id: UUID,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        approval = await run_in_threadpool(
+            request.app.state.triage_repository.get_approval, approval_id
+        )
+        if approval is None:
+            raise ApiProblem(
+                404, "APPROVAL_NOT_FOUND", "Approval not found", "The approval does not exist."
+            )
+        return _approval_json(approval)
+
+    @app.get("/v1/runs/{run_id}/control-commands", tags=["cases"])
+    async def list_control_commands(
+        request: Request,
+        run_id: str,
+        limit: int = Query(20, ge=1, le=100),
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        _validate_run_id(run_id)
+        rows = await run_in_threadpool(
+            request.app.state.triage_repository.list_commands,
+            run_id,
+            limit=limit,
+        )
+        return {"items": [_command_json(row) for row in rows], "next_cursor": None}
+
+    @app.get("/v1/runs/{run_id}/audit/verify", tags=["metrics"])
+    async def verify_audit(
+        request: Request,
+        run_id: str,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        _validate_run_id(run_id)
+        repository = request.app.state.audit_repository
+        ok = await run_in_threadpool(repository.verify, run_id)
+        head = await run_in_threadpool(repository.head_hash, run_id)
+        return {"run_id": run_id, "audit_chain_ok": bool(ok), "head_hash": head}
+
+    @app.post("/v1/cases/{case_id}/decision", tags=["cases"], status_code=202)
+    async def decide_case(
+        request: Request,
+        case_id: UUID,
+        body: DecisionRequest,
+        role: str = Depends(require_triage_role),
+        approver_ref: str = Depends(require_approver_ref),
+        idempotency_key: str = Depends(require_idempotency_key),
+    ) -> dict[str, Any]:
+        case, approval, command = await run_in_threadpool(
+            request.app.state.triage_service.decide,
+            case_id=case_id,
+            plan_id=body.plan_id,
+            action_level=body.action_level,
+            action_type=body.action_type,
+            decision=body.decision,
+            approver_ref=approver_ref,
+            approver_role=role,
+            expected_case_version=body.expected_case_version,
+            idempotency_key=idempotency_key,
+            reason_code=body.reason_code,
+        )
+        return {
+            "case": _case_detail(case),
+            "approval": _approval_json(approval) if approval else None,
+            "command": _command_json(command) if command else None,
+        }
+
+    @app.post("/v1/cases/{case_id}/outcome", tags=["cases"], status_code=202)
+    async def record_case_outcome(
+        request: Request,
+        case_id: UUID,
+        body: OutcomeRequest,
+        _: str = Depends(require_triage_role),
+        idempotency_key: str = Depends(require_idempotency_key),
+    ) -> dict[str, Any]:
+        case, decision = await run_in_threadpool(
+            request.app.state.triage_service.record_outcome,
+            case_id=case_id,
+            outcome=body.outcome,
+            reason_code=body.reason_code,
+            source=body.source,
+            expected_case_version=body.expected_case_version,
+            idempotency_key=idempotency_key,
+        )
+        return {
+            "case": _case_detail(case),
+            "decision_id": str(decision.decision_id),
+        }
+
+    @app.post("/v1/reconciliations/{reconciliation_id}/resolve", tags=["cases"])
+    async def resolve_reconciliation(
+        request: Request,
+        reconciliation_id: UUID,
+        body: ReconciliationResolveRequest,
+        _: str = Depends(require_triage_role),
+    ) -> dict[str, Any]:
+        record = await run_in_threadpool(
+            request.app.state.triage_service.resolve_reconciliation,
+            reconciliation_id,
+            resolution_code=body.resolution_code,
+        )
+        return {
+            "reconciliation_id": str(record.reconciliation_id),
+            "status": record.status.value,
+            "resolution_code": record.resolution_code,
+        }
 
     @app.get("/v1/runs/{run_id}/watermarks", tags=["metrics"])
     async def get_watermarks(

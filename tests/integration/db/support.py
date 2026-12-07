@@ -28,7 +28,10 @@ def new_run_id(prefix: str = "run-test") -> str:
 
 
 def ensure_run(conn: psycopg.Connection[tuple[object, ...]], run_id: str) -> None:
-    conn.execute("INSERT INTO ingestion.run (run_id) VALUES (%s)", (run_id,))
+    conn.execute(
+        "INSERT INTO ingestion.run (run_id) VALUES (%s) ON CONFLICT (run_id) DO NOTHING",
+        (run_id,),
+    )
 
 
 def ensure_case(conn: psycopg.Connection[tuple[object, ...]], run_id: str, case_id: UUID) -> None:

@@ -4,8 +4,8 @@
 > file in the same turn** (see `AGENTS.md`). Add newest change-log entries at the top.
 
 **Last updated:** 2026-12-07
-**Current phase:** Phase 4 complete and verified; case persistence, innate artifact, task context and expiry/shrink signals implemented
-**Working tree:** Clean on `dev` (Phase 4 detection committed)
+**Current phase:** Phase 5 triage/control fully verified — `make verify-phase5`, 75 PostgreSQL DB tests, the `immune:phase5` Compose stack and the ADR-0022 assisted-mode go/no-go pass
+**Working tree:** Phase 5 committed on 2026-12-07 in focused commits; no push
 
 ## Current status
 
@@ -15,14 +15,16 @@
 | Phase 1 vertical slice | ✅ Complete | Phantom receipt → case/evidence/shadow, Query API/UI, stable replay hash; `docs/phases/phase-1-report.md` |
 | Phase 2 event-time twin | ✅ Implemented | Clocks/ticks, watermarks, source health, normalized twin, obligations, corrections, feature windows, recovery store, Query/UI fields; `docs/phases/phase-2-report.md` |
 | Phase 2 verification | ✅ Verified | In-memory and PostgreSQL hashes agree; 55 DB tests and empty-database migration check pass; Compose stack healthy; kill fault injection remains follow-up |
-| CI workflow | ✅ Defined | GitHub-hosted run pending; `eval`, `eval-perf`, `detection`, `detection-perf`, `recovery` and `perf` jobs added; branch protection still to enable |
-| Compose skeleton | ✅ Verified | `immune:phase4` built; seven services healthy; API `/healthz`, `/readyz` (`storage=postgresql`), `/metrics` with `immune_detection_*`, and UI `/healthz` all pass. The destructive `make compose-smoke` wrapper was not invoked (volume preserved); worker/control-writer/simulator remain Phase 0/8 stubs |
-| Database invariants | ✅ Verified | 69 DB tests pass against PostgreSQL on port 55432; migrations from empty reach head `0015` |
-| Documentation | ✅ Phase 4 set | ADR-0017/0018, detection protocol, Phase 4 report, README/runbook updates |
+| CI workflow | ✅ Defined | GitHub-hosted run pending; `eval`, `eval-perf`, `detection`, `detection-perf`, `triage`, `triage-perf`, `recovery` and `perf` jobs added; branch protection still to enable |
+| Compose skeleton | ✅ Verified | `immune:phase5` built; postgres, api, worker, control-writer, simulator and ui healthy; migrate exits at `0016 (head)`. API/UI probes pass, `/v1/plans`, approvals and audit verification return 200. The destructive `make compose-smoke` wrapper was not invoked (volume preserved) |
+| Database invariants | ✅ Verified | **75 DB tests** pass against PostgreSQL on port 55432 at head `0016`, including the six Phase 5 triage tests; migration from 0015 to 0016 applied successfully |
+| Documentation | ✅ Phase 5 set | ADR-0017/0018 + ADR-0019/0020/0021, detection and triage protocols, Phase 4/5 reports, README/runbook updates |
 | Phase 3 evaluation spine | ✅ Implemented | SimPy world, sealed `sim_truth`, datasets/manifests, matcher, metrics, ABC baseline, reports, splits and holdout; `docs/phases/phase-3-report.md` |
 | Phase 3 verification | ✅ Verified | 205 non-DB tests, 43 eval tests, 63 DB tests, head `0013`, in-memory/PostgreSQL parity, seven-day perf slice; Compose not run |
 | Phase 4 detection | ✅ Verified | Innate rules including expiry/shrink signals, `features.v2`, hierarchical baseline, detector zoo, calibration, tournament, hash-addressed baseline/innate artifacts, case persistence, task-context adapter, migrations `0014`/`0015`, Query/UI, reports; `docs/phases/phase-4-report.md` |
 | Phase 4 verification | ✅ Verified | 164 unit, 10 property, 34 contract, 9 golden, 25 API, 49 detection, 1 detection-perf, 44 eval, 2 recovery, 2 perf, 69 DB, security clean, head `0015`, demo 0.889/1.000, powered 0.694/0.842, shifted 0.551/0.763; Compose and live read models verified |
+| Phase 5 triage/control | ✅ Verified | Case lifecycle, severity/cost, capacity plans, approvals, control-writer saga, audit writer, migration `0016`, Query/UI and equal-budget curve; `docs/phases/phase-5-report.md` |
+| Phase 5 verification | ✅ Verified | `make verify-phase5` passed, including **75 DB tests** at head `0016`, 287 non-DB, 34 contract, 44 eval, 30 triage, 4 security and the 5,000-case perf slice. `immune:phase5` Compose is healthy and probes pass; assisted-mode go/no-go is signed in ADR-0022 (GO stub, NO-GO real WMS) |
 
 **Verification:** Phase 4: Ruff/format clean, mypy 104 files, import-linter 6/6; **256**
 non-DB tests, **164** unit, **49** detection, **69** DB tests, 44 eval, 2 recovery, 2 perf,
@@ -41,6 +43,21 @@ follow-up additions; the affected suites were re-run directly (detection 49, DB 
 Compose is verified: `immune:phase4` built, seven services healthy, API/UI/metrics probes pass,
 and live `/detectors` and `/alarms` return data; detection cases are persisted in PostgreSQL
 and visible through `/v1/cases`.
+Phase 5 evidence: Ruff/format clean; mypy **112 files**; import-linter **6/6**;
+`pytest -m 'not db and not compose'` passed **287 tests** (76 deselected); contract **34**,
+eval **44**, triage **30**, security **4** and the secret scan passed. The Phase 5 perf slice
+planned **5,000 cases in 0.92 s**. `alembic heads` is `0016 (head)` and offline SQL generation
+for the full chain succeeded. The equal-budget curve wrote
+`artifacts/reports/triage/eval-demo-a-ds-9a860262e8aa52c3a4b5/curve.{json,md}`: at the 1.0
+budget point triage and detection-only both found 46,000 cents, ABC 72,500 and random 20,500,
+so the demo is a **negative triage finding**, not a win. The user environment applied
+migration `0016`, passed **75 DB tests** (including the six Phase 5 triage tests) and passed
+`make verify-phase5`; the final line was `Phase 5 verification complete (Compose is verified
+separately).` The `immune:phase5` Compose stack built; postgres/api/worker/control-writer/
+simulator/ui are healthy, migrate reports `0016 (head)`, API `/healthz`/`/readyz` and UI
+`/healthz` pass, and `/v1/plans`, `/v1/runs/{run_id}/approvals` and
+`/v1/runs/{run_id}/audit/verify` return 200. The assisted-mode go/no-go is recorded in
+ADR-0022: GO for the deterministic stub, NO-GO for real-WMS writes until Phase 8.
 Phase 3 evidence: `uv run ruff check src tests scripts` and `ruff format --check` passed;
 `uv run mypy src` passed (89 files); `uv run lint-imports` kept 6/6 contracts;
 `uv run pytest -m 'not db and not compose'` passed **205 tests** with 64 deselected
@@ -78,7 +95,7 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
 | 2 — Twin and time | ✅ Complete | In-memory/PostgreSQL parity, DB invariants and live API verified |
 | 3 — Evaluation spine | ✅ Complete — simulator, truth, matcher, metrics, baseline, reports, sealed holdout |
 | 4 — Detection | ✅ Verified — innate rules including expiry/shrink signals, features, baseline, zoo, calibration, tournament, hash-addressed artifacts, case persistence, task context, migrations `0014`/`0015`; 69 DB tests and live Compose read models pass |
-| 5 — Triage and control | ⬜ Not started |
+| 5 — Triage and control | ✅ Verified — case lifecycle, capacity plans, approvals, control saga, audit, shadow mode, migration `0016`; 75 DB tests, `make verify-phase5` and the Compose stack pass |
 | 6 — Learning | ⬜ Not started |
 | 7 — Evaluation at scale | ⬜ Not started |
 | 8 — Product and pilot readiness | ⬜ Not started |
@@ -90,8 +107,8 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
    context and demo/powered/shifted tournaments are recorded; the innate arm wins on every
    slice and the Stage 1/2 families are disabled by the pre-registered rule.
 2. Enable branch protection for the required checks (`lint`, `typecheck`, `unit`, `property`,
-   `contract`, `golden`, `db`, `eval`, `eval-perf`, `detection`, `detection-perf`, `recovery`,
-   `perf`, `compose`, `security`).
+   `contract`, `golden`, `db`, `eval`, `eval-perf`, `detection`, `detection-perf`, `triage`,
+   `triage-perf`, `recovery`, `perf`, `compose`, `security`).
 3. Decide whether to add an all-truth physical/observed lot-expiry ledger beyond the current
    injection truth parameters and observable corrected-expiry event; the all-truth divergence
    sweep still reconstructs quantity and negative-available differences only.
@@ -104,16 +121,18 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
 
 ## Known limitations
 
+- Phase 5 is **fully verified**: migration `0016`, 75 DB tests, `make verify-phase5`, the
+  5,000-case perf slice, the equal-budget curve, the `immune:phase5` Compose stack and the
+  ADR-0022 assisted-mode go/no-go (GO stub, NO-GO real WMS) all pass.
 - OIDC, TLS, secret manager, backup/PITR and external audit anchoring are pilot work.
-- Compose still runs the Phase 0 worker/control-writer/simulator stubs; the Phase 2 demo is the
-  `make demo-phase2` / `make demo-db-phase2` path. Wiring the event-time worker into Compose is
-  Phase 8 work. The UI calls the Query API and is minimal.
+- The Compose control writer uses the deterministic WMS stub; real WMS credentials and an HTTP
+  adapter are Phase 8 work. The UI is minimal and API-driven.
 - Phase 2 is implemented with normalized twin tables, watermarks, corrections, promotion and
   the finalized-only action-log scope. PostgreSQL and Compose execution passed; the literal
   kill-between-snapshot-and-cursor fault injection and `BOUND_EXCEEDED` path remain follow-ups.
-- Cases are promoted on canonical confirmation in the Phase 2 path; cooldown, reopening, full
-  lifecycle and Query `/v1/plans` remain Phase 5 work. Phase 2 records the plan/reconciliation
-  hooks only.
+- Cases are promoted on canonical confirmation in the Phase 2 path. Phase 5 adds the full
+  lifecycle, cooldown/reopening, suppression and Query `/v1/plans`; the Phase 2 path remains
+  the promotion/supersession hook and its golden hashes are unchanged.
 - `sim_truth` now holds Phase 3 truth tables and is sealed by grants; the detection holdout
   is generated but intentionally not evaluated in Phase 3.
 - Phase 3 cold-chain and expiry truth episodes remain injection-only; Phase 4 adds
@@ -154,10 +173,177 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
 
 ## Blocked
 
-- None. Phase 4 is verified in memory, PostgreSQL and the live Compose stack. The detection
-  counters stay zero until a detection run is persisted with `--database-url`.
+- None. Phase 5 is fully verified; real-WMS assisted writes are intentionally disabled by
+  ADR-0022 until Phase 8.
+- The Phase 4 detection counters stay zero until a detection run is persisted with
+  `--database-url`.
 
 ## Change log
+
+### 2026-12-07 — Assisted-mode go/no-go signed (ADR-0022)
+
+- Added `docs/adr/0022-assisted-mode-go-no-go.md` (**Accepted**): **GO** for assisted mode
+  against the deterministic stub WMS; **NO-GO** for real-WMS writes until Phase 8 provides a
+  real adapter, credentials, an external idempotency/query-before-retry contract and a measured
+  shadow period with zero invariant violations, approval SLA met and precision parity. Default
+  control mode remains `shadow`.
+- Evidence: 8/8 unit control tests, **6/6** Phase 5 DB tests, **25/25** approval invariants,
+  **75/75** DB tests at `0016 (head)`, `make verify-phase5` final line, and the `immune:phase5`
+  Compose stack healthy. A host-port collision (throwaway test cluster vs Compose on 55432) was
+  resolved by running the test cluster on 55433; Compose stayed on 55432.
+- Linked ADR-0022 from the ADR index, `docs/triage.md` §6, the Phase 5 report, implementation
+  plan, README and Phase 5 plan. `progress.md` now records Phase 5 as fully verified.
+- **Checks:** all evidence above passed in the user environment. **Commit:** included in the
+  Phase 5 commit set requested on 2026-12-07; no push.
+
+### 2026-12-07 — Compose verification passed
+
+- `immune:phase5` built and all six long-running services are healthy:
+  postgres, api, worker, control-writer, simulator and ui. The one-shot `migrate` service exits
+  successfully and `docker compose run --rm migrate alembic current` reports `0016 (head)`.
+- Live probes passed: API `/healthz`, `/readyz` (`storage=postgresql`), UI `/healthz`.
+  `/v1/plans?run_id=run-2026-01-05-a` and `/v1/runs/run-2026-01-05-a/approvals` return
+  `{"items":[],"next_cursor":null}` on the fresh run; `/v1/runs/run-2026-01-05-a/audit/verify`
+  returns `audit_chain_ok=true` with a null head hash.
+- The Dockerfile now copies `configs/` (required by the Phase 5 policy loaders) and the control
+  writer poll loop heartbeats even when a poll fails.
+- **Remaining:** assist-mode go/no-go record. Phase 5 is otherwise fully verified.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-07 — Control-writer poll resilience
+
+- `docker compose up --build --wait` then made the API healthy but the control writer unhealthy.
+  The poll loop called `process_pending()` before its first heartbeat; a single bad/legacy
+  command row or a DB query error could terminate the process before any heartbeat was written.
+- The poll loop now catches and logs `control_writer_poll_failed`, writes the heartbeat in a
+  `finally` block every cycle, and continues polling. The failure is still logged for
+  diagnosis; it is not silently suppressed.
+- **Checks:** Ruff clean; mypy **112 files**. Rebuild the `immune:phase5` image and rerun
+  Compose. **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-07 — Compose runtime config copy fix
+
+- `docker compose up --build --wait` built `immune:phase5` and migrated successfully, but the
+  API container became unhealthy. The runtime image copied `src`, `migrations` and
+  `contracts`, but not `configs/`; the new Phase 5 API lifespan loads
+  `configs/policy/{triage,costs,control}.v1.yaml` and `configs/eval/valuation.v1.yaml` and
+  failed on the missing files. Added `COPY configs ./configs` to the Dockerfile.
+- This also fixes the control-writer/worker image, which loads the control policy for its
+  polling path.
+- **Checks:** Dockerfile-only change; Ruff/format/mypy unaffected. Rebuild and rerun Compose
+  probes. **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-07 — Phase 5 gate passed (Compose pending)
+
+- The user environment applied migration `0016`, passed the targeted Phase 5 DB tests and then
+  passed **75 DB tests** in `make test-db-invariants`.
+- `make verify-phase5` completed successfully; the final line was
+  `Phase 5 verification complete (Compose is verified separately).`
+- This records the combined gate: Ruff/format, mypy, import-linter, non-DB **287**, contract
+  **34**, eval **44**, triage **30**, security **4**, 5,000-case perf slice, migration check,
+  DB invariants and the triage curve.
+- **Remaining:** build/probe the `immune:phase5` Compose stack and sign the assisted-mode
+  go/no-go record. The equal-budget demo remains a negative triage finding (triage 46,000,
+  ABC 72,500 at 1.0 budget).
+- **No code change** in this turn; documentation/status only. No commit made (no explicit
+  commit request; AGENTS.md rule).
+
+### 2026-12-07 — Phase 5 DB timestamp normalization fix
+
+- Fixed `PostgresTriageRepository._as_utc()` to accept psycopg's session-timezone
+  `timestamptz` values and convert them with `astimezone(UTC)`. The user environment runs
+  `Asia/Colombo`; `ensure_utc()` correctly rejects a non-zero offset, so plan loading failed
+  with `timestamp must be UTC (offset 00:00)`.
+- This is the same class of adapter-boundary issue previously fixed for `PostgresTruthStore`;
+  domain validation remains strict and adapter output is normalized before it reaches the
+  domain.
+- **Checks:** Ruff clean; mypy **112 files**; non-DB **287 passed**. The PostgreSQL suite was
+  not re-run in this environment; rerun `make test-db-invariants` and expect **75 passed**.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-07 — Phase 5 DB test fixture fixes
+
+- Fixed `tests/integration/db/support.py:ensure_run()` to be idempotent
+  (`ON CONFLICT (run_id) DO NOTHING`). `ensure_case()` calls it, so tests that had already
+  created a run failed with `run_pkey` duplicate-key errors.
+- Fixed the two Phase 5 repository DB tests to use the `db_url` fixture instead of
+  `db.info.dsn`; psycopg returns a libpq DSN string that `create_database_engine()` correctly
+  rejects, while `db_url` is the required `postgresql+psycopg://` URL.
+- The user-reported run was **72 passed / 3 failed** (`test_plan_repository_and_immutability`,
+  `test_outcome_rejects_truth_source`, `test_audit_repository_chain`). The fixes are test-only;
+  no migration, schema, application or contract change.
+- **Checks:** Ruff clean; non-DB suite **287 passed**. The PostgreSQL suite was not re-run in
+  this environment (no PostgreSQL server); rerun `make test-db-invariants` and expect
+  **75 passed**.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-07 — Phase 5 triage and control implementation
+
+- **Case lifecycle:** added `application/case_lifecycle.py` and the `domain/triage.py`
+  transition matrix. Active cases attach compatible alarms; cooldown suppression is recorded in
+  `triage.suppression`; reopening uses episode ordinal `case_id`, `parent_case_id` and a
+  `triage.case_link`. Promotion/supersession and explicit expiry are deterministic. Migration
+  `0016` replaces the case-key unique constraint with a partial unique index over active cases.
+- **Policy and plans:** added `configs/policy/triage.v1.yaml`, `costs.v1.yaml`, `control.v1.yaml`
+  and `configs/eval/valuation.v1.yaml`, plus `application/triage_config.py` and the pure
+  `domain/triage.py` severity/cost/guardrail/tie-break functions. `application/triage.py`
+  implements the shift barrier, watermark gate, budgets, audit reserve, aging/fairness,
+  selected/deferred/suppressed items, immutable plans and revisions, plan hashes and action
+  tasks.
+- **Approvals and control:** added server-computed target/parameter hashes, immutable
+  approvals, L3/L4 RBAC, TTL/SLA, idempotent decisions, outcomes and rejection. The
+  `ControlWriterService` implements shadow and assisted modes, reserve-before-WMS,
+  consume-with-applied, unknown/retry/reconciliation and restart polling in
+  `workers/main.py`. The control sink writes the target/parameters hashes the existing
+  database trigger requires.
+- **Audit/API/UI:** added in-memory and PostgreSQL audit writers with chain verification,
+  `/v1/plans`, `/v1/plans/{id}`, `/v1/runs/{run_id}/approvals`, `/v1/approvals/{id}`,
+  `/v1/runs/{run_id}/control-commands`, `/v1/runs/{run_id}/audit/verify`,
+  `/v1/cases/{id}/tasks`, decision/outcome/reconciliation commands and the Query OpenAPI
+  additions. The UI shows plans, capacity, approval queue, tasks and audit status.
+- **Migration `0016`:** plans/items, links, outcomes, tasks, decisions, event sequence,
+  suppressions, reconciliations, case/control/approval extensions, immutability/state triggers
+  and least-privilege grants. Head is `0016`; offline SQL generation succeeded.
+- **Evaluation/tooling:** added `eval/triage.py`, `immune-eval triage-curve`,
+  `make test-triage`, `make test-triage-perf`, `make triage-eval`, `make demo-phase5`,
+  `make verify-phase5`, CI `triage`/`triage-perf` jobs and Compose image tag `immune:phase5`.
+- **Docs:** added ADR-0019/0020/0021, `docs/triage.md`, `docs/phases/phase-5-report.md`;
+  updated determinism, event-contract, runbook, README, implementation plan and this file.
+- **Checks:** Ruff/format clean; mypy **112 files**; import-linter **6/6**; non-DB **287**;
+  contract **34**; eval **44**; triage **30**; perf 5,000 cases **0.92 s**; security **4** and
+  secret scan clean; `alembic heads` `0016`. The equal-budget demo is a negative finding:
+  triage/detection-only 46,000 cents, ABC 72,500, random 20,500 at the 1.0 budget point.
+- **Not run:** PostgreSQL `0016` migration/DB tests, `make migrate-check`,
+  `make test-db-invariants`, `make verify-phase5` and Compose, because this environment has no
+  PostgreSQL server, Docker daemon or `make`. These remain the Phase 5 gate evidence.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-07 — Phase 5 triage/control implementation plan
+
+- **Plan:** added `docs/phases/phase-5-triage-and-control.md`: a complete Phase 5 execution
+  plan covering the case lifecycle/episode identity, cooldown/reopening/suppression, versioned
+  severity and integer-cent cost policy, shift-level capacity-constrained triage, immutable
+  plans and revisions, approvals/RBAC/TTL/escalation, the audit writer, the control-writer
+  saga, shadow/assisted modes, migration `0016`, Query/UI read models, the equal-budget curve,
+  tests, sequencing, risks, Phase 6 handoff and nine decisions to confirm.
+- **Grounding:** the plan maps the existing code and gaps: `CaseStatus` and immutable
+  evidence/shadow records exist, but there is no lifecycle service, `/v1/plans` is still a
+  contract placeholder, `triage.approval`/`approval_use` exist without an approval API, the
+  control-event trigger expects target/parameters hashes the normal event store does not set,
+  `build_finalized_action_log` covers only cases/evidence/shadow actions, and the control writer
+  is still the Phase 0 stub. Migration head stays `0015`; Phase 5 will add `0016`.
+- **Links/state:** linked the plan from `docs/implementation-plan.md` and `README.md`; updated
+  the Phase 5 overview, next actions, branch-protection check list and known limitations in
+  `progress.md`.
+- **Decisions pending:** case uniqueness/reopening (partial active-case index), saga
+  representation without new event types, decision API surface, approver-identity grant, plan
+  hash scope, guardrail budget overrun, assisted go/no-go, valuation source and suppression
+  semantics. They are recorded in plan §14 and must be signed off before implementation.
+- **Checks:** relative-link check over the changed docs passed; `pytest -m contract` passed
+  **34 tests** (292 deselected), including the documentation and OpenAPI contract tests. No
+  source, migration, contract, schema, fixture or configuration changed, so the code suites were
+  not rerun.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
 
 ### 2026-12-07 — Phase 4 follow-ups: case persistence, innate artifact, task context, expiry/shrink
 

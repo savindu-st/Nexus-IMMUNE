@@ -329,6 +329,61 @@ def _cmd_detect(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_triage_curve(args: argparse.Namespace) -> int:
+    from immune.application.triage_config import load_cost_policy, load_valuation_policy
+    from immune.eval.triage import triage_curve, write_curve
+
+    scenario = load_scenario(args.scenario)
+    if args.run_id:
+        scenario = replace(scenario, run_id=args.run_id)
+    tolerances = load_tolerances(args.tolerances)
+    budget = load_budget(args.budget)
+    dataset = generate_dataset(
+        scenario=scenario,
+        noise=load_noise(args.noise),
+        tolerances=tolerances,
+        budget=budget,
+        splits=load_splits(args.splits),
+        out_root=args.out / "datasets",
+        cache=not args.no_cache,
+    )
+    training_dataset = generate_dataset(
+        scenario=load_scenario(args.training_scenario),
+        noise=load_noise(args.training_noise),
+        tolerances=tolerances,
+        budget=budget,
+        splits=load_splits(args.splits),
+        out_root=args.out / "datasets",
+        cache=not args.no_cache,
+    )
+    evaluation = evaluate_detection(
+        dataset,
+        training_dataset=training_dataset,
+        tolerances=tolerances,
+        budget=budget,
+        seed=args.seed,
+    )
+    curve = triage_curve(
+        scenario=dataset.scenario,
+        episodes=dataset.episodes,
+        cases=evaluation.cases,
+        budget=budget,
+        valuation=load_valuation_policy(args.valuation),
+        costs=load_cost_policy(),
+        budget_minutes=evaluation.phase3.baseline.budget_minutes,
+        seed=args.seed,
+    )
+    paths = write_curve(
+        curve,
+        args.out / "reports" / "triage" / f"{dataset.run_id}-{dataset.dataset_id}",
+    )
+    payload = curve.to_dict()
+    payload["dataset_id"] = dataset.dataset_id
+    payload["reports"] = {name: str(path) for name, path in paths.items()}
+    print(json.dumps(payload, indent=2, sort_keys=True))
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="IMMUNE Phase 3 evaluation spine")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -394,6 +449,26 @@ def _parser() -> argparse.ArgumentParser:
     detect.add_argument("--no-cache", action="store_true")
     detect.add_argument("--database-url", default=None)
     detect.set_defaults(handler=_cmd_detect)
+    triage = sub.add_parser("triage-curve")
+    triage.add_argument("--scenario", type=Path, default=Path("configs/scenarios/eval_demo.yaml"))
+    triage.add_argument(
+        "--training-scenario",
+        type=Path,
+        default=Path("configs/scenarios/eval_legitimate.yaml"),
+    )
+    triage.add_argument("--noise", type=Path, default=common["noise"])
+    triage.add_argument(
+        "--training-noise", type=Path, default=Path("configs/noise/profile-clean.v1.yaml")
+    )
+    triage.add_argument("--tolerances", type=Path, default=common["tolerances"])
+    triage.add_argument("--splits", type=Path, default=common["splits"])
+    triage.add_argument("--budget", type=Path, default=common["budget"])
+    triage.add_argument("--valuation", type=Path, default=Path("configs/eval/valuation.v1.yaml"))
+    triage.add_argument("--out", type=Path, default=Path("artifacts"))
+    triage.add_argument("--run-id", default=None)
+    triage.add_argument("--seed", type=int, default=17)
+    triage.add_argument("--no-cache", action="store_true")
+    triage.set_defaults(handler=_cmd_triage_curve)
     return parser
 
 

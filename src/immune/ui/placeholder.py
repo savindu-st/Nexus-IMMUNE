@@ -1,8 +1,8 @@
-"""Minimal Phase 1 UI.
+"""Minimal Phase 5 triage UI.
 
 The UI calls the versioned Query API only; it never imports the domain, application or
-adapters. It is intentionally small: a case queue, case detail, evidence cards and the
-provisional/final marker. The full Streamlit UI arrives in Phase 8.
+adapters. It shows the case queue, plan/capacity math, pending approvals, evidence,
+action tasks and the provisional/final marker. The full product UI arrives in Phase 8.
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ def _page(title: str, body: str) -> bytes:
     return (
         f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
         f"<title>{html.escape(title)}</title><style>{STYLE}</style></head>"
-        f'<body><main><h1>IMMUNE</h1><p class="badge">Phase 1 vertical slice</p>'
+        f'<body><main><h1>IMMUNE</h1><p class="badge">Phase 5 triage and control</p>'
         f"{body}</main></body></html>"
     ).encode()
 
@@ -69,6 +69,8 @@ def render_index(
     run_id: str,
     gaps: list[dict[str, Any]] | None = None,
     alarms: list[dict[str, Any]] | None = None,
+    plans: list[dict[str, Any]] | None = None,
+    approvals: list[dict[str, Any]] | None = None,
 ) -> str:
     rows = []
     for case in cases:
@@ -114,14 +116,106 @@ def render_index(
         if alarm_rows
         else ""
     )
+    plan_rows = "".join(
+        "<tr>"
+        f'<td><a href="/plans/{html.escape(str(plan["plan_id"]))}">'
+        f"{html.escape(str(plan['plan_id'])[:8])}</a></td>"
+        f"<td>{html.escape(str(plan.get('shift_key') or ''))}</td>"
+        f"<td>r{html.escape(str(plan.get('revision') or ''))}</td>"
+        f"<td>{len(plan.get('selected', []))}</td>"
+        f"<td>{len(plan.get('deferred', []))}</td>"
+        f"<td>{html.escape(str(plan.get('plan_hash') or '')[:12])}</td>"
+        "</tr>"
+        for plan in (plans or [])
+    )
+    plan_block = (
+        "<h2>Shift plans</h2><table><thead><tr><th>Plan</th><th>Shift</th>"
+        "<th>Revision</th><th>Selected</th><th>Deferred</th><th>Hash</th></tr></thead>"
+        "<tbody>" + plan_rows + "</tbody></table>"
+        if plan_rows
+        else ""
+    )
+    approval_rows = "".join(
+        "<tr>"
+        f'<td><a href="/cases/{html.escape(str(item.get("case_id")))}">'
+        f"{html.escape(str(item.get('case_id'))[:8])}</a></td>"
+        f"<td>{html.escape(str(item.get('action') or ''))}</td>"
+        f"<td>{html.escape(str(item.get('severity') or ''))}</td>"
+        f"<td>{html.escape(str(item.get('probability') or ''))}</td>"
+        f"<td>{html.escape(str(item.get('benefit_cents') or ''))}</td>"
+        f"<td>{html.escape(str(item.get('approval_due_at') or ''))}</td>"
+        "</tr>"
+        for item in (approvals or [])
+    )
+    approval_block = (
+        "<h2>Pending approvals</h2><table><thead><tr><th>Case</th><th>Action</th>"
+        "<th>Severity</th><th>π</th><th>Benefit (cents)</th><th>Due</th></tr></thead>"
+        "<tbody>" + approval_rows + "</tbody></table>"
+        if approval_rows
+        else ""
+    )
     return _page(
         "IMMUNE — Case queue",
         f"<p>Run <code>{html.escape(run_id)}</code></p><h2>Case queue</h2>{table}"
-        f"{alarm_block}{gap_block}",
+        f"{plan_block}{approval_block}{alarm_block}{gap_block}",
     ).decode("utf-8")
 
 
-def render_case(case: dict[str, Any], evidence: list[dict[str, Any]]) -> str:
+def render_plan(plan: dict[str, Any]) -> str:
+    def item_rows(items: list[dict[str, Any]]) -> str:
+        return "".join(
+            "<tr>"
+            f"<td>{html.escape(str(item.get('rank') or ''))}</td>"
+            f'<td><a href="/cases/{html.escape(str(item.get("case_id")))}">'
+            f"{html.escape(str(item.get('case_id'))[:8])}</a></td>"
+            f"<td>{html.escape(str(item.get('action') or ''))}</td>"
+            f"<td>{html.escape(str(item.get('reason_code') or ''))}</td>"
+            f"<td>{html.escape(str(item.get('priority') or ''))}</td>"
+            f"<td>{html.escape(str(item.get('minutes') or ''))}</td>"
+            f"<td>{html.escape(str(item.get('expires_at') or ''))}</td>"
+            "</tr>"
+            for item in items
+        )
+
+    capacity = plan.get("capacity") or {}
+    capacity_rows = "".join(
+        f"<li><code>{html.escape(str(key))}</code>: {html.escape(str(value))}</li>"
+        for key, value in sorted(capacity.items())
+    )
+    sections = []
+    for label, key in (
+        ("Selected", "selected"),
+        ("Deferred", "deferred"),
+        ("Suppressed", "suppressed"),
+    ):
+        rows = item_rows(list(plan.get(key, [])))
+        sections.append(
+            f"<h2>{label}</h2>"
+            + (
+                "<table><thead><tr><th>Rank</th><th>Case</th><th>Action</th>"
+                "<th>Reason</th><th>Priority</th><th>Minutes</th><th>Expires</th>"
+                "</tr></thead><tbody>" + rows + "</tbody></table>"
+                if rows
+                else "<p>None.</p>"
+            )
+        )
+    body = (
+        '<p><a href="/">← queue</a></p>'
+        f"<h2>Plan {html.escape(str(plan.get('plan_id')))}</h2>"
+        f"<p>Shift <code>{html.escape(str(plan.get('shift_key') or ''))}</code> · "
+        f"revision {html.escape(str(plan.get('revision') or ''))} · "
+        f"policy <code>{html.escape(str(plan.get('policy_version') or ''))}</code></p>"
+        f"<p>Plan hash: <code>{html.escape(str(plan.get('plan_hash') or ''))}</code></p>"
+        f"<h2>Capacity</h2><ul>{capacity_rows}</ul>" + "".join(sections)
+    )
+    return _page(f"IMMUNE — plan {plan['plan_id']}", body).decode("utf-8")
+
+
+def render_case(
+    case: dict[str, Any],
+    evidence: list[dict[str, Any]],
+    tasks: list[dict[str, Any]] | None = None,
+) -> str:
     cards = []
     for card in evidence:
         cards.append(
@@ -158,7 +252,36 @@ def render_case(case: dict[str, Any], evidence: list[dict[str, Any]]) -> str:
         f"Last seen: {html.escape(str(case.get('last_seen') or ''))}<br>"
         f"Finalized: {html.escape(str(case.get('finalized_at') or 'not yet'))} · "
         f"Canonical revision: {html.escape(str(case.get('canonical_state_revision') or '—'))}</p>"
-        "<h2>Evidence</h2>" + ("".join(cards) or "<p>No evidence yet.</p>")
+        f"<p>Severity: {html.escape(str(case.get('severity') or '—'))} · "
+        f"priority: {html.escape(str(case.get('priority') or '—'))} · "
+        f"action: {html.escape(str(case.get('action') or '—'))} · "
+        f"mode: {html.escape(str(case.get('execution_mode') or '—'))}<br>"
+        f"Approval: {html.escape(str(case.get('approval_ref') or '—'))} · "
+        f"role: {html.escape(str(case.get('approver_role') or '—'))} · "
+        f"due: {html.escape(str(case.get('approval_due_at') or '—'))}</p>"
+        + (
+            '<div class="card"><strong>Reconciliation required</strong><br>'
+            "A completed control action was followed by a correction; review the "
+            "reconciliation record.</div>"
+            if case.get("reconciliation_required")
+            else ""
+        )
+        + "<h2>Action tasks</h2>"
+        + (
+            "<ul>"
+            + "".join(
+                f"<li><code>{html.escape(str(task.get('action') or ''))}</code> "
+                f"{html.escape(str(task.get('assigned_role') or ''))} · "
+                f"{html.escape(str(task.get('status') or ''))} · "
+                f"due {html.escape(str(task.get('due_at') or ''))}</li>"
+                for task in (tasks or [])
+            )
+            + "</ul>"
+            if tasks
+            else "<p>No action tasks.</p>"
+        )
+        + "<h2>Evidence</h2>"
+        + ("".join(cards) or "<p>No evidence yet.</p>")
     )
     return _page(f"IMMUNE — {case['case_id']}", body).decode("utf-8")
 
@@ -179,11 +302,30 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 case = _fetch_json(f"/v1/cases/{case_id}")
                 evidence = _fetch_json(f"/v1/cases/{case_id}/evidence")
-                body = render_case(case, evidence.get("items", [])).encode("utf-8")
+                try:
+                    tasks = _fetch_json(f"/v1/cases/{case_id}/tasks").get("items", [])
+                except (HTTPError, URLError):
+                    tasks = []
+                body = render_case(case, evidence.get("items", []), tasks).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
             except HTTPError as exc:
                 body = _not_found(f"Case unavailable ({exc.code}).")
+                self.send_response(exc.code)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+            except URLError:
+                body = _not_found("The Query API is unavailable.")
+                self.send_response(503)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+        elif path.startswith("/plans/"):
+            plan_id = path.rsplit("/", 1)[-1]
+            try:
+                plan = _fetch_json(f"/v1/plans/{plan_id}")
+                body = render_plan(plan).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+            except HTTPError as exc:
+                body = _not_found(f"Plan unavailable ({exc.code}).")
                 self.send_response(exc.code)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
             except URLError:
@@ -203,7 +345,19 @@ class Handler(BaseHTTPRequestHandler):
                     alarms = list(alarm_payload.get("items", []))
                 except (HTTPError, URLError):
                     alarms = []
-                body = render_index(payload.get("items", []), RUN_ID, gaps, alarms).encode("utf-8")
+                try:
+                    plan_payload = _fetch_json(f"/v1/plans?run_id={RUN_ID}")
+                    plans = list(plan_payload.get("items", []))
+                except (HTTPError, URLError):
+                    plans = []
+                try:
+                    approval_payload = _fetch_json(f"/v1/runs/{RUN_ID}/approvals")
+                    approvals = list(approval_payload.get("items", []))
+                except (HTTPError, URLError):
+                    approvals = []
+                body = render_index(
+                    payload.get("items", []), RUN_ID, gaps, alarms, plans, approvals
+                ).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
             except (HTTPError, URLError):

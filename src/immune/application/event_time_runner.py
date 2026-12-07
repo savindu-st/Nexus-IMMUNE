@@ -86,6 +86,7 @@ class EventTimeRunner:
         consumer_id: str = DEFAULT_PHASE2_CONSUMER,
         commit_interval_ticks: int = 60,
         canonical_order: bool = False,
+        triage_service: Any | None = None,
     ) -> None:
         if commit_interval_ticks < 0:
             raise ValueError("commit_interval_ticks must be non-negative")
@@ -105,6 +106,7 @@ class EventTimeRunner:
         self._registry = source_registry
         self._consumer_id = consumer_id
         self._commit_interval_ticks = commit_interval_ticks
+        self._triage_service = triage_service
         self._ingestion = EventIngestionService(source, sink)
         self._cases = Phase2CaseService(case_repository, clock, policy=policy)
         self._engine = EventTimeEngine(
@@ -156,6 +158,8 @@ class EventTimeRunner:
             tick_results = clock_service.emit_until(timed.arrival_at)
             accepted += sum(1 for result in tick_results if not result.duplicate)
             duplicate += sum(1 for result in tick_results if result.duplicate)
+            if tick_results:
+                self._maybe_plan()
             result = self._ingestion.ingest(timed.event)
             if result.duplicate:
                 duplicate += 1
@@ -168,10 +172,24 @@ class EventTimeRunner:
         accepted += sum(1 for result in tick_results if not result.duplicate)
         duplicate += sum(1 for result in tick_results if result.duplicate)
         self._process_new_records()
+        if tick_results:
+            self._maybe_plan()
         self._engine.build_feature_windows()
         self._refresh_case_windows()
         self._commit()
         return self.summary(events_ingested=accepted + duplicate, events_duplicate=duplicate)
+
+    def _maybe_plan(self) -> None:
+        if self._triage_service is None:
+            return
+        watermark = self._engine.state.global_watermark
+        if watermark is None:
+            return
+        self._triage_service.plan_shift(
+            self._run_id,
+            at=self._clock.now(),
+            watermark=watermark,
+        )
 
     def _advance_simulator(self, at: datetime) -> None:
         advancer = getattr(self._clock, "advance_to", None)

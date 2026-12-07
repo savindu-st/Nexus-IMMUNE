@@ -1,0 +1,8 @@
+# Phase 5 control-writer mode and retry policy. Assisted mode is opt-in and requires the
+# Phase 5 go/no-go record. Demo default is shadow.
+version: control.v1
+policy_version: policy.control.v1
+mode: shadow
+max_attempts: 3
+retry_backoff_seconds: 1
+reconciliation_required_on_unknown: true
