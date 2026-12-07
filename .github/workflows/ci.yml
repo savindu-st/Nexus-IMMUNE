@@ -186,6 +186,34 @@ jobs:
       - run: uv sync --frozen
       - run: make test-detection-perf
 
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.9"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: make test-triage
+      - run: make triage-eval
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase5-triage-reports
+          path: artifacts/reports/triage/
+
+  triage-perf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.9"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: make test-triage-perf
+
   db:
     runs-on: ubuntu-latest
     services:
