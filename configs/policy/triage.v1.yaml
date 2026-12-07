@@ -1,0 +1,39 @@
+# Phase 5 triage policy. Values are starting defaults; changing them requires a policy
+# version and a new plan/report hash. Money is integer cents; ratios are decimal strings.
+version: triage.v1
+policy_version: policy.triage.v1
+timezone: Asia/Colombo
+allowed_lateness_minutes: 15
+shifts:
+  - id: night
+    start: "22:00"
+    end: "06:00"
+  - id: day
+    start: "06:00"
+    end: "14:00"
+  - id: evening
+    start: "14:00"
+    end: "22:00"
+budgets:
+  controller_minutes: 180
+  supervisor_minutes: 90
+  qa_minutes: 60
+  alert_cap: 50
+  audit_reserve_share: "0.10"
+  approval_minutes_l3: 10
+  approval_minutes_l4: 15
+aging:
+  rate_cents_per_hour: 50
+  cap_hours: 24
+  fairness_share: "0.10"
+  fairness_age_hours: 12
+cooldown:
+  confirmed_minutes: 1440
+  rejected_minutes: 720
+approval:
+  ttl_minutes: 1440
+  sla_minutes_l3: 240
+  sla_minutes_l4: 120
+  escalation_role: manager
+plan:
+  expiry_minutes: 720

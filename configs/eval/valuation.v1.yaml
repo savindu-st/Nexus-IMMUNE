@@ -1,0 +1,16 @@
+# Phase 5 valuation for value-at-risk and the equal-budget curve. These are standard costs,
+# not truth. The evaluation curve joins truth only after ranking.
+version: valuation.v1
+default_unit_cost_cents: 1000
+by_family:
+  cold_chain: 2500
+  expiry_drift: 2200
+  phantom_receipt: 1800
+  negative_available: 1500
+  duplicate_serial: 1200
+  wrong_location: 1100
+  sku_substitution: 1300
+  recurring_shrink: 1400
+  missing_scan: 1000
+  data_gap: 0
+by_gtin: {}
