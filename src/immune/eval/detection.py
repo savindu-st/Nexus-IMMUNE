@@ -221,7 +221,7 @@ def _label_results(
     return labels
 
 
-def _arm_results(
+def evaluate_arm_results(
     results: Sequence[Any],
     *,
     families: Sequence[str],
@@ -234,6 +234,7 @@ def _arm_results(
     seed: int,
     tournament: TournamentConfig,
     dataset: DatasetBundle,
+    calibrators: Mapping[Any, Any] | None = None,
 ) -> tuple[ArmResult, tuple[EvaluationCase, ...], tuple[Any, ...]]:
     allowed = set(families)
     filtered = [result for result in results if result.family.value in allowed]
@@ -243,13 +244,16 @@ def _arm_results(
     filtered_labels = {
         position: labels[index] for position, index in enumerate(source_indexes) if index in labels
     }
-    calibrators = fit_calibrators(
-        filtered,
-        filtered_labels,
-        min_family_positives=min_family_positives,
-        seed=seed,
-    )
-    calibrated = calibrate_results(filtered, calibrators)
+    if calibrators is None:
+        fitted = fit_calibrators(
+            filtered,
+            filtered_labels,
+            min_family_positives=min_family_positives,
+            seed=seed,
+        )
+    else:
+        fitted = dict(calibrators)
+    calibrated = calibrate_results(filtered, fitted)
     alarm_repository = InMemoryDetectionAlarmRepository()
     case_repository = InMemoryCaseRepository()
     clock = FixedClock(dataset.scenario.run_end)
@@ -331,7 +335,30 @@ def _disabled_families(
     return tuple(disabled)
 
 
-def evaluate_detection(
+@dataclass(frozen=True, slots=True)
+class ScoringResult:
+    """Raw detector outputs before any calibration or tournament selection.
+
+    Scoring is separated from calibration so Phase 7 can fit calibrators out-of-fold
+    across campaign seeds. Truth labels are joined here, after every detector result
+    exists; detectors and feature windows never receive truth.
+    """
+
+    dataset: DatasetBundle
+    phase3: EvaluationResult
+    training_dataset: DatasetBundle
+    training: EvaluationResult
+    vectors: tuple[FeatureVector, ...]
+    training_vectors: tuple[FeatureVector, ...]
+    baseline: BaselineArtifact
+    innate_manifest: ArtifactManifest
+    detection: DetectionRun
+    labels: Mapping[int, int]
+    baseline_config: Any = None
+    families_config: Any = None
+
+
+def score_detection(
     dataset: DatasetBundle,
     *,
     training_dataset: DatasetBundle,
@@ -339,28 +366,42 @@ def evaluate_detection(
     budget: BudgetPolicy,
     seed: int = 17,
     task_context: TaskContext | None = None,
-) -> DetectionEvaluation:
-    try:
-        assert_evaluable(dataset.scenario.split)
-    except HoldoutSealedError:
-        holdout_refusal_record(dataset)
-        raise
-    baseline_config, families_config, calibration_config, tournament_config = _load_configs()
-    phase3 = run_in_memory(dataset, tolerances=tolerances, budget=budget)
+    baseline_override: BaselineArtifact | None = None,
+    allow_holdout: bool = False,
+    holdout_protocol_hash: str | None = None,
+) -> ScoringResult:
+    """Run the feature/detector stage and join truth labels. No calibration is fitted."""
+    if not allow_holdout:
+        try:
+            assert_evaluable(dataset.scenario.split)
+        except HoldoutSealedError:
+            holdout_refusal_record(dataset)
+            raise
+    baseline_config, families_config, _calibration_config, _tournament_config = _load_configs()
+    phase3 = run_in_memory(
+        dataset,
+        tolerances=tolerances,
+        budget=budget,
+        allow_holdout=allow_holdout,
+        holdout_protocol_hash=holdout_protocol_hash,
+    )
     training = run_in_memory(training_dataset, tolerances=tolerances, budget=budget)
     training_vectors = build_vectors(training)
     vectors = build_vectors(phase3)
     hourly_training = tuple(vector for vector in training_vectors if vector.window_type == "hourly")
     hourly_vectors = tuple(vector for vector in vectors if vector.window_type == "hourly")
-    baseline = fit_baseline(
-        hourly_training,
-        config=baseline_config,
-        training_manifest_hash=training_dataset.manifest.manifest_hash(),
-        training_split="self",
-        code_version=training_dataset.manifest.code_version,
-        dependency_lock_hash=(training_dataset.manifest.dependency_lock_hash or "0" * 64),
-        feature_schema_hash=feature_schema_hash(),
-    )
+    if baseline_override is not None:
+        baseline = baseline_override
+    else:
+        baseline = fit_baseline(
+            hourly_training,
+            config=baseline_config,
+            training_manifest_hash=training_dataset.manifest.manifest_hash(),
+            training_split="self",
+            code_version=training_dataset.manifest.code_version,
+            dependency_lock_hash=(training_dataset.manifest.dependency_lock_hash or "0" * 64),
+            feature_schema_hash=feature_schema_hash(),
+        )
     detection_config = DetectionConfig(
         baseline=baseline_config,
         families=families_config,
@@ -395,6 +436,57 @@ def evaluate_detection(
         zones=dataset.zones,
         run_id=dataset.run_id,
     )
+    return ScoringResult(
+        dataset=dataset,
+        phase3=phase3,
+        training_dataset=training_dataset,
+        training=training,
+        vectors=vectors,
+        training_vectors=training_vectors,
+        baseline=baseline,
+        innate_manifest=innate_manifest,
+        detection=detection,
+        labels=labels,
+        baseline_config=baseline_config,
+        families_config=families_config,
+    )
+
+
+def evaluate_detection(
+    dataset: DatasetBundle,
+    *,
+    training_dataset: DatasetBundle,
+    tolerances: TolerancePolicy,
+    budget: BudgetPolicy,
+    seed: int = 17,
+    task_context: TaskContext | None = None,
+    baseline_override: BaselineArtifact | None = None,
+    allow_holdout: bool = False,
+    holdout_protocol_hash: str | None = None,
+) -> DetectionEvaluation:
+    baseline_config, families_config, calibration_config, tournament_config = _load_configs()
+    scoring = score_detection(
+        dataset,
+        training_dataset=training_dataset,
+        tolerances=tolerances,
+        budget=budget,
+        seed=seed,
+        task_context=task_context,
+        baseline_override=baseline_override,
+        allow_holdout=allow_holdout,
+        holdout_protocol_hash=holdout_protocol_hash,
+    )
+    phase3 = scoring.phase3
+    training = scoring.training
+    training_vectors = scoring.training_vectors
+    vectors = scoring.vectors
+    baseline = scoring.baseline
+    innate_manifest = scoring.innate_manifest
+    detection = scoring.detection
+    labels = scoring.labels
+    injection_episodes = tuple(
+        episode for episode in dataset.episodes if episode.injection_id is not None
+    )
     calibrators = fit_calibrators(
         detection.results,
         labels,
@@ -417,7 +509,7 @@ def evaluate_detection(
     for arm in tournament_config.arms:
         name = str(arm.get("name", "arm"))
         families = tuple(str(value) for value in arm.get("families", []))
-        arm_result, cases, alarms = _arm_results(
+        arm_result, cases, alarms = evaluate_arm_results(
             calibrated,
             families=families,
             labels=labels,
@@ -598,6 +690,9 @@ def holdout_refusal_record(dataset: DatasetBundle) -> None:
 __all__ = [
     "ArmResult",
     "DetectionEvaluation",
+    "ScoringResult",
     "build_vectors",
+    "evaluate_arm_results",
     "evaluate_detection",
+    "score_detection",
 ]

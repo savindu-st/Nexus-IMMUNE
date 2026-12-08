@@ -1,0 +1,15 @@
+# Phase 7 chaos noise profile (CHAOS1): 40% scan miss, 10% duplicates, 2% wrong scans,
+# 60-minute sensor latency, 60% source-outage rate with 180-minute outages and 5%
+# corrections. Quiet nights and delayed sensor batches remain legitimate patterns in the
+# scenario; this profile stresses the observable stream, not the event contract.
+version: profile-chaos.v1
+scan_miss_rate: "0.40"
+scan_delay_minutes: 15
+duplicate_rate: "0.10"
+sensor_latency_minutes: 60
+wrong_scan_rate: "0.02"
+outage_rate: "0.60"
+outage_duration_minutes: 180
+correction_rate: "0.05"
+calibration_source: synthetic-phase7-chaos
+calibration_version: "1"
