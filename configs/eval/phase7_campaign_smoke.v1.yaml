@@ -1,0 +1,44 @@
+# Reduced Phase 7 campaign for CI and local smoke runs. It exercises the same code path
+# as the full matrix but is NOT gate evidence: two calibration seeds, one self baseline,
+# one shifted seed and the small two-day holdout slice, which stays sealed and unused.
+version: phase7-campaign.v1
+protocol: configs/eval/phase7_protocol.v1.yaml
+calibration:
+  scenario: configs/scenarios/eval_demo.yaml
+  seeds: [42, 43]
+  noise_profiles: [profile-a.v1]
+  arms: [innate_only, stage1, stage1_if, stage1_zoo, meta_ablation]
+  training_scenario: configs/scenarios/eval_legitimate.yaml
+self:
+  scenario: configs/scenarios/eval_legitimate.yaml
+  seeds: [42]
+  noise_profiles: [profile-clean.v1]
+shift:
+  scenario: configs/scenarios/eval_demo.yaml
+  seeds: [101]
+  noise_profiles: [profile-b.v1]
+  arms: [innate_only, stage1, stage1_if, stage1_zoo, meta_ablation]
+  training_scenario: configs/scenarios/eval_legitimate.yaml
+ablation:
+  scenario: configs/scenarios/eval_demo.yaml
+  seeds: [101]
+  noise_profiles: [profile-a.v1]
+  arms: [innate_only, stage1, stage1_if, stage1_zoo, meta_ablation]
+  training_scenario: configs/scenarios/eval_legitimate.yaml
+learning:
+  scenario: configs/scenarios/eval_demo.yaml
+  seeds: [101]
+  noise_profiles: [profile-a.v1]
+  arms: [learning_on, frozen, strong_baseline]
+  training_scenario: configs/scenarios/eval_legitimate.yaml
+triage:
+  scenario: configs/scenarios/eval_demo.yaml
+  seeds: [101]
+  noise_profiles: [profile-a.v1]
+  budget_points: ["0.00", "0.05", "0.10", "0.20"]
+  training_scenario: configs/scenarios/eval_legitimate.yaml
+holdout:
+  scenario: configs/scenarios/eval_detection_holdout.yaml
+  seeds: [2027, 2031, 2032]
+  noise_profiles: [profile-b.v1]
+  arms: [innate_only]

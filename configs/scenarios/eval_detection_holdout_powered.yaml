@@ -1,0 +1,40 @@
+# Phase 7 powered detection holdout: 30 days, 120 SKUs, 40 injections per archetype
+# (320 planned) and the full legitimate-pattern set. It uses the existing sealed
+# detection_holdout split and the pre-registered primary seed 2027.
+#
+# The old Phase 3 two-day slice remains sealed and unused. This file is never evaluated
+# by calibration or demo commands; only `immune-eval campaign --holdout` with a signed
+# DETECTION_UNSEAL.json may open it.
+name: eval_detection_holdout_powered
+version: 1
+run_id: eval-holdout-powered-a
+seed: 2027
+start: "2026-07-01T00:00:00Z"
+days: 30
+tick_minutes: 1
+split: detection_holdout
+noise_profile: profile-a.v1
+demand:
+  mode: synthetic
+  sku_count: 120
+  receipts_per_day: 30
+  orders_per_day: 45
+  moves_per_day: 15
+  temperature_readings_per_day: 18
+  unit_value_cents: 500
+archetypes:
+  - phantom_receipt
+  - wrong_location_putaway
+  - sku_substitution
+  - negative_available
+  - duplicate_serial
+  - cold_chain
+  - expiry_drift
+  - recurring_shrink
+injections_per_archetype: 40
+legitimate_patterns:
+  - slow_putaway
+  - bulk_move
+  - planned_quarantine
+  - maintenance_freeze
+  - quiet_night

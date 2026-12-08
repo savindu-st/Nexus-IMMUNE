@@ -1,0 +1,36 @@
+# Phase 7 reference workload: 400 SKUs, 120 days, one-minute ticks.
+# Actual event/tick counts are recorded by the manifest; they are never inferred from the
+# SKU count. A run is reported with host information and is not compared across hardware.
+name: eval_reference_120d
+version: 1
+run_id: eval-reference-120d
+seed: 42
+start: "2026-01-01T00:00:00Z"
+days: 120
+tick_minutes: 1
+split: calibration
+noise_profile: profile-a.v1
+demand:
+  mode: synthetic
+  sku_count: 400
+  receipts_per_day: 100
+  orders_per_day: 150
+  moves_per_day: 50
+  temperature_readings_per_day: 60
+  unit_value_cents: 500
+archetypes:
+  - phantom_receipt
+  - wrong_location_putaway
+  - sku_substitution
+  - negative_available
+  - duplicate_serial
+  - cold_chain
+  - expiry_drift
+  - recurring_shrink
+injections_per_archetype: 1
+legitimate_patterns:
+  - slow_putaway
+  - bulk_move
+  - planned_quarantine
+  - maintenance_freeze
+  - quiet_night

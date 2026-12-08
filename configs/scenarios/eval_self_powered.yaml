@@ -1,0 +1,28 @@
+# Phase 7 self/legitimate scenario: injection-free baseline fitting and the
+# legitimate-pattern negative control. It is longer than the Phase 3 legitimate slice
+# so the hierarchical baseline sees 60 days of normal operations.
+name: eval_self_powered
+version: 1
+run_id: eval-self-a
+seed: 42
+start: "2026-01-01T00:00:00Z"
+days: 60
+tick_minutes: 1
+split: self
+noise_profile: profile-a.v1
+demand:
+  mode: synthetic
+  sku_count: 80
+  receipts_per_day: 20
+  orders_per_day: 30
+  moves_per_day: 10
+  temperature_readings_per_day: 12
+  unit_value_cents: 500
+archetypes: []
+injections_per_archetype: 0
+legitimate_patterns:
+  - slow_putaway
+  - bulk_move
+  - planned_quarantine
+  - maintenance_freeze
+  - quiet_night
