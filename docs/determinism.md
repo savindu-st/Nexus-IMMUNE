@@ -94,6 +94,30 @@ The audit chain starts at 32 zero bytes. Each entry's `entry_hash` is
 `SHA-256(prev_hash ‖ payload)`. The PostgreSQL trigger recomputes it; `audit.verify_chain(run_id)`
 walks the run and checks for gaps and mismatch.
 
+### 2.3 Phase 6 learning scopes
+
+Mutable learning state (fitness, signature memory, calibration bins, checkpoints, candidates,
+family state, audits) is excluded from the Phase 5 action-log hash. Learning labels reference
+the existing outcome record; they do not append a new event type. Promotion changes the active
+artifact pointer and therefore future detector outputs; the active artifact IDs, policy hash
+and report hash are recorded in the learning report and evaluation manifest, not retroactively
+inserted into past action logs.
+
+Determinism rules:
+
+- label counters are commutative; memory last-outcome and checkpoint windows use
+  `(recorded_at, outcome_id)`;
+- checkpoint and candidate IDs derive from `(run_id, simulated_day, family, artifact, policy)`;
+- candidate thresholds use SHA-256-derived integer seeds, not Python `hash()` or wall time;
+- audit selection probabilities are `n_h/N_h` and the PRNG is seeded by
+  `(run_id, shift_key, policy_version)`;
+- IPW bootstrap CIs use the protocol seed and resample count;
+- `learning` records contain no floats, no wall-clock fields in hashed bodies and no personal
+  identity.
+
+Frozen mode leaves the Phase 5 golden action-log/evidence hashes unchanged; the learning
+golden tests compare them byte-for-byte.
+
 ## 3. Seeds and environment
 
 `immune.application.seeding.seed_everything(seed)`:
@@ -174,3 +198,25 @@ Bit-identical results are promised inside the pinned reference container. Outsid
 agreement is within documented tolerances; cross-CPU floating-point identity is not
 guaranteed. Quantize model scores before policy comparison and record near-ties before the
 deterministic tie-break.
+
+### 2.4 Phase 7 campaign, archive and replay scopes
+
+Phase 7 adds evaluation and recovery evidence without changing the canonical action log.
+
+| Hash | Input | Excludes |
+|---|---|---|
+| Protocol | canonical `phase7_protocol.v1` mapping | nothing; the frozen values are the contract |
+| Campaign matrix | canonical `phase7_campaign.v1` mapping | nothing |
+| Campaign manifest | protocol/matrix/config/dataset/artifact/code/lock/cell hashes | `generated_at`, `elapsed_seconds` and per-cell wall-clock timings |
+| Cell ID | campaign ID, scenario hash, seed, noise hash, arm, code version | run order and completion order |
+| Score file | canonical detector results plus joined labels | wall-clock fields |
+| Pooled report | per-cell counts, intervals, design effect, gates | raw payloads, identities and free text |
+| Archive file | Parquet bytes; SHA-256 stored in `ingestion.raw_event_archive` | none |
+| Restore | archived event JSON and canonical hash; offsets preserved | original run mutation (never performed) |
+| Recovery drill | append-only ledger row | nothing after insert |
+
+The action log remains the finalized cases/evidence/shadow/plan/approval/control/outcome scope
+from Phases 1–6. Campaign outputs are excluded from it; active artifact IDs and policy hashes
+live in the campaign manifest, not retroactively in past logs. A two-replay check compares
+the canonical action log, evidence/scores and state hashes and the campaign manifest hash
+excluding wall-clock fields.

@@ -33,6 +33,7 @@ from immune.adapters.clock.system import SystemClock
 from immune.adapters.db.detection import PostgresDetectionAlarmRepository
 from immune.adapters.db.engine import create_database_engine, database_ready
 from immune.adapters.db.event_store import PostgresEventStore
+from immune.adapters.db.learning import PostgresLearningRepository
 from immune.adapters.db.repositories import PostgresCaseRepository, PostgresStateRepository
 from immune.adapters.db.triage import (
     PostgresAuditRepository,
@@ -41,6 +42,7 @@ from immune.adapters.db.triage import (
 from immune.adapters.db.twin import PostgresTwinRuntimeRepository
 from immune.adapters.in_memory.detection import InMemoryDetectionAlarmRepository
 from immune.adapters.in_memory.event_log import InMemoryEventLog
+from immune.adapters.in_memory.learning import InMemoryLearningRepository
 from immune.adapters.in_memory.repositories import (
     InMemoryCaseRepository,
     InMemoryStateRepository,
@@ -50,7 +52,10 @@ from immune.adapters.in_memory.triage import (
     InMemoryAuditRepository,
     InMemoryTriageRepository,
 )
+from immune.application.detection import ArtifactRegistry
 from immune.application.ingest import EventIngestionService
+from immune.application.learning import LearningService
+from immune.application.learning_config import load_learning_policy_with_mode
 from immune.application.ports import (
     AuditRepository,
     CaseRecord,
@@ -59,6 +64,7 @@ from immune.application.ports import (
     DetectionAlarmRepository,
     EventSink,
     EventSource,
+    LearningRepository,
     TriageRepository,
     TwinRuntimeRepository,
 )
@@ -82,6 +88,16 @@ from immune.domain.events import (
     parse_event,
 )
 from immune.domain.ids import validate_run_id
+from immune.domain.learning import (
+    AuditLabelRecord,
+    AuditSampleRecord,
+    CandidateRecord,
+    CheckpointRecord,
+    FamilyStateRecord,
+    FitnessRecord,
+    LearningMode,
+    SignatureMemoryRecord,
+)
 from immune.domain.time import format_utc
 from immune.domain.triage import (
     ActionTask,
@@ -145,6 +161,19 @@ class ReconciliationResolveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     resolution_code: str = Field(min_length=1, max_length=64)
+
+
+class AuditLabelRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: Literal["confirmed", "rejected", "inconclusive"]
+    source: Literal["human", "sim_operator"] = "human"
+
+
+class ReinstateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9_]*$")
 
 
 def _encode_case_cursor(case: CaseRecord) -> str:
@@ -523,6 +552,131 @@ def _task_json(task: ActionTask) -> dict[str, Any]:
     }
 
 
+def _fitness_json(record: FitnessRecord, policy: Any) -> dict[str, Any]:
+    return {
+        "run_id": record.run_id,
+        "family": record.family,
+        "artifact_id": record.artifact_id,
+        "tp": record.tp,
+        "fp": record.fp,
+        "support": record.support,
+        "excluded": record.excluded,
+        "excluded_inconclusive": record.excluded_inconclusive,
+        "excluded_duplicate": record.excluded_duplicate,
+        "excluded_superseded": record.excluded_superseded,
+        "value_tp_cents": record.value_tp_cents,
+        "value_fp_cents": record.value_fp_cents,
+        "fitness": f"{record.fitness(policy):f}",
+        "cost_fitness": f"{record.cost_fitness(policy):f}",
+        "last_label_at": (format_utc(record.last_label_at) if record.last_label_at else None),
+        "version": record.version,
+    }
+
+
+def _memory_json(record: SignatureMemoryRecord) -> dict[str, Any]:
+    return {
+        "run_id": record.key.run_id,
+        "archetype_family": record.key.archetype_family,
+        "sku_family": record.key.sku_family,
+        "zone_key": record.key.zone_key,
+        "shift_type": record.key.shift_type,
+        "detector_family": record.key.detector_family,
+        "hit_count": record.hit_count,
+        "last_outcome": record.last_outcome.value if record.last_outcome else None,
+        "last_outcome_at": (format_utc(record.last_outcome_at) if record.last_outcome_at else None),
+        "last_case_id": str(record.last_case_id) if record.last_case_id else None,
+        "prefill_action": record.prefill_action,
+        "prefill_level": record.prefill_level,
+        "severity_uplift": f"{record.severity_uplift:.6f}",
+        "version": record.version,
+    }
+
+
+def _checkpoint_json(record: CheckpointRecord) -> dict[str, Any]:
+    return {
+        "checkpoint_id": str(record.checkpoint_id),
+        "run_id": record.run_id,
+        "simulated_day": record.simulated_day.isoformat(),
+        "status": record.status.value,
+        "window_start": format_utc(record.window_start),
+        "window_end": format_utc(record.window_end),
+        "seed": record.seed,
+        "config_hash": record.config_hash,
+        "policy_version": record.policy_version,
+        "candidates_evaluated": record.candidates_evaluated,
+        "summary": dict(record.summary),
+        "created_at": format_utc(record.created_at) if record.created_at else None,
+        "completed_at": format_utc(record.completed_at) if record.completed_at else None,
+        "failure_reason": record.failure_reason,
+    }
+
+
+def _candidate_json(record: CandidateRecord) -> dict[str, Any]:
+    return {
+        "candidate_id": str(record.candidate_id),
+        "checkpoint_id": str(record.checkpoint_id),
+        "run_id": record.run_id,
+        "family": record.family,
+        "base_artifact_id": record.base_artifact_id,
+        "candidate_artifact_id": record.candidate_artifact_id,
+        "mutation": dict(record.mutation),
+        "seed": record.seed,
+        "support": record.support,
+        "fitness": f"{record.fitness:.6f}",
+        "cost_fitness": f"{record.cost_fitness:.6f}",
+        "false_positive_rate": f"{record.false_positive_rate:.6f}",
+        "compute_seconds": f"{record.compute_seconds:.6f}",
+        "decision": record.decision.value,
+        "reason_code": record.reason_code.value,
+    }
+
+
+def _audit_sample_json(record: AuditSampleRecord) -> dict[str, Any]:
+    return {
+        "sample_id": str(record.sample_id),
+        "run_id": record.run_id,
+        "shift_key": record.shift_key,
+        "stratum": record.stratum.canonical_dict(),
+        "gtin": record.gtin,
+        "location_key": record.location_key,
+        "zone_key": record.zone_key,
+        "selection_probability": f"{record.selection_probability:.6f}",
+        "frame_size": record.frame_size,
+        "selected_at": format_utc(record.selected_at),
+        "due_at": format_utc(record.due_at),
+        "status": record.status.value,
+        "owner_role": record.owner_role,
+        "label_id": str(record.label_id) if record.label_id else None,
+    }
+
+
+def _audit_label_json(record: AuditLabelRecord) -> dict[str, Any]:
+    return {
+        "label_id": str(record.label_id),
+        "sample_id": str(record.sample_id),
+        "run_id": record.run_id,
+        "outcome": record.outcome.value,
+        "source": record.source,
+        "stratum": record.stratum.canonical_dict(),
+        "selection_probability": f"{record.selection_probability:.6f}",
+        "recorded_at": format_utc(record.recorded_at),
+    }
+
+
+def _family_state_json(record: FamilyStateRecord) -> dict[str, Any]:
+    return {
+        "run_id": record.run_id,
+        "family": record.family,
+        "state": record.state.value,
+        "active_artifact_id": record.active_artifact_id,
+        "precision": f"{record.precision:.6f}" if record.precision is not None else None,
+        "evaluations": record.evaluations,
+        "reason": record.reason,
+        "updated_at": format_utc(record.updated_at) if record.updated_at else None,
+        "version": record.version,
+    }
+
+
 class _TraceMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         trace_id = request.headers.get("X-Trace-Id") or str(uuid4())
@@ -567,6 +721,9 @@ def create_app(
     alarm_repository: DetectionAlarmRepository | None = None,
     triage_repository: TriageRepository | None = None,
     audit_repository: AuditRepository | None = None,
+    learning_repository: LearningRepository | None = None,
+    learning_mode: LearningMode | None = None,
+    learning_policy: Any | None = None,
     clock: Any | None = None,
 ) -> FastAPI:
     resolved = settings or Settings.from_env()
@@ -618,11 +775,37 @@ def create_app(
             audit = PostgresAuditRepository(engine)
         else:
             audit = InMemoryAuditRepository()
+        if learning_repository is not None:
+            learning = learning_repository
+        elif engine is not None:
+            learning = PostgresLearningRepository(engine)
+        else:
+            learning = InMemoryLearningRepository()
         triage_policy = load_triage_policy()
         cost_policy = load_cost_policy()
         control_policy = load_control_policy()
         valuation_policy = load_valuation_policy()
         resolved_clock = clock or SystemClock()
+        configured_mode = learning_mode
+        if configured_mode is None and resolved.learning_mode is not None:
+            configured_mode = LearningMode(resolved.learning_mode)
+        resolved_learning_policy = learning_policy or load_learning_policy_with_mode(
+            configured_mode
+        )
+        registry = ArtifactRegistry(alarms)
+        learning_service = LearningService(
+            repository=learning,
+            case_repository=cases,
+            triage_repository=triage,
+            audit_repository=audit,
+            artifact_registry=registry,
+            clock=resolved_clock,
+            policy=resolved_learning_policy,
+            triage_policy=triage_policy,
+            cost_policy=cost_policy,
+            valuation_policy=valuation_policy,
+            mode=configured_mode,
+        )
         triage_service = TriageService(
             case_repository=cases,
             triage_repository=triage,
@@ -633,6 +816,10 @@ def create_app(
             cost_policy=cost_policy,
             control_policy=control_policy,
             valuation_policy=valuation_policy,
+            memory_lookup=lambda case, evidence, shift: learning_service.memory_for_case(
+                case, evidence, shift_type=shift
+            ),
+            outcome_hook=learning_service.record_label,
         )
         app.state.settings = resolved
         app.state.engine = engine
@@ -644,6 +831,10 @@ def create_app(
         app.state.triage_repository = triage
         app.state.audit_repository = audit
         app.state.triage_service = triage_service
+        app.state.learning_repository = learning
+        app.state.learning_service = learning_service
+        app.state.learning_policy = resolved_learning_policy
+        app.state.clock = resolved_clock
         logger.info(
             "api_started",
             extra={
@@ -719,6 +910,28 @@ def create_app(
                 "TRIAGE_ROLE_REQUIRED",
                 "Triage role required",
                 "Only controller, QA or manager may make a triage decision.",
+            )
+        return role
+
+    def require_manager(request: Request) -> str:
+        role = require_read(request)
+        if role != "manager":
+            raise ApiProblem(
+                403,
+                "MANAGER_ROLE_REQUIRED",
+                "Manager role required",
+                "Only a manager may roll back a learning promotion or reinstate a family.",
+            )
+        return role
+
+    def require_controller(request: Request) -> str:
+        role = require_read(request)
+        if role != "controller":
+            raise ApiProblem(
+                403,
+                "CONTROLLER_ROLE_REQUIRED",
+                "Controller role required",
+                "Only a controller may record a random-audit label.",
             )
         return role
 
@@ -1390,6 +1603,267 @@ def create_app(
                 }
             )
         return body
+
+    @app.get("/v1/runs/{run_id}/learning/status", tags=["learning"])
+    async def learning_status(
+        request: Request,
+        run_id: str,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        _validate_run_id(run_id)
+        service = request.app.state.learning_service
+        return {
+            "run_id": run_id,
+            "mode": service.mode.value,
+            "policy_version": service.policy.policy_version,
+            "config_hash": service.policy.config_hash,
+            "learning_enabled": service.enabled(),
+        }
+
+    @app.get("/v1/runs/{run_id}/learning/fitness", tags=["learning"])
+    async def learning_fitness(
+        request: Request,
+        run_id: str,
+        limit: int = Query(50, ge=1, le=200),
+        cursor: str | None = None,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        _validate_run_id(run_id)
+        try:
+            after = int(cursor) if cursor else 0
+        except ValueError as exc:
+            raise ApiProblem(422, "INVALID_CURSOR", "Invalid cursor", "Cursor is opaque.") from exc
+        service = request.app.state.learning_service
+        rows = await run_in_threadpool(request.app.state.learning_repository.list_fitness, run_id)
+        page = list(rows[after : after + limit])
+        next_cursor = str(after + limit) if len(rows) > after + limit else None
+        return {
+            "items": [_fitness_json(row, service.policy.fitness) for row in page],
+            "next_cursor": next_cursor,
+        }
+
+    @app.get("/v1/runs/{run_id}/learning/memory", tags=["learning"])
+    async def learning_memory(
+        request: Request,
+        run_id: str,
+        limit: int = Query(50, ge=1, le=200),
+        cursor: str | None = None,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        _validate_run_id(run_id)
+        try:
+            after = int(cursor) if cursor else 0
+        except ValueError as exc:
+            raise ApiProblem(422, "INVALID_CURSOR", "Invalid cursor", "Cursor is opaque.") from exc
+        rows = await run_in_threadpool(
+            request.app.state.learning_repository.list_memory,
+            run_id,
+            limit=after + limit + 1,
+        )
+        page = list(rows[after : after + limit])
+        next_cursor = str(after + limit) if len(rows) > after + limit else None
+        return {"items": [_memory_json(row) for row in page], "next_cursor": next_cursor}
+
+    @app.get("/v1/runs/{run_id}/learning/checkpoints", tags=["learning"])
+    async def learning_checkpoints(
+        request: Request,
+        run_id: str,
+        limit: int = Query(20, ge=1, le=100),
+        cursor: str | None = None,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        _validate_run_id(run_id)
+        try:
+            after = int(cursor) if cursor else 0
+        except ValueError as exc:
+            raise ApiProblem(422, "INVALID_CURSOR", "Invalid cursor", "Cursor is opaque.") from exc
+        rows = await run_in_threadpool(
+            request.app.state.learning_repository.list_checkpoints,
+            run_id,
+            limit=after + limit + 1,
+        )
+        page = list(rows[after : after + limit])
+        next_cursor = str(after + limit) if len(rows) > after + limit else None
+        return {"items": [_checkpoint_json(row) for row in page], "next_cursor": next_cursor}
+
+    @app.get("/v1/runs/{run_id}/learning/checkpoints/{checkpoint_id}", tags=["learning"])
+    async def learning_checkpoint(
+        request: Request,
+        run_id: str,
+        checkpoint_id: UUID,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        _validate_run_id(run_id)
+        checkpoint = await run_in_threadpool(
+            request.app.state.learning_repository.get_checkpoint, checkpoint_id
+        )
+        if checkpoint is None or checkpoint.run_id != run_id:
+            raise ApiProblem(
+                404,
+                "CHECKPOINT_NOT_FOUND",
+                "Checkpoint not found",
+                "The checkpoint does not exist.",
+            )
+        candidates = await run_in_threadpool(
+            request.app.state.learning_repository.list_candidates, checkpoint_id
+        )
+        body = _checkpoint_json(checkpoint)
+        body["candidates"] = [_candidate_json(row) for row in candidates]
+        return body
+
+    @app.get("/v1/runs/{run_id}/learning/audits", tags=["learning"])
+    async def learning_audits(
+        request: Request,
+        run_id: str,
+        shift_key: str | None = None,
+        limit: int = Query(100, ge=1, le=500),
+        cursor: str | None = None,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        _validate_run_id(run_id)
+        try:
+            after = int(cursor) if cursor else 0
+        except ValueError as exc:
+            raise ApiProblem(422, "INVALID_CURSOR", "Invalid cursor", "Cursor is opaque.") from exc
+        samples = await run_in_threadpool(
+            request.app.state.learning_repository.list_audit_samples,
+            run_id,
+            shift_key=shift_key,
+            limit=after + limit + 1,
+        )
+        labels = await run_in_threadpool(
+            request.app.state.learning_repository.list_audit_labels,
+            run_id,
+            shift_key=shift_key,
+            limit=5000,
+        )
+        by_sample = {row.sample_id: row for row in labels}
+        page = list(samples[after : after + limit])
+        items = []
+        for sample in page:
+            body = _audit_sample_json(sample)
+            label = by_sample.get(sample.sample_id)
+            body["label"] = _audit_label_json(label) if label else None
+            items.append(body)
+        next_cursor = str(after + limit) if len(samples) > after + limit else None
+        return {"items": items, "next_cursor": next_cursor}
+
+    @app.get("/v1/runs/{run_id}/learning/report", tags=["learning"])
+    async def learning_report(
+        request: Request,
+        run_id: str,
+        shift_key: str | None = None,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        _validate_run_id(run_id)
+        service = request.app.state.learning_service
+        repository = request.app.state.learning_repository
+        now = request.app.state.clock.now()
+        fitness = await run_in_threadpool(service.fitness_report, run_id)
+        memory = await run_in_threadpool(repository.list_memory, run_id, limit=1000)
+        checkpoints = await run_in_threadpool(repository.list_checkpoints, run_id, limit=1000)
+        families = await run_in_threadpool(repository.list_family_states, run_id)
+        censoring = await run_in_threadpool(service.censoring_report, run_id, at=now)
+        credits = await run_in_threadpool(repository.list_credits, run_id, limit=100_000)
+        confirmed = {
+            row.outcome_id
+            for row in credits
+            if row.outcome.value == "confirmed" and row.role.value == "highest_pi"
+        }
+        body: dict[str, Any] = {
+            "run_id": run_id,
+            "mode": service.mode.value,
+            "policy_version": service.policy.policy_version,
+            "config_hash": service.policy.config_hash,
+            "fitness": fitness,
+            "memory": [_memory_json(row) for row in memory],
+            "checkpoints": [_checkpoint_json(row) for row in checkpoints],
+            "families": [_family_state_json(row) for row in families],
+            "censoring": censoring.to_dict(),
+            "labels": {
+                "confirmed": len(confirmed),
+                "truth_rejected": 0,
+            },
+        }
+        if shift_key is not None:
+            report = await run_in_threadpool(
+                service.audit_report,
+                run_id,
+                shift_key=shift_key,
+                detected_true_positives=len(confirmed),
+            )
+            body["audit"] = report.to_dict()
+        return body
+
+    @app.post(
+        "/v1/runs/{run_id}/learning/checkpoints/{checkpoint_id}/rollback",
+        tags=["learning"],
+        status_code=202,
+    )
+    async def learning_rollback(
+        request: Request,
+        run_id: str,
+        checkpoint_id: UUID,
+        role: str = Depends(require_manager),
+        idempotency_key: str = Depends(require_idempotency_key),
+    ) -> dict[str, Any]:
+        _validate_run_id(run_id)
+        result = await run_in_threadpool(
+            request.app.state.learning_service.rollback_checkpoint,
+            run_id,
+            checkpoint_id,
+            actor_role=role,
+            idempotency_key=idempotency_key,
+        )
+        return result
+
+    @app.post(
+        "/v1/runs/{run_id}/learning/families/{family}/reinstate",
+        tags=["learning"],
+    )
+    async def learning_reinstate(
+        request: Request,
+        run_id: str,
+        family: str,
+        body: ReinstateRequest,
+        role: str = Depends(require_manager),
+        idempotency_key: str = Depends(require_idempotency_key),
+    ) -> dict[str, Any]:
+        _validate_run_id(run_id)
+        record = await run_in_threadpool(
+            request.app.state.learning_service.reinstate_family,
+            run_id,
+            family,
+            reason=body.reason,
+            actor_role=role,
+            idempotency_key=idempotency_key,
+        )
+        return _family_state_json(record)
+
+    @app.post("/v1/runs/{run_id}/learning/audits/{sample_id}/label", tags=["learning"])
+    async def learning_audit_label(
+        request: Request,
+        run_id: str,
+        sample_id: UUID,
+        body: AuditLabelRequest,
+        role: str = Depends(require_controller),
+        idempotency_key: str = Depends(require_idempotency_key),
+    ) -> dict[str, Any]:
+        _validate_run_id(run_id)
+        sample = await run_in_threadpool(
+            request.app.state.learning_repository.get_audit_sample, sample_id
+        )
+        if sample is None or sample.run_id != run_id:
+            raise ApiProblem(
+                404, "AUDIT_NOT_FOUND", "Audit sample not found", "The audit sample does not exist."
+            )
+        label = await run_in_threadpool(
+            request.app.state.learning_service.record_audit_label,
+            sample_id,
+            outcome=OutcomeKind(body.outcome),
+            source=body.source,
+        )
+        return _audit_label_json(label)
 
     return app
 

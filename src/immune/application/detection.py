@@ -10,6 +10,7 @@ rollback points it back at the previous artifact. No active artifact is mutated.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -126,11 +127,13 @@ class DetectionAlarmService:
         clock: Clock,
         *,
         case_lifecycle: CaseLifecycleService | None = None,
+        family_state_lookup: Callable[[str, str], str] | None = None,
     ) -> None:
         self._alarms = alarm_repository
         self._cases = case_repository
         self._clock = clock
         self._lifecycle = case_lifecycle
+        self._family_state_lookup = family_state_lookup
 
     def record(
         self,
@@ -138,7 +141,13 @@ class DetectionAlarmService:
         run_id: str,
         result: DetectorResult,
         raised_at: datetime,
-    ) -> DetectionAlarm:
+    ) -> DetectionAlarm | None:
+        if (
+            self._family_state_lookup is not None
+            and self._family_state_lookup(run_id, result.family.value) == "retired"
+        ):
+            DETECTION_ALARMS.labels(result.family.value, result.archetype_family, "retired").inc()
+            return None
         existing = self._alarms.get_alarm(
             detection_alarm_id_for(
                 run_id,
@@ -378,6 +387,12 @@ class ArtifactRegistry:
         if self._repository.get_artifact(entry.artifact_id) is None:
             raise ValueError("active artifact is missing; failing closed")
         return entry
+
+    def manifest(self, artifact_id: str) -> ArtifactManifest:
+        artifact = self._repository.get_artifact(artifact_id)
+        if artifact is None:
+            raise ValueError("artifact does not exist")
+        return artifact
 
 
 __all__ = [

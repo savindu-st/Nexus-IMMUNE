@@ -1,0 +1,41 @@
+# Phase 7 campaign matrix (CAMP1). This file is data, not code. Adding or removing a
+# cell after the protocol freeze is a protocol change and must be recorded.
+#
+# The matrix is deliberately small enough to run on one node: 10 calibration seeds,
+# 3 shift seeds, 3 ablation seeds, and the primary holdout plus two replication seeds.
+version: phase7-campaign.v1
+protocol: configs/eval/phase7_protocol.v1.yaml
+calibration:
+  scenario: configs/scenarios/eval_calibration_powered.yaml
+  seeds: [42, 43, 101, 102, 103, 104, 105, 106, 107, 108]
+  noise_profiles: [profile-a.v1]
+  arms: [innate_only, stage1, stage1_if, stage1_zoo, meta_ablation]
+self:
+  scenario: configs/scenarios/eval_self_powered.yaml
+  seeds: [42, 43, 101, 102, 103, 104, 105, 106, 107, 108]
+  noise_profiles: [profile-a.v1]
+shift:
+  scenario: configs/scenarios/eval_calibration_shifted.yaml
+  seeds: [101, 102, 103]
+  noise_profiles: [profile-b.v1]
+  arms: [innate_only, stage1, stage1_if, stage1_zoo, meta_ablation]
+ablation:
+  scenario: configs/scenarios/eval_calibration_powered.yaml
+  seeds: [101, 102, 103]
+  noise_profiles: [profile-a.v1]
+  arms: [innate_only, stage1, stage1_if, stage1_zoo, meta_ablation]
+learning:
+  scenario: configs/scenarios/eval_calibration_powered.yaml
+  seeds: [101, 102, 103]
+  noise_profiles: [profile-a.v1]
+  arms: [learning_on, frozen, strong_baseline]
+triage:
+  scenario: configs/scenarios/eval_calibration_powered.yaml
+  seeds: [101, 102, 103]
+  noise_profiles: [profile-a.v1]
+  budget_points: ["0.00", "0.05", "0.10", "0.20"]
+holdout:
+  scenario: configs/scenarios/eval_detection_holdout_powered.yaml
+  seeds: [2027, 2031, 2032]
+  noise_profiles: [profile-a.v1, profile-b.v1]
+  arms: [innate_only, stage1, stage1_if, stage1_zoo, meta_ablation]

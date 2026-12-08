@@ -111,6 +111,25 @@ If an approval update/delete fails with `APPROVAL_IMMUTABLE`, a reservation reus
 `APPROVAL_HASH_MISMATCH` or `APPROVAL_EXPIRED`, the database safety chain is working. Never
 disable the trigger; create a new approval for a new action.
 
+## Phase 6 learning operations
+
+| Task | Command/endpoint | Notes |
+|---|---|---|
+| Mode | `configs/policy/learning.v1.yaml`; `IMMUNE_LEARNING_MODE` test override | Frozen is the default. Frozen does not read memory, run checkpoints or promote. |
+| Fitness | `GET /v1/runs/{run_id}/learning/fitness` | Count and cost fitness side by side; excluded outcomes are separate. |
+| Memory | `GET /v1/runs/{run_id}/learning/memory` | Operational keys only; no identity or free text. |
+| Checkpoints | `GET /v1/runs/{run_id}/learning/checkpoints` | Day boundary and watermark are required; a replay returns the same checkpoint. |
+| Rollback | `POST .../checkpoints/{id}/rollback` (manager, `Idempotency-Key`) | Pointer change only; the previous artifact is restored. |
+| Reinstate | `POST .../families/{family}/reinstate` (manager, `Idempotency-Key`) | Explicit reason; audit entry required. |
+| Audits | `GET /v1/runs/{run_id}/learning/audits`; `POST .../audits/{id}/label` (controller) | Recorded selection probability; audit labels never enter case precision. |
+| Report | `GET /v1/runs/{run_id}/learning/report`; `make learning-eval` | Publishes negative results unchanged. |
+| Truth rejection | `immune_learning_truth_labels_rejected_total` | Must stay zero. A non-zero value is an incident. |
+| Checkpoint failure | `immune_learning_checkpoints_total{status="failed"}` | Retry idempotently; never force a promotion. |
+
+If a learning write fails with `LEARNING_IMMUTABLE` or `LEARNING_VERSION`, a learning safety
+guard is working. Do not delete rows or disable triggers; create a new aggregate version through
+the service.
+
 ## Compose migration mismatch
 
 If `migrate` exits with `Can't locate revision identified by '0015'`, the persisted database
@@ -124,3 +143,51 @@ not corrupt:
    revision.
 4. Do not delete the `immune-pgdata` volume unless a reset is intended. `docker compose down -v`
    destroys the database.
+
+## Phase 7 evaluation-at-scale operations
+
+The normative protocol is `docs/evaluation-at-scale.md`. The holdout is a one-way door.
+
+### Freeze and campaign
+
+1. Confirm `configs/eval/phase7_protocol.v1.yaml` is frozen and record its hash.
+2. Run `make eval-scale-smoke` in CI; it never opens the holdout.
+3. Run the full calibration/self/shift matrix with `make eval-scale` on the reference host and
+   keep `artifacts/campaigns/<campaign_id>/campaign_manifest.json`.
+4. Select the arm only from the out-of-fold calibration report; freeze the calibrator
+   artifact and record both hashes in the protocol/unseal record.
+
+### Powered holdout
+
+1. `uv run python -m immune.eval holdout-prepare --out artifacts` generates and seals the
+   powered holdout and writes `artifacts/holdout_power.json`. A short power check stops the
+   command; do not evaluate the short dataset.
+2. `uv run python -m immune.eval holdout-bind --protocol configs/eval/phase7_protocol.v1.yaml
+   --power artifacts/holdout_power.json` writes the dataset identities. It is refused after
+   an unseal record exists.
+3. Get `evaluation_owner` and `project_owner` sign-off, then
+   `uv run python -m immune.eval holdout-unseal --protocol ... --dataset <dataset_dir>
+   --signoff-role evaluation_owner --signoff-role project_owner --artifact baseline=<sha>`.
+4. Run `make eval-holdout` once. A second open without a new record is refused.
+5. `make verify-replay` before publishing; the holdout is excluded from default CI.
+
+### Archive, retention and DLQ
+
+- `immune-maintenance archive --database-url ... --run-id ... --from-offset ... --to-offset ...`
+  writes a SHA-verified Parquet archive and a recovery drill.
+- `immune-maintenance restore --database-url ... --archive <file>` verifies the SHA and event
+  hashes and preserves offsets. Use a fresh/replay database; never mutate the original run.
+- `immune-maintenance retention --database-url ... --run-id ...` is a dry run. `--apply`
+  requires `--maintenance-url`; the application role has no DELETE.
+- `immune-maintenance dlq-replay --database-url ... --run-id ... --dead-letter-id ...
+  --outcome replayed|already_applied|poison|manual` records an attempt. Poison stays open
+  with an attempt count; never delete a dead letter.
+- `immune-maintenance status --run-id ...` lists drills and dead letters.
+- Projection rebuild is headless. An online swap is Phase 8; follow the maintenance-window
+  procedure in ADR-0028.
+
+### Chaos
+
+`make phase7-chaos` runs the Docker-only drills. Without Docker it writes
+`artifacts/reports/phase7/chaos.json` with `status: not_run`; the Phase 7 gate is then
+explicitly partial. The in-process chaos test (`make test-phase7-chaos`) always runs in CI.

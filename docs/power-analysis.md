@@ -75,3 +75,29 @@ not a routing simulation.
   contract invalidates the result.
 - The unseal record must include the dataset ID, manifest hash, truth hash, split config hash
   and the code version.
+
+## 8. Phase 7 concrete values
+
+Phase 7 consumes the Phase 3 planning values and freezes the concrete numbers in
+`configs/eval/phase7_protocol.v1.yaml`:
+
+| Field | Frozen value |
+|---|---|
+| Primary metric | `case_precision_injection_only` |
+| Primary point-estimate gate | 0.80 |
+| Primary interval | two-level cluster bootstrap, 2,000 resamples, seed 7 |
+| Planning design effect | 1.5 |
+| Target eligible pooled episodes | 300 |
+| Minimum injection episodes per archetype | 30 |
+| Recall gate | 0.75 (0.842 calibration point − 0.10, rounded to 0.05, floor 0.50) |
+| Latency gate | median < 24 simulated hours; p90 reported |
+| Multiplicity | Holm–Bonferroni, alpha 0.05, secondary and ablation; primary unadjusted |
+
+The campaign matrix uses ten calibration seeds (`42`, `43`, `101`–`108`), shift seeds
+`101`–`103`, ablation seeds `101`–`103`, primary holdout seed `2027` and replication seeds
+`2031`/`2032`. The powered holdout is 30 days, 120 SKUs and 40 injections per archetype. The
+old two-day slice remains sealed and unused.
+
+The observed design effect and effective sample size are reported against the 1.5 planning
+value; a larger observed value records the run as underpowered rather than widening the
+claim. Intervals cover simulator sampling variation, not simulator misspecification.

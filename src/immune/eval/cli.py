@@ -36,6 +36,8 @@ from immune.eval.dataset import (
 from immune.eval.detection import evaluate_detection
 from immune.eval.detection_report import write_detection_report
 from immune.eval.harness import EvaluationResult, run_in_memory, run_postgres
+from immune.eval.learning import evaluate_learning, load_learning_protocol
+from immune.eval.learning_report import write_learning_report
 from immune.eval.query import query
 from immune.eval.report import write_report
 from immune.eval.splits import HoldoutSealedError, is_holdout, seal_dataset
@@ -285,6 +287,7 @@ def _cmd_detect(args: argparse.Namespace) -> int:
         from immune.adapters.clock.system import FixedClock
         from immune.adapters.db.detection import PostgresDetectionAlarmRepository
         from immune.adapters.db.engine import create_database_engine
+        from immune.adapters.db.learning import PostgresLearningRepository
         from immune.adapters.db.repositories import PostgresCaseRepository
         from immune.application.detection import ArtifactRegistry, DetectionAlarmService
 
@@ -310,10 +313,17 @@ def _cmd_detect(args: argparse.Namespace) -> int:
             actor_role="system",
             at=dataset.scenario.run_end,
         )
+        learning_repository = PostgresLearningRepository(engine)
+
+        def family_state(run_id: str, family: str) -> str:
+            state = learning_repository.get_family_state(run_id, family)
+            return state.state.value if state is not None else "active"
+
         service = DetectionAlarmService(
             alarm_repository,
             case_repository,
             FixedClock(dataset.scenario.run_end),
+            family_state_lookup=family_state,
         )
         for alarm in evaluation.alarms:
             service.record(
@@ -379,6 +389,195 @@ def _cmd_triage_curve(args: argparse.Namespace) -> int:
     )
     payload = curve.to_dict()
     payload["dataset_id"] = dataset.dataset_id
+    payload["reports"] = {name: str(path) for name, path in paths.items()}
+    print(json.dumps(payload, indent=2, sort_keys=True))
+    return 0
+
+
+def _cmd_campaign(args: argparse.Namespace) -> int:
+    from immune.eval.campaign import CampaignSpec, run_campaign
+    from immune.eval.protocol import load_campaign_matrix, load_protocol
+
+    protocol = load_protocol(args.protocol)
+    matrix = load_campaign_matrix(args.matrix)
+    sections: tuple[str, ...]
+    if args.holdout:
+        sections = ("calibration", "self", "holdout")
+    elif args.calibration_only:
+        sections = ("calibration", "self")
+    elif args.shift_only:
+        sections = ("shift",)
+    else:
+        sections = ("calibration", "self", "shift")
+    if args.sections:
+        sections = tuple(value.strip() for value in args.sections.split(",") if value.strip())
+    spec = CampaignSpec(
+        protocol=protocol,
+        matrix=matrix,
+        out_root=args.out,
+        sections=sections,
+        workers=args.workers,
+        resume=args.resume,
+        dry_run=args.dry_run,
+        holdout=args.holdout,
+        signoff_roles=tuple(args.signoff_role or ()),
+        code_version_value=args.code_version,
+        max_cells=args.max_cells,
+        resamples=args.resamples,
+        bootstrap_seed=args.seed,
+        folds=args.folds,
+    )
+    result = run_campaign(spec)
+    payload = result.to_dict()
+    payload["reports"] = {name: str(path) for name, path in result.report_paths.items()}
+    print(json.dumps(payload, indent=2, sort_keys=True, default=str))
+    return 0
+
+
+def _cmd_holdout_prepare(args: argparse.Namespace) -> int:
+    from immune.eval.campaign import prepare_holdout
+    from immune.eval.protocol import load_campaign_matrix, load_protocol
+
+    power = prepare_holdout(
+        protocol=load_protocol(args.protocol),
+        matrix=load_campaign_matrix(args.matrix),
+        out_root=args.out,
+        code_version_value=args.code_version,
+        injections_per_archetype=args.injections_per_archetype,
+    )
+    print(json.dumps(power, indent=2, sort_keys=True, default=str))
+    return 0
+
+
+def _cmd_holdout_bind(args: argparse.Namespace) -> int:
+    from immune.eval.campaign import bind_holdout_identity
+    from immune.eval.config import load_splits, split_hash
+
+    power = json.loads(args.power.read_text(encoding="utf-8"))
+    protocol = bind_holdout_identity(
+        protocol_path=args.protocol,
+        power=power,
+        split_hash_value=split_hash(load_splits(args.splits)),
+    )
+    print(json.dumps(protocol.to_dict(), indent=2, sort_keys=True))
+    return 0
+
+
+def _cmd_holdout_unseal(args: argparse.Namespace) -> int:
+    from immune.eval.config import load_splits, split_hash
+    from immune.eval.dataset import MANIFEST_FILE
+    from immune.eval.manifest import read_dataset_manifest
+    from immune.eval.protocol import load_protocol
+    from immune.eval.splits import open_detection_holdout
+
+    protocol = load_protocol(args.protocol)
+    protocol.require_frozen()
+    if not protocol.holdout_identity_frozen():
+        raise ValueError("the holdout identity is not bound in the protocol")
+    manifest = read_dataset_manifest(args.dataset / MANIFEST_FILE)
+    identity = protocol.holdout_identity()
+    index = identity["dataset_ids"].index(manifest.dataset_id)
+    if identity["manifest_hashes"][index] != manifest.manifest_hash():
+        raise ValueError("the dataset manifest does not match the frozen protocol identity")
+    if identity["truth_hashes"][index] != manifest.truth_hash:
+        raise ValueError("the dataset truth hash does not match the frozen protocol identity")
+    artifact_hashes: dict[str, str] = {}
+    for value in args.artifact or ():
+        name, _, digest = value.partition("=")
+        if not name or len(digest) != 64:
+            raise ValueError("artifact hashes use name=64-character-sha256")
+        artifact_hashes[name] = digest
+    record = open_detection_holdout(
+        args.dataset,
+        protocol_hash=protocol.protocol_hash(),
+        signoff_roles=tuple(args.signoff_role or ()),
+        dataset_id=manifest.dataset_id,
+        manifest_hash=manifest.manifest_hash(),
+        truth_hash=manifest.truth_hash,
+        split_config_hash=split_hash(load_splits(args.splits)),
+        code_version=identity["code_version"],
+        artifact_hashes=artifact_hashes,
+        splits=load_splits(args.splits),
+    )
+    print(json.dumps(record, indent=2, sort_keys=True))
+    return 0
+
+
+def _cmd_holdout_status(args: argparse.Namespace) -> int:
+    from immune.eval.splits import DETECTION_UNSEAL_FILE, sealed_record
+
+    record = None
+    path = args.dataset / DETECTION_UNSEAL_FILE
+    if path.exists():
+        record = json.loads(path.read_text(encoding="utf-8"))
+    seal = sealed_record(args.dataset)
+    print(
+        json.dumps(
+            {"sealed": seal, "unsealed": record, "definition": "detection_holdout"},
+            indent=2,
+            sort_keys=True,
+        )
+    )
+    return 0
+
+
+def _cmd_learning_eval(args: argparse.Namespace) -> int:
+    from immune.application.learning_config import load_learning_policy
+    from immune.application.triage_config import load_triage_policy
+    from immune.domain.learning import LearningMode, canonical_hash
+
+    scenario = load_scenario(args.scenario)
+    if args.run_id:
+        scenario = replace(scenario, run_id=args.run_id)
+    tolerances = load_tolerances(args.tolerances)
+    budget = load_budget(args.budget)
+    splits = load_splits(args.splits)
+    dataset = generate_dataset(
+        scenario=scenario,
+        noise=load_noise(args.noise),
+        tolerances=tolerances,
+        budget=budget,
+        splits=splits,
+        out_root=args.out / "datasets",
+        cache=not args.no_cache,
+    )
+    training_dataset = generate_dataset(
+        scenario=load_scenario(args.training_scenario),
+        noise=load_noise(args.training_noise),
+        tolerances=tolerances,
+        budget=budget,
+        splits=splits,
+        out_root=args.out / "datasets",
+        cache=not args.no_cache,
+    )
+    evaluation = evaluate_detection(
+        dataset,
+        training_dataset=training_dataset,
+        tolerances=tolerances,
+        budget=budget,
+        seed=args.seed,
+    )
+    protocol = load_learning_protocol(args.protocol)
+    policy = load_learning_policy(args.learning_policy)
+    if args.learning_mode:
+        mode = LearningMode(args.learning_mode)
+        policy = replace(
+            policy.with_mode(mode),
+            config_hash=canonical_hash(policy.with_mode(mode).canonical_dict()),
+        )
+    triage_policy = load_triage_policy()
+    learning = evaluate_learning(
+        evaluation,
+        protocol=protocol,
+        learning_policy=policy,
+        audit_policy=policy.audit,
+        audit_reserve_share=triage_policy.audit_reserve_share,
+        controller_minutes=triage_policy.controller_minutes,
+        open_holdout=args.open_holdout,
+        signoff_role=args.signoff_role,
+    )
+    paths = write_learning_report(learning, out_root=args.out)
+    payload = learning.to_dict()
     payload["reports"] = {name: str(path) for name, path in paths.items()}
     print(json.dumps(payload, indent=2, sort_keys=True))
     return 0
@@ -469,6 +668,82 @@ def _parser() -> argparse.ArgumentParser:
     triage.add_argument("--seed", type=int, default=17)
     triage.add_argument("--no-cache", action="store_true")
     triage.set_defaults(handler=_cmd_triage_curve)
+    learning = sub.add_parser("learning-eval")
+    learning.add_argument("--scenario", type=Path, default=Path("configs/scenarios/eval_demo.yaml"))
+    learning.add_argument(
+        "--training-scenario",
+        type=Path,
+        default=Path("configs/scenarios/eval_legitimate.yaml"),
+    )
+    learning.add_argument("--noise", type=Path, default=common["noise"])
+    learning.add_argument(
+        "--training-noise", type=Path, default=Path("configs/noise/profile-clean.v1.yaml")
+    )
+    learning.add_argument("--tolerances", type=Path, default=common["tolerances"])
+    learning.add_argument("--splits", type=Path, default=common["splits"])
+    learning.add_argument("--budget", type=Path, default=common["budget"])
+    learning.add_argument(
+        "--protocol", type=Path, default=Path("configs/eval/learning_protocol.v1.yaml")
+    )
+    learning.add_argument(
+        "--learning-policy", type=Path, default=Path("configs/policy/learning.v1.yaml")
+    )
+    learning.add_argument("--learning-mode", choices=["frozen", "learning"], default="learning")
+    learning.add_argument("--open-holdout", action="store_true")
+    learning.add_argument("--signoff-role", default=None)
+    learning.add_argument("--out", type=Path, default=Path("artifacts"))
+    learning.add_argument("--run-id", default=None)
+    learning.add_argument("--seed", type=int, default=17)
+    learning.add_argument("--no-cache", action="store_true")
+    learning.set_defaults(handler=_cmd_learning_eval)
+    campaign = sub.add_parser("campaign")
+    campaign.add_argument(
+        "--protocol", type=Path, default=Path("configs/eval/phase7_protocol.v1.yaml")
+    )
+    campaign.add_argument(
+        "--matrix", type=Path, default=Path("configs/eval/phase7_campaign.v1.yaml")
+    )
+    campaign.add_argument("--out", type=Path, default=Path("artifacts"))
+    campaign.add_argument("--workers", type=int, default=1)
+    campaign.add_argument("--resume", action="store_true")
+    campaign.add_argument("--dry-run", action="store_true")
+    campaign.add_argument("--calibration-only", action="store_true")
+    campaign.add_argument("--shift-only", action="store_true")
+    campaign.add_argument("--holdout", action="store_true")
+    campaign.add_argument("--signoff-role", action="append", default=None)
+    campaign.add_argument("--code-version", default=None)
+    campaign.add_argument("--max-cells", type=int, default=None)
+    campaign.add_argument("--resamples", type=int, default=2000)
+    campaign.add_argument("--seed", type=int, default=7)
+    campaign.add_argument("--folds", type=int, default=None)
+    campaign.add_argument("--sections", default=None)
+    campaign.set_defaults(handler=_cmd_campaign)
+    holdout_prepare = sub.add_parser("holdout-prepare")
+    holdout_prepare.add_argument(
+        "--protocol", type=Path, default=Path("configs/eval/phase7_protocol.v1.yaml")
+    )
+    holdout_prepare.add_argument(
+        "--matrix", type=Path, default=Path("configs/eval/phase7_campaign.v1.yaml")
+    )
+    holdout_prepare.add_argument("--out", type=Path, default=Path("artifacts"))
+    holdout_prepare.add_argument("--code-version", default=None)
+    holdout_prepare.add_argument("--injections-per-archetype", type=int, default=None)
+    holdout_prepare.set_defaults(handler=_cmd_holdout_prepare)
+    holdout_bind = sub.add_parser("holdout-bind")
+    holdout_bind.add_argument("--protocol", type=Path, required=True)
+    holdout_bind.add_argument("--power", type=Path, required=True)
+    holdout_bind.add_argument("--splits", type=Path, default=Path("configs/eval/splits.v1.yaml"))
+    holdout_bind.set_defaults(handler=_cmd_holdout_bind)
+    holdout_unseal = sub.add_parser("holdout-unseal")
+    holdout_unseal.add_argument("--protocol", type=Path, required=True)
+    holdout_unseal.add_argument("--dataset", type=Path, required=True)
+    holdout_unseal.add_argument("--signoff-role", action="append", default=None)
+    holdout_unseal.add_argument("--artifact", action="append", default=None)
+    holdout_unseal.add_argument("--splits", type=Path, default=Path("configs/eval/splits.v1.yaml"))
+    holdout_unseal.set_defaults(handler=_cmd_holdout_unseal)
+    holdout_status = sub.add_parser("holdout-status")
+    holdout_status.add_argument("--dataset", type=Path, required=True)
+    holdout_status.set_defaults(handler=_cmd_holdout_status)
     return parser
 
 
