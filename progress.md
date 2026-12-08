@@ -4,8 +4,8 @@
 > file in the same turn** (see `AGENTS.md`). Add newest change-log entries at the top.
 
 **Last updated:** 2026-12-08
-**Current phase:** Phase 6 learning fully verified; Phase 4–6 documents signed off — Phase 7 not started
-**Working tree:** Phase 5 committed in focused commits; Phase 6 implementation, plan, newcomer status report and sign-off edits uncommitted; no commit requested
+**Current phase:** Phase 6 learning fully verified and committed; Phase 4–6 documents signed off — Phase 7 not started
+**Working tree:** Clean at `661ca9e`; Phase 6, the newcomer status report and the Phase 4–6 sign-off are committed; no push
 
 ## Current status
 
@@ -207,6 +207,16 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
   `--database-url`.
 
 ## Change log
+
+### 2026-12-08 — Phase 6 committed
+
+- Committed the Phase 6 implementation, migration `0017`, tests, configs, tooling, ADRs,
+  protocols, reports, newcomer status report and Phase 4–6 sign-off in one commit `661ca9e`
+  (`feat(phase6): add learning loop, audits, API/UI, and docs`).
+- Working tree is clean; the commit is local and has not been pushed.
+- No code checks were rerun for this commit; it records the tree already verified by
+  `make verify-phase6` (**81 DB tests**, head `0017`, healthy `immune:phase6` Compose probes).
+- **Commit:** `661ca9e` (explicitly requested 2026-12-08).
 
 ### 2026-12-08 — Phase 4–6 document sets signed off
 

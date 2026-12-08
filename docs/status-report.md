@@ -186,8 +186,8 @@ These are enforced in code, contracts and the database — not just documentatio
 1. **Phase 4–6 documents are signed off (2026-12-08).** The Phase 4/5/6 reports, ADR-0017 to
    ADR-0026, `docs/detection.md`, `docs/triage.md` and `docs/learning.md` have been reviewed and
    signed off. The detection and learning holdouts remain sealed.
-2. **Commit the Phase 6 work.** Phases 0–5 are committed on `dev`. The Phase 6 implementation,
-   migrations, tests and docs are present in the working tree but are not committed yet.
+2. **Phase 6 is committed.** Phases 0–6 are committed on `dev` at `661ca9e`; the working tree
+   is clean and nothing has been pushed.
 3. **Enable branch protection.** The CI workflow defines the required jobs
    (`lint`, `typecheck`, `unit`, `property`, `contract`, `golden`, `db`, `eval`, `eval-perf`,
    `detection`, `detection-perf`, `triage`, `triage-perf`, `learning`, `learning-perf`,
@@ -275,7 +275,7 @@ The implementation plan defines done as, among other things:
 | The **full ~720k-event workload is projected at ~27 minutes** | The reduced 120-day slice meets 10 minutes, but the full reference target is not yet met. |
 | **Archive-backed rebuild and restore drills are Phase 7** | Beyond `max_correction_replay`, the system records `BOUND_EXCEEDED` and requires a rebuild. |
 | **GitHub-hosted CI and branch protection are not recorded** | Local gates pass, but the remote enforcement story is incomplete. |
-| Phase 6 is **uncommitted** in the working tree | The verified state exists locally; a newcomer should not assume it is on `origin`. |
+| Phase 6 is committed but **not pushed** | The verified state is at `661ca9e` on `dev`; a newcomer should not assume it is on `origin` yet. |
 
 ---
 
