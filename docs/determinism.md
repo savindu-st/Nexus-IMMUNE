@@ -198,3 +198,25 @@ Bit-identical results are promised inside the pinned reference container. Outsid
 agreement is within documented tolerances; cross-CPU floating-point identity is not
 guaranteed. Quantize model scores before policy comparison and record near-ties before the
 deterministic tie-break.
+
+### 2.4 Phase 7 campaign, archive and replay scopes
+
+Phase 7 adds evaluation and recovery evidence without changing the canonical action log.
+
+| Hash | Input | Excludes |
+|---|---|---|
+| Protocol | canonical `phase7_protocol.v1` mapping | nothing; the frozen values are the contract |
+| Campaign matrix | canonical `phase7_campaign.v1` mapping | nothing |
+| Campaign manifest | protocol/matrix/config/dataset/artifact/code/lock/cell hashes | `generated_at`, `elapsed_seconds` and per-cell wall-clock timings |
+| Cell ID | campaign ID, scenario hash, seed, noise hash, arm, code version | run order and completion order |
+| Score file | canonical detector results plus joined labels | wall-clock fields |
+| Pooled report | per-cell counts, intervals, design effect, gates | raw payloads, identities and free text |
+| Archive file | Parquet bytes; SHA-256 stored in `ingestion.raw_event_archive` | none |
+| Restore | archived event JSON and canonical hash; offsets preserved | original run mutation (never performed) |
+| Recovery drill | append-only ledger row | nothing after insert |
+
+The action log remains the finalized cases/evidence/shadow/plan/approval/control/outcome scope
+from Phases 1–6. Campaign outputs are excluded from it; active artifact IDs and policy hashes
+live in the campaign manifest, not retroactively in past logs. A two-replay check compares
+the canonical action log, evidence/scores and state hashes and the campaign manifest hash
+excluding wall-clock fields.

@@ -549,6 +549,13 @@ holdouts remain sealed. See
 
 # Phase 7 — Evaluation at scale
 
+**Detailed execution plan:** [`docs/phases/phase-7-evaluation-at-scale.md`](phases/phase-7-evaluation-at-scale.md).
+
+**Implementation status:** Core implemented. Protocol, campaign runner, pooled statistics,
+holdout guard, recovery migration/CLI and replay verification are in the tree. The full
+ten-seed campaign, powered holdout unseal/evaluation and Docker-only drills are `not_run`;
+the detection holdout remains sealed. Evidence: [`docs/phases/phase-7-report.md`](phases/phase-7-report.md).
+
 **Goal.** Produce defensible statistical evidence and prove robustness under stress.
 
 **Depends on.** Phases 3–6.
