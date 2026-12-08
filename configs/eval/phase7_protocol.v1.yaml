@@ -1,0 +1,95 @@
+version: phase7-protocol.v1
+status: frozen
+primary_metric: case_precision_injection_only
+primary_gate:
+  point_estimate_min: '0.80'
+  interval: two_level_cluster_bootstrap
+  resamples: 2000
+  seed: 7
+  design_effect_planning: '1.5'
+  target_eligible_episodes: 300
+  min_injection_episodes_per_archetype: 30
+recall_gate:
+  rule: calibration_point_minus_0.10_rounded_0.05
+  derivation_source: phase-4-powered-calibration
+  calibration_point_estimate: '0.842'
+  floor: '0.50'
+  frozen_value: '0.75'
+latency_gate:
+  median_hours_max: 24
+  report_p90: true
+count_efficiency_gate:
+  relative_value_gain_min: '0.10'
+  ci_lower_bound_min: '0'
+calibration_gate:
+  brier_no_worse_than: uncalibrated_max_score
+distribution_shift:
+  max_precision_drop: '0.10'
+  max_recall_drop: '0.15'
+multiplicity:
+  method: holm_bonferroni
+  alpha: '0.05'
+  scope: secondary_and_ablation
+  tournament_reported_separately: true
+negative_controls:
+- random_alarms
+- shuffled_labels
+- detector_free
+holdout:
+  split: detection_holdout
+  primary_seed: 2027
+  replication_seeds:
+  - 2031
+  - 2032
+  noise_profiles:
+  - profile-a.v1
+  - profile-b.v1
+  dataset_ids:
+  - ds-b12aeb335d38536d8c47
+  - ds-03b0f072872f554da9c7
+  - ds-4f9d75d3939d5824a898
+  - ds-0a9ba6fe150c52fbab13
+  - ds-b2363ed3237552219bc8
+  - ds-d9705a16a6b6544f8021
+  manifest_hashes:
+  - 12af7375569e1ceb71cae6a591ed0cffb3f558ccdb683e0aaccd61bb42644eb7
+  - 15c08591d71f644e17648c716dacbaaadac0344ce8e42eaa96f3015ac0a94f46
+  - 7ef392ec480c298a8cfbd5f3cffd0e17de450025201c36fcbb9d535e3a7fa5e9
+  - 3cd1465b75a44d9d8779e93763c21d0f6f7f168754e7ecb8e05a0194a49969ef
+  - 77fb4629f4af501afd67c34f344a4d9742d4d62ac3c9b28fdde1610519ffc08a
+  - bd119a4d03ec37bff1cc2411206e6012556ca088b29479bf3d61affdef9f8bd8
+  truth_hashes:
+  - 7585e81260038dbb30a6cd4d43f9f52b474f23e4dde32f20714adaf9f72ddd25
+  - 718cf3fc2055d2fdc4e8995259a435cb4cd7c4f811150455b1e72ebc18b1061c
+  - 69c2781c471137bb92e57202178b59e000165d73d6e4adc49ef0b9842949895d
+  - 74dfa7bb1ca6df35e565a7f2ddc226cc413e33eb4dea331ef8fcdb37f3933b11
+  - ae62f182b7fb1473adff7f11e46bafd7e11e0f4aadf3cae6c09b5e0178ab68b3
+  - 41a9b2d9d5e2c28ef3d410709240171c7e3f5e3e9d7bf728906d0dc91b2a2a0c
+  split_config_hash: 637d11f923a9dded4a68fdb683145cb9255e1a4dbbb521c4f7bd5e86f8751aa8
+  code_version: 4af5a92
+  signoff_roles:
+  - evaluation_owner
+  - project_owner
+campaign:
+  calibration_seeds:
+  - 42
+  - 43
+  - 101
+  - 102
+  - 103
+  - 104
+  - 105
+  - 106
+  - 107
+  - 108
+  shift_seeds:
+  - 101
+  - 102
+  - 103
+  ablation_seeds:
+  - 101
+  - 102
+  - 103
+  reference_workload: configs/scenarios/eval_reference_120d.yaml
+  folds: 5
+  calibration_seeds_per_fold: 2

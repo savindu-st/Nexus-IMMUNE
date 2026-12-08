@@ -156,6 +156,100 @@ RECONCILIATION_OPEN = Gauge(
     registry=REGISTRY,
 )
 
+LEARNING_LABELS = Counter(
+    "immune_learning_labels_total",
+    "Case labels ingested by source and outcome.",
+    ["source", "outcome", "result"],
+    registry=REGISTRY,
+)
+
+LEARNING_TRUTH_REJECTED = Counter(
+    "immune_learning_truth_labels_rejected_total",
+    "Truth-source label attempts rejected at the learning boundary; must stay zero.",
+    registry=REGISTRY,
+)
+
+LEARNING_FITNESS_UPDATES = Counter(
+    "immune_learning_fitness_updates_total",
+    "Fitness aggregate updates by family and credit kind.",
+    ["family", "credit_kind"],
+    registry=REGISTRY,
+)
+
+LEARNING_MEMORY_UPDATES = Counter(
+    "immune_learning_memory_updates_total",
+    "Signature-memory updates by archetype family.",
+    ["archetype_family"],
+    registry=REGISTRY,
+)
+
+LEARNING_CHECKPOINTS = Counter(
+    "immune_learning_checkpoints_total",
+    "Learning checkpoints by terminal status.",
+    ["status"],
+    registry=REGISTRY,
+)
+
+LEARNING_CANDIDATES = Counter(
+    "immune_learning_candidates_total",
+    "Checkpoint candidates by family and decision.",
+    ["family", "decision", "reason"],
+    registry=REGISTRY,
+)
+
+LEARNING_PROMOTIONS = Counter(
+    "immune_learning_promotions_total",
+    "Registry promotions and rollbacks from the learning path.",
+    ["family", "action"],
+    registry=REGISTRY,
+)
+
+LEARNING_RETIREMENTS = Counter(
+    "immune_learning_retirements_total",
+    "Family retirement and reinstatement actions.",
+    ["family", "action"],
+    registry=REGISTRY,
+)
+
+LEARNING_AUDIT_SAMPLES = Counter(
+    "immune_learning_audit_samples_total",
+    "Audit samples by stratum status.",
+    ["status"],
+    registry=REGISTRY,
+)
+
+LEARNING_AUDIT_COVERAGE = Gauge(
+    "immune_learning_audit_coverage_ratio",
+    "Completed audit samples divided by planned samples for a run and shift.",
+    ["run_id", "shift_key"],
+    registry=REGISTRY,
+)
+
+LEARNING_IPW_RECALL = Gauge(
+    "immune_learning_ipw_recall",
+    "Inverse-probability-weighted recall estimate for a run and shift.",
+    ["run_id", "shift_key"],
+    registry=REGISTRY,
+)
+
+LEARNING_CHECKPOINT_SECONDS = Histogram(
+    "immune_learning_checkpoint_seconds",
+    "Time spent executing one learning checkpoint.",
+    registry=REGISTRY,
+)
+
+LEARNING_LABEL_SECONDS = Histogram(
+    "immune_learning_label_seconds",
+    "Time spent applying one case label to fitness and memory.",
+    registry=REGISTRY,
+)
+
+LEARNING_MEMORY_LOOKUP_SECONDS = Histogram(
+    "immune_learning_memory_lookup_seconds",
+    "Time spent looking up signature memory for a case.",
+    registry=REGISTRY,
+)
+
 
 def render_metrics() -> bytes:
     return generate_latest(REGISTRY)

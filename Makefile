@@ -4,13 +4,14 @@ UV ?= uv
 PYTEST ?= $(UV) run pytest
 ALEMBIC ?= $(UV) run alembic
 COMPOSE ?= docker compose
+P7_WORKERS ?= 1
 export PYTHONHASHSEED := 0
 export OMP_NUM_THREADS := 1
 export OPENBLAS_NUM_THREADS := 1
 export MKL_NUM_THREADS := 1
 export NUMEXPR_NUM_THREADS := 1
 
-.PHONY: help setup lock schemas freeze-events lint format typecheck test-imports test-unit test-property test-contract test-golden test-api test-security test-recovery test-perf test-compose-config test-eval test-eval-perf test-detection test-detection-perf test-triage test-triage-perf test security migrate migrate-check test-db-invariants demo demo-db demo-phase2 demo-db-phase2 eval-dataset eval-demo eval-demo-db eval eval-report eval-perf eval-perf-120 detect-eval detect-eval-powered detect-eval-shifted triage-eval demo-phase5 verify-phase0 verify-phase1 verify-phase2 verify-phase3 verify-phase4 verify-phase5 db-local-up db-local-down compose-up compose-down compose-smoke clean
+.PHONY: help setup lock schemas freeze-events lint format typecheck test-imports test-unit test-property test-contract test-golden test-api test-security test-recovery test-perf test-compose-config test-eval test-eval-perf test-detection test-detection-perf test-triage test-triage-perf test-learning test-learning-perf test-phase7 test-phase7-chaos test security migrate migrate-check test-db-invariants demo demo-db demo-phase2 demo-db-phase2 eval-dataset eval-demo eval-demo-db eval eval-report eval-perf eval-perf-120 eval-scale eval-scale-smoke eval-holdout verify-replay detect-eval detect-eval-powered detect-eval-shifted triage-eval learning-eval learning-perf demo-phase5 demo-phase6 verify-phase0 verify-phase1 verify-phase2 verify-phase3 verify-phase4 verify-phase5 verify-phase6 verify-phase7 phase7-chaos db-local-up db-local-down compose-up compose-down compose-smoke clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"; printf "\nIMMUNE targets\n\n"} /^[a-zA-Z0-9_-]+:.*##/ {printf "  \033[36m%-24s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -84,6 +85,18 @@ test-triage: ## Phase 5 lifecycle, cost, planner, approval, control and API test
 test-triage-perf: ## Phase 5 5,000-case plan performance slice
 	$(PYTEST) -m perf tests/perf/test_phase5_triage_perf.py -q -s
 
+test-learning: ## Phase 6 labels, fitness, memory, checkpoint, audit and API tests
+	$(PYTEST) -m learning
+
+test-learning-perf: ## Phase 6 checkpoint, IPW and memory performance slice
+	$(PYTEST) -m learning_perf -q -s
+
+test-phase7: ## Phase 7 campaign, statistics, archive, DLQ and holdout-guard tests
+	$(PYTEST) -m "phase7 and not phase7_chaos"
+
+test-phase7-chaos: ## Phase 7 in-process stress and chaos tests
+	$(PYTEST) -m phase7_chaos -q -s
+
 test-compose-config: ## Validate the Compose file and bindings
 	$(PYTEST) -m compose tests/integration/test_compose_config.py
 
@@ -146,7 +159,30 @@ detect-eval-shifted: ## Phase 4 detection on the profile-B shifted calibration s
 triage-eval: ## Phase 5 capacity-constrained equal-budget curve
 	$(UV) run python -m immune.eval triage-curve --out artifacts
 
+learning-eval: ## Phase 6 learning report (demo split; holdout stays sealed)
+	$(UV) run python -m immune.eval learning-eval --out artifacts
+
+learning-perf: ## Phase 6 checkpoint and IPW performance slice
+	$(PYTEST) -m learning_perf -q -s
+
+eval-scale: ## Phase 7 calibration/self/shift campaign (holdout stays sealed)
+	$(UV) run python -m immune.eval campaign --workers $(P7_WORKERS) --resume --out artifacts
+
+eval-scale-smoke: ## Reduced Phase 7 campaign on the same code path for CI
+	$(UV) run python -m immune.eval campaign --matrix configs/eval/phase7_campaign_smoke.v1.yaml --calibration-only --folds 2 --resamples 100 --max-cells 3 --out artifacts
+
+eval-holdout: ## One-time powered holdout run (requires the signed unseal record)
+	$(UV) run python -m immune.eval campaign --holdout --signoff-role evaluation_owner --signoff-role project_owner --workers $(P7_WORKERS) --resume --out artifacts
+
+verify-replay: ## Two-replay action-log/evidence/state hash equality
+	$(UV) run python scripts/verify_replay.py
+
+phase7-chaos: ## Docker-only Phase 7 chaos drills (records not_run without Docker)
+	bash scripts/phase7_chaos.sh
+
 demo-phase5: triage-eval ## Alias for the Phase 5 triage curve demo
+
+demo-phase6: learning-eval ## Alias for the Phase 6 learning report demo
 
 verify-phase0: lint typecheck test-imports test migrate-check test-db-invariants security compose-smoke ## Full Phase 0 gate
 	@echo "Phase 0 verification complete."
@@ -164,7 +200,12 @@ verify-phase4: lint typecheck test-imports test test-detection test-detection-pe
 	@echo "Phase 4 verification complete (Compose is verified separately)."
 
 verify-phase5: lint typecheck test-imports test test-triage test-triage-perf test-eval test-recovery test-perf migrate-check test-db-invariants security triage-eval ## Phase 5 gate
-	@echo "Phase 5 verification complete (Compose is verified separately)."
+
+verify-phase6: lint typecheck test-imports test test-learning test-learning-perf test-triage test-eval test-recovery test-perf migrate-check test-db-invariants security learning-eval ## Phase 6 gate
+	@echo "Phase 6 verification complete (Compose is verified separately)."
+
+verify-phase7: lint typecheck test-imports test test-phase7 test-phase7-chaos test-detection test-triage test-learning test-eval test-recovery test-perf migrate-check test-db-invariants security eval-scale-smoke verify-replay ## Phase 7 gate (holdout and Docker drills are separate)
+	@echo "Phase 7 verification complete (detection holdout and Docker-only chaos are recorded separately)."
 
 db-local-up: ## Start a throwaway local PostgreSQL and create immune_test
 	bash scripts/pg_local.sh start

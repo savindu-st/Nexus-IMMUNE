@@ -34,7 +34,12 @@ from immune.eval.metrics import (
     cluster_intervals,
     compute_evaluation_metrics,
 )
-from immune.eval.splits import HoldoutSealedError, assert_evaluable, log_access
+from immune.eval.splits import (
+    HoldoutSealedError,
+    assert_evaluable,
+    detection_holdout_opened,
+    log_access,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,7 +56,24 @@ class EvaluationResult:
     events: tuple[EventPayload, ...]
 
 
-def _guard(dataset: DatasetBundle) -> None:
+def _guard(
+    dataset: DatasetBundle,
+    *,
+    allow_holdout: bool = False,
+    holdout_protocol_hash: str | None = None,
+) -> None:
+    if allow_holdout and dataset.scenario.split == "detection_holdout":
+        if not detection_holdout_opened(dataset.directory, protocol_hash=holdout_protocol_hash):
+            log_access(
+                dataset.directory,
+                action="evaluation_refused",
+                actor_role="eval_runner",
+                split=dataset.scenario.split,
+            )
+            raise HoldoutSealedError(
+                "the detection holdout unseal record is missing or does not match"
+            )
+        return
     try:
         assert_evaluable(dataset.scenario.split)
     except HoldoutSealedError:
@@ -97,8 +119,10 @@ def run_in_memory(
     budget: BudgetPolicy,
     bootstrap_seed: int = 7,
     bootstrap_resamples: int = 1000,
+    allow_holdout: bool = False,
+    holdout_protocol_hash: str | None = None,
 ) -> EvaluationResult:
-    _guard(dataset)
+    _guard(dataset, allow_holdout=allow_holdout, holdout_protocol_hash=holdout_protocol_hash)
     clock = SimulatorClock(dataset.scenario.start)
     event_log = InMemoryEventLog(clock)
     cases = InMemoryCaseRepository()
@@ -136,8 +160,10 @@ def run_postgres(
     budget: BudgetPolicy,
     bootstrap_seed: int = 7,
     bootstrap_resamples: int = 1000,
+    allow_holdout: bool = False,
+    holdout_protocol_hash: str | None = None,
 ) -> EvaluationResult:
-    _guard(dataset)
+    _guard(dataset, allow_holdout=allow_holdout, holdout_protocol_hash=holdout_protocol_hash)
     clock = SimulatorClock(dataset.scenario.start)
     engine = create_database_engine(database_url)
     event_log = PostgresEventStore(engine)

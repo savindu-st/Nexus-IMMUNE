@@ -17,6 +17,7 @@ tags:
   - name: plans
   - name: metrics
   - name: detection
+  - name: learning
 paths:
   /v1/cases:
     get:
@@ -488,6 +489,240 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DetectorStatus'
+  /v1/runs/{run_id}/learning/status:
+    get:
+      tags: [learning]
+      operationId: getLearningStatus
+      summary: Learning mode, policy version and config hash
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RunIdPath'
+      responses:
+        '200':
+          description: Learning mode and policy provenance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningStatus'
+  /v1/runs/{run_id}/learning/fitness:
+    get:
+      tags: [learning]
+      operationId: listLearningFitness
+      summary: Per-family and per-artifact fitness aggregates
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RunIdPath'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Fitness page; no labels or identity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FitnessPage'
+  /v1/runs/{run_id}/learning/memory:
+    get:
+      tags: [learning]
+      operationId: listLearningMemory
+      summary: Signature memory by operational key
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RunIdPath'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Signature memory page; no personal identity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryPage'
+  /v1/runs/{run_id}/learning/checkpoints:
+    get:
+      tags: [learning]
+      operationId: listLearningCheckpoints
+      summary: Day-boundary learning checkpoints and decisions
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RunIdPath'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Checkpoint page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckpointPage'
+  /v1/runs/{run_id}/learning/checkpoints/{checkpoint_id}:
+    get:
+      tags: [learning]
+      operationId: getLearningCheckpoint
+      summary: Checkpoint detail with candidates
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RunIdPath'
+        - name: checkpoint_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Checkpoint detail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckpointDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/runs/{run_id}/learning/audits:
+    get:
+      tags: [learning]
+      operationId: listLearningAudits
+      summary: Stratified random-audit samples and labels
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RunIdPath'
+        - name: shift_key
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Audit sample page with coverage data.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditPage'
+  /v1/runs/{run_id}/learning/report:
+    get:
+      tags: [learning]
+      operationId: getLearningReport
+      summary: Fitness, memory, checkpoint, censoring and IPW report
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RunIdPath'
+        - name: shift_key
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Learning read model; never contains truth or identity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningReport'
+  /v1/runs/{run_id}/learning/checkpoints/{checkpoint_id}/rollback:
+    post:
+      tags: [learning]
+      operationId: rollbackLearningCheckpoint
+      summary: Roll back the promotions made by a checkpoint (manager only)
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RunIdPath'
+        - name: checkpoint_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Rollback result and restored artifacts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RollbackResult'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/runs/{run_id}/learning/families/{family}/reinstate:
+    post:
+      tags: [learning]
+      operationId: reinstateLearningFamily
+      summary: Reinstate a retired detector family (manager only)
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RunIdPath'
+        - name: family
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReinstateRequest'
+      responses:
+        '200':
+          description: Updated family state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FamilyState'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/runs/{run_id}/learning/audits/{sample_id}/label:
+    post:
+      tags: [learning]
+      operationId: labelLearningAudit
+      summary: Record a random-audit label (controller only)
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RunIdPath'
+        - name: sample_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuditLabelRequest'
+      responses:
+        '200':
+          description: Recorded audit label.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLabel'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 components:
   securitySchemes:
     DemoRole:
@@ -503,6 +738,12 @@ components:
     RunId:
       name: run_id
       in: query
+      required: true
+      schema:
+        type: string
+    RunIdPath:
+      name: run_id
+      in: path
       required: true
       schema:
         type: string
@@ -523,6 +764,13 @@ components:
       schema:
         type: string
         maxLength: 512
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        maxLength: 128
   schemas:
     CaseSummary:
       type: object
@@ -1631,6 +1879,507 @@ components:
         instance: /v1/cases/0192f4c1-0000-7000-8000-0000000000c1
         code: CASE_NOT_FOUND
         trace_id: 6f6d0d0e-4f7b-4f0a-8f1e-2a7f9c8c1e44
+    LearningStatus:
+      type: object
+      required: [run_id, mode, policy_version, config_hash, learning_enabled]
+      properties:
+        run_id:
+          type: string
+        mode:
+          type: string
+          enum: [frozen, learning]
+        policy_version:
+          type: string
+        config_hash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        learning_enabled:
+          type: boolean
+      example:
+        run_id: eval-demo-a
+        mode: learning
+        policy_version: policy.learning.v1
+        config_hash: 3c6a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a
+        learning_enabled: true
+    FitnessRow:
+      type: object
+      required: [run_id, family, artifact_id, tp, fp, support, fitness, cost_fitness]
+      properties:
+        run_id:
+          type: string
+        family:
+          type: string
+        artifact_id:
+          type: string
+        tp:
+          type: integer
+        fp:
+          type: integer
+        support:
+          type: integer
+        excluded:
+          type: integer
+        excluded_inconclusive:
+          type: integer
+        excluded_duplicate:
+          type: integer
+        excluded_superseded:
+          type: integer
+        value_tp_cents:
+          type: integer
+        value_fp_cents:
+          type: integer
+        fitness:
+          type: string
+        cost_fitness:
+          type: string
+        last_label_at:
+          type: [string, 'null']
+        version:
+          type: integer
+      example:
+        run_id: eval-demo-a
+        family: residual_z
+        artifact_id: 3c6a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a
+        tp: 12
+        fp: 3
+        support: 15
+        excluded: 1
+        excluded_inconclusive: 1
+        excluded_duplicate: 0
+        excluded_superseded: 0
+        value_tp_cents: 24000
+        value_fp_cents: 12000
+        fitness: '0.764706'
+        cost_fitness: '0.739130'
+        last_label_at: '2026-03-02T10:00:00Z'
+        version: 16
+    FitnessPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FitnessRow'
+        next_cursor:
+          type: [string, 'null']
+      example:
+        items: []
+        next_cursor: null
+    MemoryRow:
+      type: object
+      required: [run_id, archetype_family, sku_family, zone_key, shift_type, detector_family, hit_count]
+      properties:
+        run_id:
+          type: string
+        archetype_family:
+          type: string
+        sku_family:
+          type: string
+        zone_key:
+          type: string
+        shift_type:
+          type: string
+        detector_family:
+          type: string
+        hit_count:
+          type: integer
+        last_outcome:
+          type: [string, 'null']
+        last_outcome_at:
+          type: [string, 'null']
+        last_case_id:
+          type: [string, 'null']
+        prefill_action:
+          type: [string, 'null']
+        prefill_level:
+          type: [string, 'null']
+        severity_uplift:
+          type: string
+        version:
+          type: integer
+      example:
+        run_id: eval-demo-a
+        archetype_family: cold_chain
+        sku_family: unknown
+        zone_key: ZONE-COLD
+        shift_type: day
+        detector_family: innate
+        hit_count: 3
+        last_outcome: confirmed
+        last_outcome_at: '2026-03-02T10:00:00Z'
+        last_case_id: 0192f4c1-0000-7000-8000-0000000000c1
+        prefill_action: L2_count
+        prefill_level: L2
+        severity_uplift: '0.150000'
+        version: 4
+    MemoryPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemoryRow'
+        next_cursor:
+          type: [string, 'null']
+      example:
+        items: []
+        next_cursor: null
+    Checkpoint:
+      type: object
+      required: [checkpoint_id, run_id, simulated_day, status, candidates_evaluated]
+      properties:
+        checkpoint_id:
+          type: string
+          format: uuid
+        run_id:
+          type: string
+        simulated_day:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [pending, completed, skipped, failed]
+        window_start:
+          type: string
+          format: date-time
+        window_end:
+          type: string
+          format: date-time
+        seed:
+          type: integer
+        config_hash:
+          type: string
+        policy_version:
+          type: string
+        candidates_evaluated:
+          type: integer
+        summary:
+          type: object
+        created_at:
+          type: [string, 'null']
+        completed_at:
+          type: [string, 'null']
+        failure_reason:
+          type: [string, 'null']
+      example:
+        checkpoint_id: 0192f4c1-0000-7000-8000-0000000000c1
+        run_id: eval-demo-a
+        simulated_day: '2026-03-02'
+        status: completed
+        window_start: '2026-02-23T00:00:00Z'
+        window_end: '2026-03-02T00:00:00Z'
+        seed: 17
+        config_hash: 3c6a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a
+        policy_version: policy.learning.v1
+        candidates_evaluated: 6
+        summary: {promoted: [residual_z]}
+        created_at: '2026-03-02T00:01:00Z'
+        completed_at: '2026-03-02T00:01:02Z'
+        failure_reason: null
+    Candidate:
+      type: object
+      required: [candidate_id, checkpoint_id, family, decision, reason_code]
+      properties:
+        candidate_id:
+          type: string
+          format: uuid
+        checkpoint_id:
+          type: string
+          format: uuid
+        run_id:
+          type: string
+        family:
+          type: string
+        base_artifact_id:
+          type: string
+        candidate_artifact_id:
+          type: string
+        mutation:
+          type: object
+        seed:
+          type: integer
+        support:
+          type: integer
+        fitness:
+          type: string
+        cost_fitness:
+          type: string
+        false_positive_rate:
+          type: string
+        compute_seconds:
+          type: string
+        decision:
+          type: string
+          enum: [promoted, rejected, skipped]
+        reason_code:
+          type: string
+      example:
+        candidate_id: 0192f4c1-0000-7000-8000-0000000000c2
+        checkpoint_id: 0192f4c1-0000-7000-8000-0000000000c1
+        run_id: eval-demo-a
+        family: residual_z
+        base_artifact_id: 3c6a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a
+        candidate_artifact_id: 4d7b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b
+        mutation: {threshold: '0.480000'}
+        seed: 12345
+        support: 40
+        fitness: '0.780000'
+        cost_fitness: '0.750000'
+        false_positive_rate: '0.050000'
+        compute_seconds: '0.001000'
+        decision: promoted
+        reason_code: passed
+    CheckpointPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Checkpoint'
+        next_cursor:
+          type: [string, 'null']
+      example:
+        items: []
+        next_cursor: null
+    CheckpointDetail:
+      allOf:
+        - $ref: '#/components/schemas/Checkpoint'
+        - type: object
+          required: [candidates]
+          properties:
+            candidates:
+              type: array
+              items:
+                $ref: '#/components/schemas/Candidate'
+    AuditSample:
+      type: object
+      required: [sample_id, run_id, shift_key, stratum, gtin, location_key, selection_probability, status]
+      properties:
+        sample_id:
+          type: string
+          format: uuid
+        run_id:
+          type: string
+        shift_key:
+          type: string
+        stratum:
+          type: object
+        gtin:
+          type: string
+        location_key:
+          type: string
+        zone_key:
+          type: string
+        selection_probability:
+          type: string
+        frame_size:
+          type: integer
+        selected_at:
+          type: string
+          format: date-time
+        due_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [pending, completed, censored]
+        owner_role:
+          type: string
+        label_id:
+          type: [string, 'null']
+        label:
+          type: [object, 'null']
+      example:
+        sample_id: 0192f4c1-0000-7000-8000-0000000000c3
+        run_id: eval-demo-a
+        shift_key: 2026-03-01:day
+        stratum: {value_bucket: high, zone_risk: normal, confidence_bucket: high, archetype_family: cold_chain}
+        gtin: '01234567890123'
+        location_key: BIN-A-01
+        zone_key: ZONE-COLD
+        selection_probability: '0.250000'
+        frame_size: 4
+        selected_at: '2026-03-01T14:00:00Z'
+        due_at: '2026-03-01T19:00:00Z'
+        status: pending
+        owner_role: controller
+        label_id: null
+        label: null
+    AuditPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditSample'
+        next_cursor:
+          type: [string, 'null']
+      example:
+        items: []
+        next_cursor: null
+    AuditLabelRequest:
+      type: object
+      additionalProperties: false
+      required: [outcome]
+      properties:
+        outcome:
+          type: string
+          enum: [confirmed, rejected, inconclusive]
+        source:
+          type: string
+          enum: [human, sim_operator]
+      example:
+        outcome: confirmed
+        source: human
+    AuditLabel:
+      type: object
+      required: [label_id, sample_id, run_id, outcome, source]
+      properties:
+        label_id:
+          type: string
+          format: uuid
+        sample_id:
+          type: string
+          format: uuid
+        run_id:
+          type: string
+        outcome:
+          type: string
+          enum: [confirmed, rejected, inconclusive]
+        source:
+          type: string
+          enum: [human, sim_operator]
+        stratum:
+          type: object
+        selection_probability:
+          type: string
+        recorded_at:
+          type: string
+          format: date-time
+      example:
+        label_id: 0192f4c1-0000-7000-8000-0000000000c4
+        sample_id: 0192f4c1-0000-7000-8000-0000000000c3
+        run_id: eval-demo-a
+        outcome: confirmed
+        source: human
+        stratum: {value_bucket: high, zone_risk: normal, confidence_bucket: high, archetype_family: cold_chain}
+        selection_probability: '0.250000'
+        recorded_at: '2026-03-02T10:00:00Z'
+    LearningReport:
+      type: object
+      required: [run_id, mode, policy_version, config_hash, fitness, memory, checkpoints, censoring]
+      properties:
+        run_id:
+          type: string
+        mode:
+          type: string
+          enum: [frozen, learning]
+        policy_version:
+          type: string
+        config_hash:
+          type: string
+        fitness:
+          type: array
+          items:
+            $ref: '#/components/schemas/FitnessRow'
+        memory:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemoryRow'
+        checkpoints:
+          type: array
+          items:
+            $ref: '#/components/schemas/Checkpoint'
+        censoring:
+          type: object
+        labels:
+          type: object
+        audit:
+          type: object
+      example:
+        run_id: eval-demo-a
+        mode: learning
+        policy_version: policy.learning.v1
+        config_hash: 3c6a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a
+        fitness: []
+        memory: []
+        checkpoints: []
+        censoring: {open_cases: 0, censored: 0, labelled: 0}
+    FamilyState:
+      type: object
+      required: [run_id, family, state, evaluations, version]
+      properties:
+        run_id:
+          type: string
+        family:
+          type: string
+        state:
+          type: string
+          enum: [active, retired]
+        active_artifact_id:
+          type: [string, 'null']
+        precision:
+          type: [string, 'null']
+        evaluations:
+          type: integer
+        reason:
+          type: [string, 'null']
+        updated_at:
+          type: [string, 'null']
+        version:
+          type: integer
+      example:
+        run_id: eval-demo-a
+        family: residual_z
+        state: active
+        active_artifact_id: 3c6a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a
+        precision: '0.810000'
+        evaluations: 120
+        reason: null
+        updated_at: '2026-03-02T10:00:00Z'
+        version: 2
+    ReinstateRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '^[a-z][a-z0-9_]*$'
+      example:
+        reason: precision_recovered
+    RollbackResult:
+      type: object
+      required: [run_id, checkpoint_id, rollback_key, restored]
+      properties:
+        run_id:
+          type: string
+        checkpoint_id:
+          type: string
+          format: uuid
+        rollback_key:
+          type: string
+        restored:
+          type: array
+          items:
+            type: object
+            properties:
+              family:
+                type: string
+              artifact_id:
+                type: string
+      example:
+        run_id: eval-demo-a
+        checkpoint_id: 0192f4c1-0000-7000-8000-0000000000c1
+        rollback_key: rollback-1
+        restored: [{family: residual_z, artifact_id: 3c6a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a}]
   responses:
     Unauthorized:
       description: Missing or invalid demo role.
