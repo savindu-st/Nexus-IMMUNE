@@ -83,6 +83,8 @@ def main() -> int:
                 "triage.shadow_action",
                 "audit.audit_log",
                 "ops.retention_policy",
+                "ops.dead_letter",
+                "ops.recovery_drill",
                 "ops.run_metrics",
                 "twin.aggregate_state",
                 "twin.run_state",

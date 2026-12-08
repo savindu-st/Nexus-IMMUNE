@@ -71,7 +71,7 @@ def _credit(run_id: str, case_id, outcome_id) -> CreditRecord:
 
 def test_phase6_relations_and_head(db: psycopg.Connection[tuple[object, ...]]) -> None:
     version = db.execute("SELECT version_num FROM alembic_version").fetchone()
-    assert version is not None and version[0] == "0017"
+    assert version is not None and version[0] == "0018"
     for relation in (
         "learning.fitness",
         "learning.credit",

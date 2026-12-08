@@ -49,6 +49,7 @@ from immune.domain.learning import (
     RetirementRecord,
     SignatureMemoryRecord,
 )
+from immune.domain.recovery import DeadLetterRecord, RecoveryDrill
 from immune.domain.triage import (
     ActionTask,
     ApprovalRecord,
@@ -442,6 +443,32 @@ class TwinRuntimeRepository(Protocol):
     ) -> None: ...
 
     def dead_letter_depth(self, run_id: str) -> int: ...
+
+
+@runtime_checkable
+class RecoveryRepository(Protocol):
+    """Phase 7 recovery ledger and dead-letter replay state."""
+
+    def record_drill(self, drill: RecoveryDrill) -> None: ...
+
+    def list_drills(
+        self, run_id: str, *, drill_type: str | None = None, limit: int = 100
+    ) -> Sequence[RecoveryDrill]: ...
+
+    def list_dead_letters(
+        self, run_id: str, *, unresolved_only: bool = False, limit: int = 100
+    ) -> Sequence[DeadLetterRecord]: ...
+
+    def resolve_dead_letter(
+        self,
+        run_id: str,
+        dead_letter_id: int,
+        *,
+        resolution_code: str,
+        resolved_at: datetime | None,
+        last_replay_at: datetime,
+        increment_attempts: bool = True,
+    ) -> DeadLetterRecord: ...
 
 
 @runtime_checkable
