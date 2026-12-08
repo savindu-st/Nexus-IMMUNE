@@ -3,7 +3,7 @@
 > Living project state, maintained by agents. **Every codebase change must update this
 > file in the same turn** (see `AGENTS.md`). Add newest change-log entries at the top.
 
-**Last updated:** 2026-12-08
+**Last updated:** 2026-12-09
 **Current phase:** Phase 7 calibration/self/shift campaign complete; powered holdout sealed and bound; holdout unseal/evaluation and remaining Docker drills pending
 **Working tree:** Clean on `dev` (Phase 7 evaluation-at-scale & recovery committed; no push)
 
@@ -247,6 +247,18 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
   Docker-only restart, notification-loss and WMS-ack-loss drills are `not_run`.
 
 ## Change log
+
+### 2026-12-09 — Fix CI mypy unused-ignore on the event TypeAdapter
+
+- CI `make typecheck` failed at `src/immune/domain/events.py:480` with
+  `Unused "type: ignore" comment`. Local mypy 1.20.2 required the suppression for
+  `TypeAdapter(TypeForm(EventDiscriminated))`, while the CI environment considered it unused.
+- Replaced the environment-sensitive `# type: ignore[arg-type]` with
+  `cast(Any, TypeForm(EventDiscriminated))`. Runtime behaviour is unchanged; the event
+  adapter still validates the discriminated union.
+- **Checks:** Ruff check/format clean; mypy **133 files** pass; contract/golden/API suites
+  **68 passed**; full non-DB suite **348 passed** (85 deselected).
+- **No commit made** (no explicit commit request; AGENTS.md rule).
 
 ### 2026-12-08 — Project OpenCode config for agent permissions
 
