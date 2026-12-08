@@ -216,3 +216,20 @@ uv run python -m immune.eval query --dataset artifacts/datasets/<dataset_id> \
 - The evaluation runner uses in-memory adapters by default and never writes live metrics.
 - The simulator is a model. Fidelity is unproven until calibrated against WMS/pilot data; the
   fidelity note records the calibration source, profile A/B sensitivity and known limits.
+
+## 12. Phase 7 campaign and pooled extension
+
+Phase 7 keeps this document's matcher, truth and metrics contracts and adds a campaign layer:
+
+- One scoring cell per `(section, seed, noise profile)`; arms share the raw detector scores.
+- Per-cell `scores.json`, `cell.json` and manifests; a completed cell is reused only when its
+  manifest matches.
+- Out-of-fold calibrators across the pre-registered calibration seeds; the final calibrator
+  is fitted after arm selection and frozen.
+- `pooled.json`/`pooled.md` with Wilson and two-level cluster intervals, design effect,
+  effective sample size, per-run and per-archetype tables, variants and negative controls.
+- Explicit `pass`/`fail`/`finding`/`not_run` gates. The detection holdout is opened only by
+  the signed `make eval-holdout` command.
+
+The normative Phase 7 protocol is [`evaluation-at-scale.md`](evaluation-at-scale.md). Phase 3–6
+golden hashes and report shapes are unchanged.

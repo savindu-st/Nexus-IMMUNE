@@ -33,6 +33,10 @@ syntax.
 | [ADR-0024](0024-fitness-and-signature-memory.md) | Fitness, attribution and signature memory | Accepted |
 | [ADR-0025](0025-learning-checkpoints-and-promotion.md) | Learning checkpoints, promotion, rollback and retirement | Accepted |
 | [ADR-0026](0026-random-audits-and-ipw.md) | Risk-stratified random audits and IPW | Accepted |
+| [ADR-0027](0027-preregistration-and-holdout-unseal.md) | Pre-registration and one-time detection-holdout unseal | Accepted |
+| [ADR-0028](0028-archive-retention-and-recovery.md) | Archive, retention, dead-letter replay and projection rebuild | Accepted |
+| [ADR-0029](0029-scale-statistics-and-multiplicity.md) | Scale statistics, design effect and multiplicity | Accepted |
+| [ADR-0030](0030-learning-scale-worker.md) | Learning scale-worker decision | Accepted |
 
-New decisions are added as ADR-0023 onward and linked from this index. A superseded ADR keeps
+New decisions are added as ADR-0031 onward and linked from this index. A superseded ADR keeps
 its file and gains a supersession note; it is never rewritten.

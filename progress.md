@@ -4,8 +4,8 @@
 > file in the same turn** (see `AGENTS.md`). Add newest change-log entries at the top.
 
 **Last updated:** 2026-12-08
-**Current phase:** Phase 6 learning fully verified and committed; Phase 4–6 documents signed off — Phase 7 not started
-**Working tree:** Clean at `661ca9e`; Phase 6, the newcomer status report and the Phase 4–6 sign-off are committed; no push
+**Current phase:** Phase 7 calibration/self/shift campaign complete; powered holdout sealed and bound; holdout unseal/evaluation and remaining Docker drills pending
+**Working tree:** Clean on `dev` (Phase 7 evaluation-at-scale & recovery committed; no push)
 
 ## Current status
 
@@ -15,10 +15,10 @@
 | Phase 1 vertical slice | ✅ Complete | Phantom receipt → case/evidence/shadow, Query API/UI, stable replay hash; `docs/phases/phase-1-report.md` |
 | Phase 2 event-time twin | ✅ Implemented | Clocks/ticks, watermarks, source health, normalized twin, obligations, corrections, feature windows, recovery store, Query/UI fields; `docs/phases/phase-2-report.md` |
 | Phase 2 verification | ✅ Verified | In-memory and PostgreSQL hashes agree; 55 DB tests and empty-database migration check pass; Compose stack healthy; kill fault injection remains follow-up |
-| CI workflow | ✅ Defined | GitHub-hosted run pending; `eval`, `eval-perf`, `detection`, `detection-perf`, `triage`, `triage-perf`, `learning`, `learning-perf`, `recovery` and `perf` jobs added; branch protection still to enable |
+| CI workflow | ✅ Defined | GitHub-hosted run pending; `eval`, `eval-perf`, `detection`, `detection-perf`, `triage`, `triage-perf`, `learning`, `learning-perf`, `recovery` and `perf` jobs added; Phase 7 adds `phase7` and `replay` jobs and Make targets; branch protection still to enable |
 | Compose skeleton | ✅ Verified | `immune:phase6` built in 138.8 s; postgres, api, worker, control-writer, simulator and ui healthy; migrate exits at `0017 (head)`. API/UI health, learning status/fitness/memory/checkpoints/audits/report, metrics counters and `audit_chain_ok=true` probes pass. |
-| Database invariants | ✅ Verified | **81 DB tests** pass at head `0017`, including the six Phase 6 learning tests; migration `0016 -> 0017` and `migrate-check` passed |
-| Documentation | ✅ Phase 6 set, signed off | ADR-0017/0018, ADR-0019/0020/0021, ADR-0023..0026, detection/triage/learning protocols, Phase 4/5/6 reports, README/runbook/determinism updates, newcomer status report. Phase 4–6 document sets signed off 2026-12-08. |
+| Database invariants | ✅ Verified | **84 DB tests** pass at head `0018`, including the three Phase 7 recovery tests; migration `0017 -> 0018` applied in the Compose PostgreSQL and `make test-db-invariants` passed 84/84; `make migrate-check` pending |
+| Documentation | ✅ Phase 6 set signed off; Phase 7 docs added | ADR-0017/0018, ADR-0019/0020/0021, ADR-0023..0030, detection/triage/learning protocols, `docs/evaluation-at-scale.md`, Phase 4/5/6/7 reports, README/runbook/determinism updates, newcomer status report. Phase 4–6 document sets signed off 2026-12-08; Phase 7 report is evidence-pending, not signed off. |
 | Phase 4–6 sign-off | ✅ Signed off | Project owner reviewed the Phase 4, 5 and 6 report, ADR and protocol sets on 2026-12-08; the detection and learning holdouts remain sealed |
 | Phase 3 evaluation spine | ✅ Implemented | SimPy world, sealed `sim_truth`, datasets/manifests, matcher, metrics, ABC baseline, reports, splits and holdout; `docs/phases/phase-3-report.md` |
 | Phase 3 verification | ✅ Verified | 205 non-DB tests, 43 eval tests, 63 DB tests, head `0013`, in-memory/PostgreSQL parity, seven-day perf slice; Compose not run |
@@ -28,8 +28,25 @@
 | Phase 5 verification | ✅ Verified | `make verify-phase5` passed, including **75 DB tests** at head `0016`, 287 non-DB, 34 contract, 44 eval, 30 triage, 4 security and the 5,000-case perf slice. `immune:phase5` Compose is healthy and probes pass; assisted-mode go/no-go is signed in ADR-0022 (GO stub, NO-GO real WMS) |
 | Phase 6 learning | ✅ Verified | Outcome-only labels, count/cost fitness, highest-π credit, signature memory, day-boundary checkpoints, shadow gates, promotion/rollback/retirement, stratified audits/IPW, migration `0017`, API/UI, metrics, pre-registered learning protocol and report; `docs/phases/phase-6-report.md` |
 | Phase 6 verification | ✅ Verified | `make verify-phase6` passed with **166 unit**, 10 property, 34 contract, 9 golden, 25 API, 33 learning, 2 learning-perf, 30 triage, 44 eval, 2 recovery, 3 perf, **81 DB**, 4 security, secret and dependency scans clean, head `0017`, and the learning report. `immune:phase6` is healthy at `0017`; API/UI/learning/metrics/audit probes pass |
+| Phase 7 evaluation at scale | 🟡 Core implemented | Protocol/campaign configs, campaign runner with spawn pool/resume, two-level bootstrap/design effect/ESS, OOF calibration, pooled gates, holdout guard, recovery migration `0018` + archive/DLQ CLI, replay verification, ADR-0027..0030; evidence in `docs/phases/phase-7-report.md`. Calibration/self/shift campaign completed 14/14 cells; selected `innate_only`; calibrator `ab025d07…`; calibration precision **0.6785** (0.6596–0.6972), recall **0.8475** (0.8292–0.8654); profile-B precision drop **10.61 points** (finding); powered holdout prepared and bound, **not opened**; migration `0018` and 84 DB tests verified; Docker DB-restart passed, notification/WMS-ack `not_run` |
 
-**Verification:** Phase 6: `make verify-phase6` passed. Evidence: Ruff/format clean; mypy
+**Verification:** Phase 7 (partial): Ruff/format clean; mypy **133 files**; import-linter
+**6/6**; **23** phase7 tests and **1** phase7 chaos test pass; `make verify-replay` exit 0
+(`replay_equal=true`, sequential vs 2-worker pool); Alembic offline SQL generation for
+`0017 -> 0018` exits 0; smoke campaign completed two
+calibration cells with selected arm `innate_only`, pooled precision **0.7619**
+(0.5417–0.9536) and recall **1.000**. DB invariants verified: **84 DB tests pass at head
+`0018`**, including the three Phase 7 recovery tests. Powered holdout prepared: 6 datasets,
+320 eligible injection episodes each, 40 per archetype; bound protocol hash
+`a2bbb17deb1a435e571748fcca09e03161ee805bc6d7fc40694702f2349f2d43`. The full
+calibration/self/shift campaign completed **14/14 cells** with selected arm `innate_only`,
+calibrator `ab025d0717ee6fbf0e1b27141936bba81777ac60211f710498b3b1bf72d9bc6c`, calibration
+precision **0.6785** (0.6596–0.6972) and recall **0.8475** (0.8292–0.8654); profile-B
+precision drop **10.61 points** is a published finding. Docker DB-restart drill passed;
+notification/WMS-ack drills `not_run`. Not run: `make migrate-check`, `make verify-phase7`,
+holdout unseal/evaluation, Compose probes beyond the running stack, projection rebuild and
+learning holdout. Migration head is `0018` in both the repository and the Compose database.
+Phase 6: `make verify-phase6` passed. Evidence: Ruff/format clean; mypy
 **123 files**; import-linter **6/6**; **166** unit, 10 property, 34 contract, 9 golden, 25 API,
 33 learning, 2 learning-perf, 30 triage, 44 eval, 2 recovery, 3 perf, **81 DB**, 4 security;
 secret scan clean and `pip-audit` no known vulnerabilities; `migrate-check` reached head
@@ -112,25 +129,33 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
 | 4 — Detection | ✅ Verified, signed off 2026-12-08 — innate rules including expiry/shrink signals, features, baseline, zoo, calibration, tournament, hash-addressed artifacts, case persistence, task context, migrations `0014`/`0015`; 69 DB tests and live Compose read models pass |
 | 5 — Triage and control | ✅ Verified, signed off 2026-12-08 — case lifecycle, capacity plans, approvals, control saga, audit, shadow mode, migration `0016`; 75 DB tests, `make verify-phase5` and the Compose stack pass |
 | 6 — Learning | ✅ Verified, signed off 2026-12-08 — `make verify-phase6`, 81 DB tests at `0017`, `immune:phase6` healthy with learning and audit probes passing |
-| 7 — Evaluation at scale | ⬜ Not started |
+| 7 — Evaluation at scale | 🟡 Core implemented, gate pending — protocol, campaign, statistics, OOF calibration, holdout guard, recovery `0018`, replay; full campaign/holdout/Docker drills not run |
 | 8 — Product and pilot readiness | ⬜ Not started |
 
 ## Next
 
-1. Start Phase 7 pre-registration: freeze the protocol, metrics, thresholds, power analysis,
-   minimum episode count and the detection-holdout unseal ADR. Keep the detection holdout
-   sealed until that record exists with the frozen config hash.
-2. Decide whether to open the pre-registered learning holdout. The protocol is signed off, but
+1. Migration `0018` is applied and **84 DB tests pass**; run `make migrate-check` to
+   complete the empty-database migration evidence.
+2. The calibration campaign is complete and the arm/calibrator are frozen. Sign
+   `DETECTION_UNSEAL.json` for all six powered-holdout datasets (with owner approval), then
+   run the holdout once. Do not unseal without both sign-off roles.
+3. Run the full ten-seed `make eval-scale`, freeze the selected arm/calibrator and publish
+   the shift, ablation, learning and triage reports with every gate.
+4. Run the Docker chaos drills and the PostgreSQL archive/restore/retention/projection-rebuild
+   drills; record `not_run` where the daemon or database is absent.
+5. Measure the full reference workload and record the ≤600 s outcome or a finding.
+6. Decide whether to open the pre-registered learning holdout. The protocol is signed off, but
    opening it still requires a separate decision and a signed access record.
-3. Enable branch protection for the required checks (`lint`, `typecheck`, `unit`, `property`,
+7. Enable branch protection for the required checks (`lint`, `typecheck`, `unit`, `property`,
    `contract`, `golden`, `db`, `eval`, `eval-perf`, `detection`, `detection-perf`, `triage`,
-   `triage-perf`, `learning`, `learning-perf`, `recovery`, `perf`, `compose`, `security`).
-4. Decide whether to add an all-truth physical/observed lot-expiry ledger beyond the current
+   `triage-perf`, `learning`, `learning-perf`, `recovery`, `perf`, `phase7`, `replay`,
+   `compose`, `security`).
+8. Decide whether to add an all-truth physical/observed lot-expiry ledger beyond the current
    injection truth parameters and observable corrected-expiry event; the all-truth divergence
    sweep still reconstructs quantity and negative-available differences only.
-5. Wire a production WMS source into `JsonTaskContext` (the adapter and CLI path are shipped;
+9. Wire a production WMS source into `JsonTaskContext` (the adapter and CLI path are shipped;
    the simulator demo remains degraded unless a context file is supplied).
-6. Re-run `make verify-phase4` after the final four changes if a single-target record is
+10. Re-run `make verify-phase4` after the final four changes if a single-target record is
    required (the affected suites currently pass directly).
 
 ## Known limitations
@@ -148,8 +173,19 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
 - The demo audit frame is derived from detected case geography; the IPW estimator is tested on a
   known population, but production must use the eligible-location frame.
 - Checkpoints run in the existing worker process and promote scalar-threshold candidates only.
-  A dedicated learning worker, online audit scheduler and clonal/V-detector evolution are
-  Phase 7/8 work.
+  ADR-0030 keeps that arrangement for Phase 7 and defers the measured learning-worker
+  decision; the online audit scheduler and clonal/V-detector evolution remain research or
+  Phase 8 work.
+- Phase 7 core code is implemented but the gate is not met: the full ten-seed campaign, the
+  holdout unseal/evaluation, `make migrate-check`, `make verify-phase7`, Compose probes,
+  notification/WMS-ack drills, projection rebuild, archive/retention on PostgreSQL and the
+  reference-workload timing have not run here. The powered holdout is prepared and bound;
+  migration `0018` is applied and 84 DB tests pass at head `0018`; Docker DB-restart passed.
+  The report marks the remaining items `not_run`.
+- The Phase 7 smoke campaign is a negative primary finding (precision 0.7619 < 0.80) and is
+  not gate evidence. Calibration Brier is not yet wired into the pooled gate, so that gate is
+  `not_run` rather than inferred. Projection rebuild and the literal kill-between-snapshot-
+  and-cursor drill still need PostgreSQL/Docker execution.
 - OIDC, TLS, secret manager, backup/PITR and external audit anchoring are pilot work.
 - The Compose control writer uses the deterministic WMS stub; real WMS credentials and an HTTP
   adapter are Phase 8 work. The UI is minimal and API-driven.
@@ -199,14 +235,175 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
 
 ## Blocked
 
-- The learning holdout remains sealed. The protocol is signed off, but opening the holdout
-  still requires a separate decision and a signed access record; the detection holdout remains
-  sealed until Phase 7.
+- The powered detection holdout is sealed and bound but **not opened**. Unsealing requires
+  `evaluation_owner` and `project_owner` sign-off and the six `DETECTION_UNSEAL.json` records.
+- The learning holdout remains sealed. The protocol is signed off, but opening it still
+  requires a separate decision and a signed access record.
 - Real-WMS assisted writes are intentionally disabled by ADR-0022 until Phase 8.
 - The Phase 4 detection counters stay zero until a detection run is persisted with
   `--database-url`.
+- Migration `0018` is applied in the Compose PostgreSQL and **84 DB tests pass** at head
+  `0018`. `make migrate-check` and the empty-database migration evidence are still pending.
+  Docker-only restart, notification-loss and WMS-ack-loss drills are `not_run`.
 
 ## Change log
+
+### 2026-12-08 — Project OpenCode config for agent permissions
+
+- Added `opencode.json` with the project-level OpenCode permission block
+  (`bash: allow`, `edit: allow`) requested by the user.
+- **Checks:** `python3 -m json.tool opencode.json` confirms valid JSON; no code tests
+  affected.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-08 — Phase 7 calibration/self/shift campaign complete
+
+- The bound campaign `campaign-7d5fe8538fdc54ce` (protocol `a2bbb17…`, code `4af5a92`)
+  completed **14/14 scoring cells** with two workers and resume: self baseline, ten
+  calibration seeds, three profile-B shift seeds. No cell failed.
+- Selected arm: **`innate_only`**. Frozen calibrator:
+  `ab025d0717ee6fbf0e1b27141936bba81777ac60211f710498b3b1bf72d9bc6c`; baseline:
+  `5083c10d5802824d6f772008a68fd6e14f0c0858821b5473f4cd6ddf94c05d87`.
+- Calibration pooled result: precision **0.678452** (two-level cluster 95%
+  **0.659611–0.697185**), recall **0.847500** (**0.829167–0.865417**), 2034 TP, 0 FP,
+  366 FN, 964 unresolved, 2400 injection episodes and 2998 eligible cases. Precision design
+  effect **1.000334**, ESS **2997**; recall design effect **1.000417**, ESS **2399**;
+  Brier **0.241368**; median latency 0 h, p90 1 h.
+- Shift: profile-B precision **0.572308**, recall **0.775000**; precision drop
+  **0.106145** exceeds the pre-registered 0.10 limit and is recorded as a **finding**;
+  recall drop 0.0725 is within the 0.15 limit.
+- Gates: primary precision **fail** on calibration (0.678 < 0.80), recall **pass**,
+  latency **pass**, design effect **pass**, distribution shift **finding**, negative
+  controls **pass**, safety/truth isolation **pass**; calibration Brier, count efficiency,
+  ablations, learning scale, chaos, recovery, performance and reproducibility remain
+  `not_run` (replay is verified separately).
+- The powered holdout remains **sealed and unopened**; the six `DETECTION_UNSEAL.json`
+  records and the holdout campaign are still pending owner sign-off.
+- **Checks:** campaign 14/14 completed; `pooled.json`/`gates.json` written; no code change in
+  this turn. The 15-minute watcher was deleted.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-08 — Phase 7 campaign code-version guard and worker targets
+
+- Fixed a holdout workflow defect: campaign tasks could generate datasets with the default
+  code version `dev` while the sealed holdout was prepared and bound with `4af5a92`. The
+  holdout task then could never match its sealed dataset and could run for hours before
+  failing the unseal check.
+- `CampaignSpec.code` now defaults to the bound `holdout.code_version` when the protocol
+  identity is bound. `CampaignSpec` refuses `--holdout` early if the requested code version
+  does not reproduce the bound dataset IDs, or if any bound dataset directory is missing.
+  `ScoringTask.expected_dataset_id` checks the generated holdout dataset identity at run time.
+- `make eval-scale` and `make eval-holdout` now pass `--workers $(P7_WORKERS)` and `--resume`;
+  `P7_WORKERS` defaults to 1 and can be set by the operator.
+- **Checks:** Ruff/format clean; mypy **133 files**; **23** phase7 tests and **1** phase7
+  chaos test pass (three new campaign tests: bound code version, missing bound datasets and
+  code-version mismatch); unit suite **189 passed**.
+- **Not run:** full campaign, holdout unseal/evaluation, `make verify-phase7`, notification/
+  WMS-ack drills and projection rebuild.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-08 — Powered holdout prepared and bound; Docker DB restart drill
+
+- `immune-eval holdout-prepare` completed: six detection-holdout datasets (seeds `2027`,
+  `2031`, `2032` × profile A/B), **320 eligible injection episodes each**, **40 per
+  archetype**, 320 injections per dataset. `holdout_power.json` reports `passes: true` and
+  the old two-day slice remains sealed.
+- `immune-eval holdout-bind` wrote the six dataset IDs, manifest hashes, truth hashes, split
+  config hash and code version `4af5a92` into `configs/eval/phase7_protocol.v1.yaml`. The
+  bound protocol hash is
+  `a2bbb17deb1a435e571748fcca09e03161ee805bc6d7fc40694702f2349f2d43` (pre-bind hash was
+  `84b99e43…`). Identity binding changed the protocol hash as expected before unseal.
+- `make phase7-chaos` rebuilt `immune:phase7` (209 s) and all Compose services became
+  healthy. The PostgreSQL restart drill passed; notification-loss and WMS-ack-loss drills
+  remain `not_run`; the chaotic script output is `status: partial`.
+- An attempted holdout campaign without a `DETECTION_UNSEAL.json` was interrupted after
+  several hours. It was running the full calibration/self/holdout matrix with the default
+  one worker; no holdout metric was produced. The unseal command must use the real dataset
+  paths and frozen artifact hashes, not placeholders.
+- **Checks:** holdout power `passes: true`; bind output has six identities and the new
+  protocol hash; `make phase7-chaos` exit 0 with the partial result above. `make verify-phase7`
+  and the full campaign were not run.
+- **No code change in this turn**; documentation/status only. No commit made.
+
+### 2026-12-08 — Phase 7 database invariants verified
+
+- The user environment applied migration `0018` to the Compose PostgreSQL
+  (`postgresql+psycopg://immune@127.0.0.1:55432/immune`) and ran `make test-db-invariants`.
+  Result: **84 passed**, including `tests/integration/db/test_phase7_recovery.py` (3 tests),
+  `test_phase6_learning.py` (head updated to `0018`), the grant matrix, dead-letter terminal
+  updates and the append-only recovery ledger.
+- Confirmed the database is healthy and reachable at `127.0.0.1:55432`; the local throwaway
+  cluster `/tmp/opencode/immune-pg` does not exist, so this is the Compose PostgreSQL path.
+- `IMMUNE_TEST_DATABASE_URL` was pointed at the same migrated database for this run.
+- **Still pending:** `make migrate-check` (empty-database migration evidence),
+  `make verify-phase7`, Compose service probes beyond PostgreSQL, Docker chaos and the
+  powered holdout. The detection and learning holdouts remain sealed.
+- **No code change in this turn**; documentation/status only. No commit made.
+
+### 2026-12-08 — Phase 7 core implementation
+
+- Added the frozen protocol and campaign matrix (`configs/eval/phase7_protocol.v1.yaml`,
+  `phase7_campaign.v1.yaml`, `phase7_campaign_smoke.v1.yaml`) and powered/chaos scenario
+  configs (`eval_calibration_powered`, `eval_self_powered`,
+  `eval_detection_holdout_powered`, `eval_reference_120d`, `profile-chaos.v1`).
+- Added `immune/eval/protocol.py` (validation, protocol/matrix hashing, holdout identity),
+  `immune/eval/campaign.py` (deterministic cell IDs, spawn process pool, resume, per-cell
+  manifests, power check, identity binding, campaign manifest), `immune/eval/oof.py`
+  (five folds of two calibration seeds, frozen final calibrator), `immune/eval/pooled.py`
+  (pooled counts, Wilson and two-level cluster intervals, design effect/ESS, Holm gates and
+  pooled report writers), and extended `immune/eval/stats.py`.
+- Split scoring from calibration in `immune/eval/detection.py` (`score_detection`,
+  `evaluate_arm_results`, optional frozen baseline) without changing the Phase 4 wrapper
+  behaviour or golden hashes. Added `open_detection_holdout` and one-way access logging in
+  `immune/eval/splits.py`; harness and scoring keep the default refusal and allow a read only
+  under a matching unseal record.
+- Added migration `0018` (dead-letter `replay_attempts`/`last_replay_at`/`resolution_code`,
+  append-only `ops.recovery_drill`, terminal-only update and no-delete triggers, least-
+  privilege grants), `immune/domain/recovery.py`, `immune/application/recovery.py`,
+  in-memory/PostgreSQL recovery repositories, `immune/adapters/db/archive.py`
+  (archive/restore/retention) and the `immune-maintenance` CLI.
+- Added `immune-eval campaign|holdout-prepare|holdout-bind|holdout-unseal|holdout-status`,
+  `scripts/verify_replay.py`, `scripts/phase7_chaos.sh`, Make targets `test-phase7`,
+  `test-phase7-chaos`, `eval-scale`, `eval-scale-smoke`, `eval-holdout`, `verify-replay`,
+  `verify-phase7`, and marker `phase7`/`phase7_chaos`/`replay`.
+- Added ADR-0027..0030, `docs/evaluation-at-scale.md`, `docs/phases/phase-7-report.md`,
+  evaluation/power/determinism/runbook/README/implementation-plan/status-report updates.
+- **Checks:** Ruff/format clean; mypy **133 files**; import-linter 6/6; **23** phase7 tests
+  and **1** phase7 chaos test pass; `scripts/verify_replay.py` exit 0
+  (`replay_equal=true`, sequential vs 2-worker pool); smoke campaign completed two
+  calibration cells, selected `innate_only`, pooled precision **0.7619** (0.5417–0.9536),
+  recall **1.000**, design effect 1.05, ESS 20.0, random/shuffled/detector-free controls did
+  not beat the real result; `test_docs.py` **2 passed**.
+- **Not run:** PostgreSQL `0018` migration/DB tests, `make migrate-check`,
+  `make verify-phase7`, Compose, Docker chaos, full ten-seed campaign, powered holdout
+  generation/unseal/evaluation, projection rebuild, archive/retention on PostgreSQL and the
+  reference-workload timing. The detection and learning holdouts remain sealed.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-08 — Phase 7 implementation plan
+
+- Added `docs/phases/phase-7-evaluation-at-scale.md` (Version 1.0, **Planned**): the execution
+  baseline for pre-registration and the one-time detection-holdout unseal, powered holdout and
+  campaign datasets, process-pool campaign orchestration, pooled Wilson/two-level
+  cluster-bootstrap statistics with design effect and effective sample size, out-of-fold
+  calibration and a frozen tournament arm, distribution shift and held-out variants, negative
+  controls, ablations, learning/triage scale, stress and chaos, archive/retention/DLQ
+  replay/projection rebuild, performance toward the <10-minute reference workload, run
+  manifest and replay verification, migration `0018`, tests, ADRs and the Phase 7 gate.
+- The plan records fifteen decisions to confirm before implementation, including the powered
+  holdout identity, campaign budget, recall-gate rule, primary interval, multiplicity, unseal
+  authority, learning-holdout decision, learning-worker decision, archive/DLQ/rebuild
+  semantics, the `0018` grant change, the lot-expiry ledger deferral, the performance target
+  and Docker-only drills.
+- Linked the plan from `docs/implementation-plan.md`, `README.md` and `docs/status-report.md`;
+  updated the Phase 7 overview/status/next list in this file. The detection and learning
+  holdouts remain sealed.
+- Documentation only; no source, test, migration, contract, schema, fixture or configuration
+  change. Migration head remains `0017`; no Phase 7 campaign has run.
+- **Checks:** relative-link audit over the changed documents found no missing links;
+  `pytest tests/integration/contract/test_docs.py -q` passed **2 tests**; `git diff --check`
+  clean. Code suites were not rerun because no code changed.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
 
 ### 2026-12-08 — Phase 6 committed
 

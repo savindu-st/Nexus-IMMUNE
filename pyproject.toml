@@ -46,6 +46,7 @@ dev = [
 immune-api = "immune.adapters.api.main:run"
 immune-demo = "immune.adapters.demo:main"
 immune-eval = "immune.eval.cli:main"
+immune-maintenance = "immune.workers.maintenance:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/immune"]
@@ -119,6 +120,9 @@ markers = [
   "triage: Phase 5 triage and control tests",
   "learning: Phase 6 learning tests",
   "learning_perf: Phase 6 learning performance tests",
+  "phase7: Phase 7 evaluation-at-scale, recovery and holdout tests",
+  "phase7_chaos: Phase 7 stress and chaos tests",
+  "replay: Phase 7 replay-verification tests",
 ]
 filterwarnings = [
   "error::DeprecationWarning:immune.*",

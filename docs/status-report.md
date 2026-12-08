@@ -2,7 +2,7 @@
 
 **Audience:** anyone new to the project
 **Snapshot:** 8 December 2026
-**Status:** Phases 0–6 are complete and verified (7 of 9 phases). Phase 7 has not started.
+**Status:** Phases 0–6 are complete and verified. Phase 7's core implementation is in the tree; the full campaign, powered holdout and Docker-only drills are not run. See [`docs/phases/phase-7-report.md`](phases/phase-7-report.md).
 **Live source of truth:** [`progress.md`](../progress.md) — this report is a readable snapshot.
 
 ---
@@ -23,8 +23,9 @@ warehouse events  ->  digital twin  ->  detection  ->  case + evidence
                           learning  <-  approved action  <-  human + triage
 ```
 
-Seven of the nine planned phases are done. The remaining work is to **prove the system at full
-evaluation scale** (Phase 7), then make it **demo- and pilot-ready** (Phase 8).
+Seven of the nine planned phases are verified. Phase 7's core implementation is in the tree,
+but its full campaign, powered holdout and Docker-only drills have not run; then the work is to
+make the system **demo- and pilot-ready** (Phase 8).
 
 ---
 
@@ -78,7 +79,7 @@ approval**, and only the control writer is allowed to send it to the warehouse s
 | **4** | Detection | ✅ Complete · signed off 2026-12-08 | Innate rules, feature pipeline, hierarchical baseline, detector zoo, calibration, tournament, evidence cards, artifact registry, alarms API/UI |
 | **5** | Triage and control | ✅ Complete · signed off 2026-12-08 | Case lifecycle, severity/cost policy, shift capacity plans, immutable approvals, control-writer saga, audit verification, shadow/assisted modes |
 | **6** | Learning | ✅ Complete · signed off 2026-12-08 | Outcome-only labels, fitness/credit, signature memory, checkpoint promotion/rollback/retirement, random audits with IPW, learning API/UI/report |
-| **7** | Evaluation at scale | ⬜ Not started | Large pre-registered evaluation, distribution shift, ablations, chaos/stress, archive restore, DLQ replay, reports with confidence intervals |
+| **7** | Evaluation at scale | 🟡 Core implemented — full campaign/holdout/Docker drills pending | Large pre-registered evaluation, distribution shift, ablations, chaos/stress, archive restore, DLQ replay, reports with confidence intervals |
 | **8** | Product and pilot readiness | ⬜ Not started | Complete UI/API, real WMS adapter, OIDC/TLS/secrets/backup, one-command demo, runbooks and drills, pilot package |
 
 Every completed phase has a written report under [`docs/phases/`](phases/) and, where a design
@@ -186,13 +187,13 @@ These are enforced in code, contracts and the database — not just documentatio
 1. **Phase 4–6 documents are signed off (2026-12-08).** The Phase 4/5/6 reports, ADR-0017 to
    ADR-0026, `docs/detection.md`, `docs/triage.md` and `docs/learning.md` have been reviewed and
    signed off. The detection and learning holdouts remain sealed.
-2. **Phase 6 is committed.** Phases 0–6 are committed on `dev` at `661ca9e`; the working tree
-   is clean and nothing has been pushed.
+2. **Phase 6 is committed.** Phases 0–6 are committed on `dev` at `661ca9e`. Phase 7 core
+   implementation is uncommitted on top of `4af5a92`, and nothing has been pushed.
 3. **Enable branch protection.** The CI workflow defines the required jobs
    (`lint`, `typecheck`, `unit`, `property`, `contract`, `golden`, `db`, `eval`, `eval-perf`,
    `detection`, `detection-perf`, `triage`, `triage-perf`, `learning`, `learning-perf`,
-   `recovery`, `perf`, `compose`, `security`). The GitHub-hosted run and branch protection still
-   need to be recorded.
+   `recovery`, `perf`, `phase7`, `replay`, `compose`, `security`). The GitHub-hosted run and
+   branch protection still need to be recorded.
 4. **Decide on the learning holdout.** Opening it requires the pre-registered protocol hash and a
    signed access record. The detection holdout must stay sealed until Phase 7.
 5. **Close or waive the Phase 2 recovery follow-ups.** The literal
@@ -201,10 +202,21 @@ These are enforced in code, contracts and the database — not just documentatio
 6. **Decide on the full lot-expiry ledger.** Expiry and shrink currently use injection truth
    parameters plus observable signals; a full physical/observed lot-expiry ledger is still a
    Phase 7/8 decision.
+7. **Execute the Phase 7 gate.** The plan is
+   [`docs/phases/phase-7-evaluation-at-scale.md`](phases/phase-7-evaluation-at-scale.md); the
+   implementation evidence and `not_run` items are in
+   [`docs/phases/phase-7-report.md`](phases/phase-7-report.md). Apply migration `0018`, generate
+   and sign the powered holdout, run the full campaign and publish every gate.
 
 ### 7.2 Phase 7 — Evaluation at scale
 
-This is the next build phase. Its job is to produce defensible evidence, not new demo features.
+This is the current build phase. Its job is to produce defensible evidence, not new demo
+features. The execution baseline is
+[`docs/phases/phase-7-evaluation-at-scale.md`](phases/phase-7-evaluation-at-scale.md); the
+implementation evidence and `not_run` items are in
+[`docs/phases/phase-7-report.md`](phases/phase-7-report.md). Core code, migration `0018`,
+tests and the reduced campaign are implemented; the full ten-seed campaign, powered holdout
+unseal and Docker-only drills remain.
 
 - **Pre-register the evaluation** — freeze protocol, metrics, thresholds, power analysis,
   minimum episode count, design effect, tournament multiplicity and distribution-shift limits
