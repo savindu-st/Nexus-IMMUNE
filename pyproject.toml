@@ -116,6 +116,9 @@ markers = [
   "eval_perf: Phase 3 evaluation performance tests",
   "detection: Phase 4 detection tests",
   "detection_perf: Phase 4 detection performance tests",
+  "triage: Phase 5 triage and control tests",
+  "learning: Phase 6 learning tests",
+  "learning_perf: Phase 6 learning performance tests",
 ]
 filterwarnings = [
   "error::DeprecationWarning:immune.*",

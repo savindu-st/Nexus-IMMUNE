@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -158,6 +158,8 @@ class TriageService:
         cost_policy: CostPolicy,
         control_policy: ControlPolicy,
         valuation_policy: ValuationPolicy,
+        memory_lookup: Callable[[CaseRecord, EvidenceCard, str], Any] | None = None,
+        outcome_hook: Callable[[CaseOutcomeRecord], Any] | None = None,
     ) -> None:
         self._cases = case_repository
         self._triage = triage_repository
@@ -168,6 +170,8 @@ class TriageService:
         self._cost_policy = cost_policy
         self._control_policy = control_policy
         self._valuation = valuation_policy
+        self._memory_lookup = memory_lookup
+        self._outcome_hook = outcome_hook
 
     # ------------------------------------------------------------------
     # Audit / events
@@ -274,6 +278,7 @@ class TriageService:
 
         candidates: list[tuple[CaseRecord, EvidenceCard, TriageDecision, int, int, bool]] = []
         suppressed_rows: list[tuple[CaseRecord, EvidenceCard, TriageReason]] = []
+        memory_apps: dict[UUID, Any] = {}
         for case in sorted(cases, key=lambda row: str(row.case_id)):
             if case.created_at is not None and case.created_at > barrier:
                 continue
@@ -288,6 +293,10 @@ class TriageService:
             if case.suppression_expires_at is not None and at < case.suppression_expires_at:
                 suppressed_rows.append((case, evidence, TriageReason.COOLDOWN))
                 continue
+            if self._memory_lookup is not None:
+                application = self._memory_lookup(case, evidence, window.shift_id)
+                if application is not None:
+                    memory_apps[case.case_id] = application
             qty = evidence.qty if evidence.qty > 0 else Decimal("1")
             value = self._valuation.value_at_risk_cents(gtin=evidence.gtin, family=family, qty=qty)
             robust = evidence.detector_score or Decimal("0")
@@ -405,6 +414,9 @@ class TriageService:
             assert decision.chosen is not None
             adjusted = decision.chosen.benefit_cents + boost
             priority = self._priority(decision, minutes, boost)
+            memory_hits, uplift, prefill_action, prefill_level = self._memory_fields(
+                memory_apps.get(case.case_id)
+            )
             items.append(
                 PlanItem(
                     case_id=case.case_id,
@@ -416,7 +428,7 @@ class TriageService:
                     minutes=minutes,
                     action=decision.chosen.action,
                     reason=decision.reason,
-                    severity=decision.severity,
+                    severity=decision.severity + uplift,
                     probability=decision.probability,
                     value_at_risk_cents=decision.value_at_risk_cents,
                     cost_none_cents=decision.cost_none_cents,
@@ -425,6 +437,10 @@ class TriageService:
                     near_tie=decision.near_tie,
                     capacity_overrun=overrun,
                     alternatives=decision.alternatives,
+                    memory_hits=memory_hits,
+                    severity_uplift=uplift,
+                    prefill_action=prefill_action,
+                    prefill_level=prefill_level,
                 )
             )
         for case, _evidence, reason in suppressed_rows:
@@ -472,7 +488,8 @@ class TriageService:
                     minutes=minutes,
                     action=action,
                     reason=reason,
-                    severity=decision.severity,
+                    severity=decision.severity
+                    + self._memory_fields(memory_apps.get(case.case_id))[1],
                     probability=decision.probability,
                     value_at_risk_cents=decision.value_at_risk_cents,
                     cost_none_cents=decision.cost_none_cents,
@@ -482,6 +499,10 @@ class TriageService:
                     expires_at=expires_at,
                     near_tie=decision.near_tie,
                     alternatives=decision.alternatives,
+                    memory_hits=self._memory_fields(memory_apps.get(case.case_id))[0],
+                    severity_uplift=self._memory_fields(memory_apps.get(case.case_id))[1],
+                    prefill_action=self._memory_fields(memory_apps.get(case.case_id))[2],
+                    prefill_level=self._memory_fields(memory_apps.get(case.case_id))[3],
                 )
             )
 
@@ -549,6 +570,19 @@ class TriageService:
             return Decimal("0")
         value = Decimal(decision.chosen.benefit_cents + boost) / Decimal(minutes)
         return value.quantize(Decimal("0.000001"))
+
+    @staticmethod
+    def _memory_fields(
+        application: Any,
+    ) -> tuple[int, Decimal, TriageAction | None, TriageLevel | None]:
+        if application is None:
+            return 0, Decimal("0"), None, None
+        return (
+            int(application.hits),
+            Decimal(application.severity_uplift),
+            TriageAction(str(application.prefill_action)),
+            TriageLevel(str(application.prefill_level)),
+        )
 
     def _apply_plan_to_cases(self, plan: TriagePlan, *, at: datetime) -> None:
         by_case = {item.case_id: item for item in plan.items}
@@ -946,6 +980,8 @@ class TriageService:
             approval_id=case.approval_ref,
         )
         self._triage.save_outcome(record)
+        if self._outcome_hook is not None:
+            self._outcome_hook(record)
         for task in self._triage.list_tasks(case.case_id):
             if task.status not in {
                 TaskStatus.DONE,

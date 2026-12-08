@@ -29,6 +29,10 @@ syntax.
 | [ADR-0020](0020-capacity-triage.md) | Capacity-constrained triage, guardrails and plan hash scope | Accepted |
 | [ADR-0021](0021-approval-control-saga.md) | Approval workflow and control-writer saga | Accepted |
 | [ADR-0022](0022-assisted-mode-go-no-go.md) | Assisted-mode go/no-go: stub GO, real-WMS NO-GO | Accepted |
+| [ADR-0023](0023-learning-labels-and-boundary.md) | Learning labels, mode boundary and truth isolation | Accepted |
+| [ADR-0024](0024-fitness-and-signature-memory.md) | Fitness, attribution and signature memory | Accepted |
+| [ADR-0025](0025-learning-checkpoints-and-promotion.md) | Learning checkpoints, promotion, rollback and retirement | Accepted |
+| [ADR-0026](0026-random-audits-and-ipw.md) | Risk-stratified random audits and IPW | Accepted |
 
 New decisions are added as ADR-0023 onward and linked from this index. A superseded ADR keeps
 its file and gains a supersession note; it is never rewritten.

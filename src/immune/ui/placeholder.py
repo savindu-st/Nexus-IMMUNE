@@ -64,6 +64,94 @@ def _badge(provisional: bool) -> str:
     return '<span class="badge final">final</span>'
 
 
+def render_learning(report: dict[str, Any]) -> str:
+    mode = html.escape(str(report.get("mode") or "frozen"))
+    mode_class = "final" if mode == "learning" else "provisional"
+    rows = "".join(
+        "<tr>"
+        f"<td><code>{html.escape(str(row.get('family') or ''))}</code></td>"
+        f"<td>{html.escape(str(row.get('artifact_id') or '')[:12])}</td>"
+        f"<td>{html.escape(str(row.get('tp') or 0))}</td>"
+        f"<td>{html.escape(str(row.get('fp') or 0))}</td>"
+        f"<td>{html.escape(str(row.get('excluded') or 0))}</td>"
+        f"<td>{html.escape(str(row.get('fitness') or ''))}</td>"
+        f"<td>{html.escape(str(row.get('cost_fitness') or ''))}</td>"
+        "</tr>"
+        for row in report.get("fitness", [])
+    )
+    fitness = (
+        "<h2>Fitness</h2><table><thead><tr><th>Family</th><th>Artifact</th><th>TP</th>"
+        "<th>FP</th><th>Excluded</th><th>Count fitness</th><th>Cost fitness</th></tr>"
+        "</thead><tbody>" + rows + "</tbody></table>"
+        if rows
+        else "<h2>Fitness</h2><p>No labels applied yet.</p>"
+    )
+    memory_rows = "".join(
+        "<tr>"
+        f"<td><code>{html.escape(str(row.get('archetype_family') or ''))}</code></td>"
+        f"<td>{html.escape(str(row.get('detector_family') or ''))}</td>"
+        f"<td>{html.escape(str(row.get('zone_key') or ''))}</td>"
+        f"<td>{html.escape(str(row.get('hit_count') or 0))}</td>"
+        f"<td>{html.escape(str(row.get('severity_uplift') or '0'))}</td>"
+        f"<td>{html.escape(str(row.get('prefill_action') or '—'))}</td>"
+        "</tr>"
+        for row in report.get("memory", [])
+    )
+    memory = (
+        "<h2>Signature memory</h2><table><thead><tr><th>Archetype</th><th>Detector</th>"
+        "<th>Zone</th><th>Hits</th><th>Uplift</th><th>Prefill</th></tr></thead><tbody>"
+        + memory_rows
+        + "</tbody></table>"
+        if memory_rows
+        else "<h2>Signature memory</h2><p>No recurrence recorded.</p>"
+    )
+    checkpoint_rows = "".join(
+        "<tr>"
+        f"<td><code>{html.escape(str(row.get('checkpoint_id') or '')[:8])}</code></td>"
+        f"<td>{html.escape(str(row.get('simulated_day') or ''))}</td>"
+        f"<td>{html.escape(str(row.get('status') or ''))}</td>"
+        f"<td>{html.escape(str(row.get('candidates_evaluated') or 0))}</td>"
+        f"<td>{html.escape(str((row.get('summary') or {}).get('promoted') or []))}</td>"
+        "</tr>"
+        for row in report.get("checkpoints", [])
+    )
+    checkpoints = (
+        "<h2>Checkpoints</h2><table><thead><tr><th>Checkpoint</th><th>Day</th>"
+        "<th>Status</th><th>Candidates</th><th>Promoted</th></tr></thead><tbody>"
+        + checkpoint_rows
+        + "</tbody></table>"
+        if checkpoint_rows
+        else "<h2>Checkpoints</h2><p>No checkpoint crossed yet.</p>"
+    )
+    censoring = report.get("censoring") or {}
+    audit = report.get("audit") or {}
+    ipw = audit.get("ipw") or {}
+    coverage = audit.get("coverage") or {}
+    return (
+        f'<p><a href="/">← Cases</a> · <span class="badge {mode_class}">mode: {mode}</span></p>'
+        f"<p>Policy <code>{html.escape(str(report.get('policy_version') or ''))}</code> · "
+        f"config hash <code>{html.escape(str(report.get('config_hash') or '')[:16])}</code></p>"
+        + fitness
+        + memory
+        + checkpoints
+        + "<h2>Labels and censoring</h2>"
+        + f"<p>Open cases: {html.escape(str(censoring.get('open_cases', 0)))} · "
+        + f"censored: {html.escape(str(censoring.get('censored', 0)))} · "
+        + f"labelled credits: {html.escape(str(censoring.get('labelled', 0)))}</p>"
+        + "<h2>Random audits</h2>"
+        + (
+            f"<p>Planned {html.escape(str(coverage.get('planned', 0)))} · "
+            f"completed {html.escape(str(coverage.get('completed', 0)))} · "
+            f"coverage {html.escape(str(coverage.get('coverage')))} · "
+            f"IPW recall {html.escape(str(ipw.get('recall')))} "
+            f"[{html.escape(str(ipw.get('recall_lower')))}-"
+            f"{html.escape(str(ipw.get('recall_upper')))}]</p>"
+            if audit
+            else "<p>No audit shift selected.</p>"
+        )
+    )
+
+
 def render_index(
     cases: list[dict[str, Any]],
     run_id: str,
@@ -156,7 +244,8 @@ def render_index(
     )
     return _page(
         "IMMUNE — Case queue",
-        f"<p>Run <code>{html.escape(run_id)}</code></p><h2>Case queue</h2>{table}"
+        f'<p>Run <code>{html.escape(run_id)}</code> · <a href="/learning">Learning</a></p>'
+        f"<h2>Case queue</h2>{table}"
         f"{plan_block}{approval_block}{alarm_block}{gap_block}",
     ).decode("utf-8")
 
@@ -330,6 +419,16 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "text/html; charset=utf-8")
             except URLError:
                 body = _not_found("The Query API is unavailable.")
+                self.send_response(503)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+        elif path == "/learning":
+            try:
+                report = _fetch_json(f"/v1/runs/{RUN_ID}/learning/report")
+                body = render_learning(report).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+            except (HTTPError, URLError):
+                body = _not_found("The learning read model is unavailable.")
                 self.send_response(503)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
         elif path == "/":

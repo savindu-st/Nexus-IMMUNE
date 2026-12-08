@@ -214,6 +214,34 @@ jobs:
       - run: uv sync --frozen
       - run: make test-triage-perf
 
+  learning:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.9"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: make test-learning
+      - run: make learning-eval
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase6-learning-reports
+          path: artifacts/reports/learning/
+
+  learning-perf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.9"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: make test-learning-perf
+
   db:
     runs-on: ubuntu-latest
     services:

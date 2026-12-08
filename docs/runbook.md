@@ -111,6 +111,25 @@ If an approval update/delete fails with `APPROVAL_IMMUTABLE`, a reservation reus
 `APPROVAL_HASH_MISMATCH` or `APPROVAL_EXPIRED`, the database safety chain is working. Never
 disable the trigger; create a new approval for a new action.
 
+## Phase 6 learning operations
+
+| Task | Command/endpoint | Notes |
+|---|---|---|
+| Mode | `configs/policy/learning.v1.yaml`; `IMMUNE_LEARNING_MODE` test override | Frozen is the default. Frozen does not read memory, run checkpoints or promote. |
+| Fitness | `GET /v1/runs/{run_id}/learning/fitness` | Count and cost fitness side by side; excluded outcomes are separate. |
+| Memory | `GET /v1/runs/{run_id}/learning/memory` | Operational keys only; no identity or free text. |
+| Checkpoints | `GET /v1/runs/{run_id}/learning/checkpoints` | Day boundary and watermark are required; a replay returns the same checkpoint. |
+| Rollback | `POST .../checkpoints/{id}/rollback` (manager, `Idempotency-Key`) | Pointer change only; the previous artifact is restored. |
+| Reinstate | `POST .../families/{family}/reinstate` (manager, `Idempotency-Key`) | Explicit reason; audit entry required. |
+| Audits | `GET /v1/runs/{run_id}/learning/audits`; `POST .../audits/{id}/label` (controller) | Recorded selection probability; audit labels never enter case precision. |
+| Report | `GET /v1/runs/{run_id}/learning/report`; `make learning-eval` | Publishes negative results unchanged. |
+| Truth rejection | `immune_learning_truth_labels_rejected_total` | Must stay zero. A non-zero value is an incident. |
+| Checkpoint failure | `immune_learning_checkpoints_total{status="failed"}` | Retry idempotently; never force a promotion. |
+
+If a learning write fails with `LEARNING_IMMUTABLE` or `LEARNING_VERSION`, a learning safety
+guard is working. Do not delete rows or disable triggers; create a new aggregate version through
+the service.
+
 ## Compose migration mismatch
 
 If `migrate` exits with `Can't locate revision identified by '0015'`, the persisted database

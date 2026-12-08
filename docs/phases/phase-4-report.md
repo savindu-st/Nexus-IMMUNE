@@ -1,6 +1,8 @@
 # Phase 4 — Detection: Implementation Report
 
 **Version 1.1 · 2026-12-07 · Status: Verified; Phase 4 follow-ups implemented**
+**Sign-off:** Project owner reviewed and signed off this report, ADR-0017/0018 and
+[`docs/detection.md`](../detection.md) on **2026-12-08**. The detection holdout remains sealed.
 
 This report records the Phase 4 implementation evidence. The plan
 [`phase-4-detection.md`](phase-4-detection.md) remains the work breakdown; ADR-0017/0018 and

@@ -48,3 +48,43 @@ def test_case_detail_renders_evidence_and_escapes_values() -> None:
     assert "a" * 64 in html
     assert "<script>alert(1)</script>" not in html
     assert "&lt;script&gt;" in html
+
+
+def test_learning_view_renders_fitness_memory_and_escapes_text() -> None:
+    from immune.ui.placeholder import render_learning
+
+    html = render_learning(
+        {
+            "run_id": "run-2026-01-05-a",
+            "mode": "learning",
+            "policy_version": "policy.learning.v1",
+            "config_hash": "a" * 64,
+            "fitness": [
+                {
+                    "family": "<script>alert(1)</script>",
+                    "artifact_id": "b" * 64,
+                    "tp": 2,
+                    "fp": 1,
+                    "excluded": 1,
+                    "fitness": "0.75",
+                    "cost_fitness": "0.7",
+                }
+            ],
+            "memory": [
+                {
+                    "archetype_family": "cold_chain",
+                    "detector_family": "innate",
+                    "zone_key": "ZONE-A",
+                    "hit_count": 3,
+                    "severity_uplift": "0.15",
+                    "prefill_action": "L2_count",
+                }
+            ],
+            "checkpoints": [],
+            "censoring": {"open_cases": 2, "censored": 1, "labelled": 4},
+        }
+    )
+    assert "learning" in html
+    assert "Signature memory" in html
+    assert "<script>alert(1)</script>" not in html
+    assert "&lt;script&gt;" in html

@@ -57,11 +57,80 @@ def main(argv: list[str] | None = None) -> int:
             _run_control_writer(run_id, logger, stop_event)
     if args.role == "simulator":
         logger.info("simulator_status", extra=dict(SimulatorStub().status()))
+    if (
+        args.role == "worker"
+        and run_id
+        and os.getenv("IMMUNE_DATABASE_URL")
+        and os.getenv("IMMUNE_LEARNING_MODE", "frozen").lower() == "learning"
+    ):
+        _run_learning_worker(run_id, logger, stop_event)
     while not stop:
         write_heartbeat(args.role)
         time.sleep(5)
     logger.info("worker_stopped", extra={"role": args.role})
     return 0
+
+
+def _run_learning_worker(run_id: str, logger: object, stop_event: threading.Event) -> None:
+    """Run day-boundary learning checkpoints in the existing worker process.
+
+    The worker reads the persisted global watermark; a checkpoint is considered only when the
+    watermark is past the boundary plus allowed lateness. Failures are logged and retried
+    idempotently on the next poll.
+    """
+    from datetime import datetime
+
+    from immune.adapters.clock.system import SystemClock
+    from immune.adapters.db.detection import PostgresDetectionAlarmRepository
+    from immune.adapters.db.engine import create_database_engine
+    from immune.adapters.db.learning import PostgresLearningRepository
+    from immune.adapters.db.repositories import PostgresCaseRepository
+    from immune.adapters.db.triage import PostgresAuditRepository, PostgresTriageRepository
+    from immune.adapters.db.twin import PostgresTwinRuntimeRepository
+    from immune.application.detection import ArtifactRegistry
+    from immune.application.learning import LearningService
+    from immune.application.learning_config import load_learning_policy_with_mode
+    from immune.application.triage_config import (
+        load_cost_policy,
+        load_triage_policy,
+        load_valuation_policy,
+    )
+    from immune.domain.learning import LearningMode
+
+    engine = create_database_engine(os.environ["IMMUNE_DATABASE_URL"])
+    clock = SystemClock()
+    try:
+        service = LearningService(
+            repository=PostgresLearningRepository(engine),
+            case_repository=PostgresCaseRepository(engine),
+            triage_repository=PostgresTriageRepository(engine),
+            audit_repository=PostgresAuditRepository(engine),
+            artifact_registry=ArtifactRegistry(PostgresDetectionAlarmRepository(engine)),
+            clock=clock,
+            policy=load_learning_policy_with_mode(LearningMode.LEARNING),
+            triage_policy=load_triage_policy(),
+            cost_policy=load_cost_policy(),
+            valuation_policy=load_valuation_policy(),
+            mode=LearningMode.LEARNING,
+        )
+        runtime = PostgresTwinRuntimeRepository(engine)
+        while not stop_event.is_set():
+            try:
+                state = runtime.load_run(run_id) or {}
+                raw = state.get("global_watermark")
+                watermark = datetime.fromisoformat(str(raw).replace("Z", "+00:00")) if raw else None
+                if watermark is not None:
+                    # Event time, not wall clock: the checkpoint boundary is simulated.
+                    service.plan_checkpoint(run_id, at=watermark, watermark=watermark)
+            except Exception:
+                logger.exception(  # type: ignore[attr-defined]
+                    "learning_checkpoint_poll_failed", extra={"run_id": run_id}
+                )
+            finally:
+                write_heartbeat("worker")
+            stop_event.wait(60)
+    finally:
+        engine.dispose()
 
 
 def _run_control_writer(run_id: str, logger: object, stop_event: threading.Event) -> None:

@@ -490,6 +490,15 @@ Evidence: [`docs/phases/phase-5-report.md`](phases/phase-5-report.md).
 
 # Phase 6 — Learning
 
+**Detailed execution plan:** [`docs/phases/phase-6-learning.md`](phases/phase-6-learning.md).
+
+**Implementation status:** Verified via `make verify-phase6`; migration head is `0017`. Case
+labels, fitness, signature memory, checkpoints, promotion/rollback/retirement, random audits/IPW,
+API/UI and the learning report exist. The gate includes **81 DB tests**; `immune:phase6` Compose
+is healthy at `0017` with passing learning/metrics/audit probes. The detection and learning
+holdouts remain sealed. See
+`docs/phases/phase-6-report.md`.
+
 **Goal.** Adapt detection and response safely from outcomes without leaking truth.
 
 **Depends on.** Phase 5 (case outcomes and approvals).

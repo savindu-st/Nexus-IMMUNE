@@ -322,3 +322,29 @@ def test_innate_alarm_evidence_has_detector_fields() -> None:
     assert card.calibrated_probability == Decimal("0.700000")
     assert card.feature_window_ids
     assert "detector" in card.canonical_dict_v2()
+
+
+def test_retired_family_is_skipped_by_the_alarm_writer() -> None:
+    events = [
+        _receipt(START),
+        _receipt(START + timedelta(minutes=2), serial="SER-1"),
+        _receipt(START + timedelta(minutes=4), gtin="02345678901234", serial="SER-1"),
+    ]
+    result = next(
+        row
+        for row in _results(_state(events), events)
+        if row.archetype_family == "duplicate_serial"
+    )
+    result = replace(result, calibrated_probability=Decimal("0.700000"))
+    alarm_repository = InMemoryDetectionAlarmRepository()
+    case_repository = InMemoryCaseRepository()
+    service = DetectionAlarmService(
+        alarm_repository,
+        case_repository,
+        FixedClock(START + timedelta(minutes=4)),
+        family_state_lookup=lambda run_id, family: "retired",
+    )
+    saved = service.record(run_id=RUN, result=result, raised_at=START + timedelta(minutes=4))
+    assert saved is None
+    assert alarm_repository.list_alarms(RUN) == ()
+    assert case_repository.list_cases(RUN) == ()

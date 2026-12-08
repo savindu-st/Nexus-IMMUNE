@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any, Protocol, runtime_checkable
@@ -37,6 +37,18 @@ from immune.domain.detection import (
 )
 from immune.domain.evaluation import Episode, Injection, PhysicalBalanceRow
 from immune.domain.events import ActionType, EventPayload
+from immune.domain.learning import (
+    AuditLabelRecord,
+    AuditSampleRecord,
+    CalibrationStat,
+    CandidateRecord,
+    CheckpointRecord,
+    CreditRecord,
+    FamilyStateRecord,
+    FitnessRecord,
+    RetirementRecord,
+    SignatureMemoryRecord,
+)
 from immune.domain.triage import (
     ActionTask,
     ApprovalRecord,
@@ -640,6 +652,100 @@ class TriageRepository(Protocol):
     def save_decision(self, decision: CaseDecisionRecord) -> CaseDecisionRecord: ...
 
     def get_decision(self, run_id: str, idempotency_key: str) -> CaseDecisionRecord | None: ...
+
+
+@runtime_checkable
+class LearningRepository(Protocol):
+    """Phase 6 learning state.
+
+    Append-only records (credit, audit label, candidate, retirement) reject changes. Mutable
+    aggregates carry ``expected_version`` and reject stale writes. Active artifacts remain in
+    the Phase 4 registry; learning only records decisions that point at them.
+    """
+
+    def save_fitness(
+        self, record: FitnessRecord, *, expected_version: int | None = None
+    ) -> FitnessRecord: ...
+
+    def get_fitness(self, run_id: str, family: str, artifact_id: str) -> FitnessRecord | None: ...
+
+    def list_fitness(self, run_id: str) -> Sequence[FitnessRecord]: ...
+
+    def save_credit(self, record: CreditRecord) -> CreditRecord: ...
+
+    def list_credits(self, run_id: str, *, limit: int = 1000) -> Sequence[CreditRecord]: ...
+
+    def credits_for_outcome(self, outcome_id: UUID) -> Sequence[CreditRecord]: ...
+
+    def save_memory(
+        self, record: SignatureMemoryRecord, *, expected_version: int | None = None
+    ) -> SignatureMemoryRecord: ...
+
+    def get_memory(
+        self,
+        run_id: str,
+        archetype_family: str,
+        sku_family: str,
+        zone_key: str,
+        shift_type: str,
+        detector_family: str,
+    ) -> SignatureMemoryRecord | None: ...
+
+    def list_memory(self, run_id: str, *, limit: int = 100) -> Sequence[SignatureMemoryRecord]: ...
+
+    def save_calibration(self, rows: Sequence[CalibrationStat]) -> Sequence[CalibrationStat]: ...
+
+    def list_calibration(
+        self, run_id: str, family: str | None = None
+    ) -> Sequence[CalibrationStat]: ...
+
+    def save_audit_sample(self, record: AuditSampleRecord) -> AuditSampleRecord: ...
+
+    def get_audit_sample(self, sample_id: UUID) -> AuditSampleRecord | None: ...
+
+    def list_audit_samples(
+        self, run_id: str, *, shift_key: str | None = None, limit: int = 1000
+    ) -> Sequence[AuditSampleRecord]: ...
+
+    def update_audit_sample_status(
+        self, sample_id: UUID, *, status: str, label_id: UUID | None = None
+    ) -> AuditSampleRecord: ...
+
+    def save_audit_label(self, record: AuditLabelRecord) -> AuditLabelRecord: ...
+
+    def list_audit_labels(
+        self, run_id: str, *, shift_key: str | None = None, limit: int = 1000
+    ) -> Sequence[AuditLabelRecord]: ...
+
+    def get_audit_label_for_sample(self, sample_id: UUID) -> AuditLabelRecord | None: ...
+
+    def save_checkpoint(self, record: CheckpointRecord) -> CheckpointRecord: ...
+
+    def get_checkpoint(self, checkpoint_id: UUID) -> CheckpointRecord | None: ...
+
+    def find_checkpoint(self, run_id: str, simulated_day: date) -> CheckpointRecord | None: ...
+
+    def update_checkpoint(self, record: CheckpointRecord) -> CheckpointRecord: ...
+
+    def list_checkpoints(self, run_id: str, *, limit: int = 100) -> Sequence[CheckpointRecord]: ...
+
+    def save_candidate(self, record: CandidateRecord) -> CandidateRecord: ...
+
+    def list_candidates(self, checkpoint_id: UUID) -> Sequence[CandidateRecord]: ...
+
+    def save_family_state(
+        self, record: FamilyStateRecord, *, expected_version: int
+    ) -> FamilyStateRecord: ...
+
+    def get_family_state(self, run_id: str, family: str) -> FamilyStateRecord | None: ...
+
+    def list_family_states(self, run_id: str) -> Sequence[FamilyStateRecord]: ...
+
+    def save_retirement(self, record: RetirementRecord) -> RetirementRecord: ...
+
+    def list_retirements(
+        self, run_id: str, family: str | None = None
+    ) -> Sequence[RetirementRecord]: ...
 
 
 @runtime_checkable

@@ -1,0 +1,50 @@
+# Phase 6 learning policy. ``frozen`` is the safe default; the demo starts a learning run
+# explicitly. Money is integer cents; ratios are decimal strings. The audit reserve itself
+# stays in configs/policy/triage.v1.yaml (audit_reserve_share) and is not duplicated here.
+version: learning.v1
+policy_version: policy.learning.v1
+mode: frozen
+
+fitness:
+  prior_tp: 1
+  prior_fp: 1
+  cost_prior_cents: 10000
+  min_support: 20
+  attribution: highest_pi
+  excluded_outcomes: [inconclusive, duplicate, superseded]
+
+memory:
+  enabled: true
+  recurrence_hits: 3
+  severity_uplift_max: "0.15"
+  severity_uplift_step: "0.05"
+  prefill_action: L2_count
+  prefill_level: L2
+
+checkpoint:
+  day_boundary_utc: "00:00"
+  window_days: 7
+  candidate_families: [residual_z, poisson_residual, dwell_sequence]
+  threshold_jitter_pct: "0.05"
+  seed: 17
+  min_support: 30
+  fitness_margin: "0.02"
+  max_false_positive_rate: "0.10"
+  max_candidates: 8
+  compute_cap_seconds: 30
+  retirement:
+    min_evaluations: 100
+    precision_floor: "0.50"
+    sustained_days: 7
+
+audit:
+  minutes_per_count: 5
+  strata: [value_bucket, zone_risk, confidence_bucket, archetype_family]
+  min_per_stratum: 1
+  bootstrap_resamples: 2000
+  seed: 17
+  owner_role: controller
+
+labels:
+  sources: [human, sim_operator]
+  reject: [sim_truth_eval]
