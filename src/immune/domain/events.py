@@ -15,7 +15,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated, Any, Literal, TypeAlias
+from typing import Annotated, Any, Literal, TypeAlias, cast
 from uuid import UUID
 
 from pydantic import (
@@ -477,7 +477,7 @@ EventDiscriminated: TypeAlias = Annotated[  # noqa: UP040 - TypeAdapter and mypy
 ]
 
 EventAdapter: TypeAdapter[EventPayload] = TypeAdapter(
-    TypeForm(EventDiscriminated),  # type: ignore[arg-type]
+    cast(Any, TypeForm(EventDiscriminated)),
 )
 
 
