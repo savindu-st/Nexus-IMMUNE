@@ -1,6 +1,9 @@
 # Phase 5 — Triage and Control: Implementation Report
 
 **Version 1.3 · 2026-12-07 · Status: Verified — `make verify-phase5`, 75 PostgreSQL DB tests, the `immune:phase5` Compose stack and the assisted-mode go/no-go (ADR-0022) passed**
+**Sign-off:** Project owner reviewed and signed off this report, ADR-0019 to ADR-0022 and
+[`docs/triage.md`](../triage.md) on **2026-12-08**. Real-WMS assisted writes remain NO-GO until
+Phase 8 (ADR-0022).
 
 This report records the Phase 5 implementation evidence. The plan
 [`phase-5-triage-and-control.md`](phase-5-triage-and-control.md) remains the work breakdown;

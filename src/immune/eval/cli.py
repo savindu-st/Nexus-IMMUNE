@@ -36,6 +36,8 @@ from immune.eval.dataset import (
 from immune.eval.detection import evaluate_detection
 from immune.eval.detection_report import write_detection_report
 from immune.eval.harness import EvaluationResult, run_in_memory, run_postgres
+from immune.eval.learning import evaluate_learning, load_learning_protocol
+from immune.eval.learning_report import write_learning_report
 from immune.eval.query import query
 from immune.eval.report import write_report
 from immune.eval.splits import HoldoutSealedError, is_holdout, seal_dataset
@@ -285,6 +287,7 @@ def _cmd_detect(args: argparse.Namespace) -> int:
         from immune.adapters.clock.system import FixedClock
         from immune.adapters.db.detection import PostgresDetectionAlarmRepository
         from immune.adapters.db.engine import create_database_engine
+        from immune.adapters.db.learning import PostgresLearningRepository
         from immune.adapters.db.repositories import PostgresCaseRepository
         from immune.application.detection import ArtifactRegistry, DetectionAlarmService
 
@@ -310,10 +313,17 @@ def _cmd_detect(args: argparse.Namespace) -> int:
             actor_role="system",
             at=dataset.scenario.run_end,
         )
+        learning_repository = PostgresLearningRepository(engine)
+
+        def family_state(run_id: str, family: str) -> str:
+            state = learning_repository.get_family_state(run_id, family)
+            return state.state.value if state is not None else "active"
+
         service = DetectionAlarmService(
             alarm_repository,
             case_repository,
             FixedClock(dataset.scenario.run_end),
+            family_state_lookup=family_state,
         )
         for alarm in evaluation.alarms:
             service.record(
@@ -379,6 +389,68 @@ def _cmd_triage_curve(args: argparse.Namespace) -> int:
     )
     payload = curve.to_dict()
     payload["dataset_id"] = dataset.dataset_id
+    payload["reports"] = {name: str(path) for name, path in paths.items()}
+    print(json.dumps(payload, indent=2, sort_keys=True))
+    return 0
+
+
+def _cmd_learning_eval(args: argparse.Namespace) -> int:
+    from immune.application.learning_config import load_learning_policy
+    from immune.application.triage_config import load_triage_policy
+    from immune.domain.learning import LearningMode, canonical_hash
+
+    scenario = load_scenario(args.scenario)
+    if args.run_id:
+        scenario = replace(scenario, run_id=args.run_id)
+    tolerances = load_tolerances(args.tolerances)
+    budget = load_budget(args.budget)
+    splits = load_splits(args.splits)
+    dataset = generate_dataset(
+        scenario=scenario,
+        noise=load_noise(args.noise),
+        tolerances=tolerances,
+        budget=budget,
+        splits=splits,
+        out_root=args.out / "datasets",
+        cache=not args.no_cache,
+    )
+    training_dataset = generate_dataset(
+        scenario=load_scenario(args.training_scenario),
+        noise=load_noise(args.training_noise),
+        tolerances=tolerances,
+        budget=budget,
+        splits=splits,
+        out_root=args.out / "datasets",
+        cache=not args.no_cache,
+    )
+    evaluation = evaluate_detection(
+        dataset,
+        training_dataset=training_dataset,
+        tolerances=tolerances,
+        budget=budget,
+        seed=args.seed,
+    )
+    protocol = load_learning_protocol(args.protocol)
+    policy = load_learning_policy(args.learning_policy)
+    if args.learning_mode:
+        mode = LearningMode(args.learning_mode)
+        policy = replace(
+            policy.with_mode(mode),
+            config_hash=canonical_hash(policy.with_mode(mode).canonical_dict()),
+        )
+    triage_policy = load_triage_policy()
+    learning = evaluate_learning(
+        evaluation,
+        protocol=protocol,
+        learning_policy=policy,
+        audit_policy=policy.audit,
+        audit_reserve_share=triage_policy.audit_reserve_share,
+        controller_minutes=triage_policy.controller_minutes,
+        open_holdout=args.open_holdout,
+        signoff_role=args.signoff_role,
+    )
+    paths = write_learning_report(learning, out_root=args.out)
+    payload = learning.to_dict()
     payload["reports"] = {name: str(path) for name, path in paths.items()}
     print(json.dumps(payload, indent=2, sort_keys=True))
     return 0
@@ -469,6 +541,34 @@ def _parser() -> argparse.ArgumentParser:
     triage.add_argument("--seed", type=int, default=17)
     triage.add_argument("--no-cache", action="store_true")
     triage.set_defaults(handler=_cmd_triage_curve)
+    learning = sub.add_parser("learning-eval")
+    learning.add_argument("--scenario", type=Path, default=Path("configs/scenarios/eval_demo.yaml"))
+    learning.add_argument(
+        "--training-scenario",
+        type=Path,
+        default=Path("configs/scenarios/eval_legitimate.yaml"),
+    )
+    learning.add_argument("--noise", type=Path, default=common["noise"])
+    learning.add_argument(
+        "--training-noise", type=Path, default=Path("configs/noise/profile-clean.v1.yaml")
+    )
+    learning.add_argument("--tolerances", type=Path, default=common["tolerances"])
+    learning.add_argument("--splits", type=Path, default=common["splits"])
+    learning.add_argument("--budget", type=Path, default=common["budget"])
+    learning.add_argument(
+        "--protocol", type=Path, default=Path("configs/eval/learning_protocol.v1.yaml")
+    )
+    learning.add_argument(
+        "--learning-policy", type=Path, default=Path("configs/policy/learning.v1.yaml")
+    )
+    learning.add_argument("--learning-mode", choices=["frozen", "learning"], default="learning")
+    learning.add_argument("--open-holdout", action="store_true")
+    learning.add_argument("--signoff-role", default=None)
+    learning.add_argument("--out", type=Path, default=Path("artifacts"))
+    learning.add_argument("--run-id", default=None)
+    learning.add_argument("--seed", type=int, default=17)
+    learning.add_argument("--no-cache", action="store_true")
+    learning.set_defaults(handler=_cmd_learning_eval)
     return parser
 
 

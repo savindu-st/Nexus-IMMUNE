@@ -17,7 +17,14 @@ from immune.eval.config import load_splits, split_hash
 
 SEAL_FILE = "SEAL.json"
 ACCESS_LOG = "HOLDOUT_ACCESS.log"
-AccessAction = Literal["dataset_generated", "evaluation_refused", "seal_verified"]
+LEARNING_PROTOCOL_FILE = "LEARNING_PROTOCOL.json"
+AccessAction = Literal[
+    "dataset_generated",
+    "evaluation_refused",
+    "seal_verified",
+    "learning_holdout_opened",
+    "learning_holdout_refused",
+]
 
 
 class HoldoutSealedError(RuntimeError):
@@ -106,14 +113,85 @@ def verify_seal(dataset_dir: Path, *, manifest_hash: str) -> bool:
     return str(record.get("manifest_hash")) == manifest_hash
 
 
+def open_learning_holdout(
+    dataset_dir: Path,
+    *,
+    protocol_hash: str,
+    signoff_role: str,
+    splits: SplitPolicy | None = None,
+) -> dict[str, Any]:
+    """Open the learning holdout under a pre-registered protocol.
+
+    The detection holdout is still refused: this function only accepts the
+    ``learning_holdout`` split and always records an access-log entry. It is never called by
+    the detection evaluation path.
+    """
+    resolved = splits or load_splits()
+    definition = resolved.get("learning_holdout")
+    if definition.purpose != "learning_holdout":
+        raise HoldoutSealedError("the split is not the learning holdout")
+    if not protocol_hash or len(protocol_hash) != 64:
+        log_access(
+            dataset_dir,
+            action="learning_holdout_refused",
+            actor_role=signoff_role or "eval_runner",
+            split="learning_holdout",
+        )
+        raise HoldoutSealedError("a pre-registered protocol hash is required")
+    if signoff_role not in {"evaluation_owner", "manager"}:
+        log_access(
+            dataset_dir,
+            action="learning_holdout_refused",
+            actor_role=signoff_role or "eval_runner",
+            split="learning_holdout",
+        )
+        raise HoldoutSealedError("the protocol must be signed by the evaluation owner")
+    if sealed_record(dataset_dir) is None:
+        log_access(
+            dataset_dir,
+            action="learning_holdout_refused",
+            actor_role=signoff_role,
+            split="learning_holdout",
+        )
+        raise HoldoutSealedError("the learning holdout dataset is not sealed")
+    dataset_dir.mkdir(parents=True, exist_ok=True)
+    record = {
+        "split": "learning_holdout",
+        "protocol_hash": protocol_hash,
+        "signoff_role": signoff_role,
+        "opened_at": datetime.now(tz=UTC).isoformat().replace("+00:00", "Z"),
+    }
+    (dataset_dir / LEARNING_PROTOCOL_FILE).write_text(
+        json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    log_access(
+        dataset_dir,
+        action="learning_holdout_opened",
+        actor_role=signoff_role,
+        split="learning_holdout",
+    )
+    return record
+
+
+def learning_holdout_opened(dataset_dir: Path, *, protocol_hash: str) -> bool:
+    path = dataset_dir / LEARNING_PROTOCOL_FILE
+    if not path.exists():
+        return False
+    record = json.loads(path.read_text(encoding="utf-8"))
+    return str(record.get("protocol_hash")) == protocol_hash
+
+
 __all__ = [
     "ACCESS_LOG",
+    "LEARNING_PROTOCOL_FILE",
     "SEAL_FILE",
     "AccessAction",
     "HoldoutSealedError",
     "assert_evaluable",
     "is_holdout",
+    "learning_holdout_opened",
     "log_access",
+    "open_learning_holdout",
     "seal_dataset",
     "sealed_record",
     "split_definition",

@@ -3,9 +3,9 @@
 > Living project state, maintained by agents. **Every codebase change must update this
 > file in the same turn** (see `AGENTS.md`). Add newest change-log entries at the top.
 
-**Last updated:** 2026-12-07
-**Current phase:** Phase 5 triage/control fully verified — `make verify-phase5`, 75 PostgreSQL DB tests, the `immune:phase5` Compose stack and the ADR-0022 assisted-mode go/no-go pass
-**Working tree:** Phase 5 committed on 2026-12-07 in focused commits; no push
+**Last updated:** 2026-12-08
+**Current phase:** Phase 6 learning fully verified; Phase 4–6 documents signed off — Phase 7 not started
+**Working tree:** Phase 5 committed in focused commits; Phase 6 implementation, plan, newcomer status report and sign-off edits uncommitted; no commit requested
 
 ## Current status
 
@@ -15,18 +15,33 @@
 | Phase 1 vertical slice | ✅ Complete | Phantom receipt → case/evidence/shadow, Query API/UI, stable replay hash; `docs/phases/phase-1-report.md` |
 | Phase 2 event-time twin | ✅ Implemented | Clocks/ticks, watermarks, source health, normalized twin, obligations, corrections, feature windows, recovery store, Query/UI fields; `docs/phases/phase-2-report.md` |
 | Phase 2 verification | ✅ Verified | In-memory and PostgreSQL hashes agree; 55 DB tests and empty-database migration check pass; Compose stack healthy; kill fault injection remains follow-up |
-| CI workflow | ✅ Defined | GitHub-hosted run pending; `eval`, `eval-perf`, `detection`, `detection-perf`, `triage`, `triage-perf`, `recovery` and `perf` jobs added; branch protection still to enable |
-| Compose skeleton | ✅ Verified | `immune:phase5` built; postgres, api, worker, control-writer, simulator and ui healthy; migrate exits at `0016 (head)`. API/UI probes pass, `/v1/plans`, approvals and audit verification return 200. The destructive `make compose-smoke` wrapper was not invoked (volume preserved) |
-| Database invariants | ✅ Verified | **75 DB tests** pass against PostgreSQL on port 55432 at head `0016`, including the six Phase 5 triage tests; migration from 0015 to 0016 applied successfully |
-| Documentation | ✅ Phase 5 set | ADR-0017/0018 + ADR-0019/0020/0021, detection and triage protocols, Phase 4/5 reports, README/runbook updates |
+| CI workflow | ✅ Defined | GitHub-hosted run pending; `eval`, `eval-perf`, `detection`, `detection-perf`, `triage`, `triage-perf`, `learning`, `learning-perf`, `recovery` and `perf` jobs added; branch protection still to enable |
+| Compose skeleton | ✅ Verified | `immune:phase6` built in 138.8 s; postgres, api, worker, control-writer, simulator and ui healthy; migrate exits at `0017 (head)`. API/UI health, learning status/fitness/memory/checkpoints/audits/report, metrics counters and `audit_chain_ok=true` probes pass. |
+| Database invariants | ✅ Verified | **81 DB tests** pass at head `0017`, including the six Phase 6 learning tests; migration `0016 -> 0017` and `migrate-check` passed |
+| Documentation | ✅ Phase 6 set, signed off | ADR-0017/0018, ADR-0019/0020/0021, ADR-0023..0026, detection/triage/learning protocols, Phase 4/5/6 reports, README/runbook/determinism updates, newcomer status report. Phase 4–6 document sets signed off 2026-12-08. |
+| Phase 4–6 sign-off | ✅ Signed off | Project owner reviewed the Phase 4, 5 and 6 report, ADR and protocol sets on 2026-12-08; the detection and learning holdouts remain sealed |
 | Phase 3 evaluation spine | ✅ Implemented | SimPy world, sealed `sim_truth`, datasets/manifests, matcher, metrics, ABC baseline, reports, splits and holdout; `docs/phases/phase-3-report.md` |
 | Phase 3 verification | ✅ Verified | 205 non-DB tests, 43 eval tests, 63 DB tests, head `0013`, in-memory/PostgreSQL parity, seven-day perf slice; Compose not run |
 | Phase 4 detection | ✅ Verified | Innate rules including expiry/shrink signals, `features.v2`, hierarchical baseline, detector zoo, calibration, tournament, hash-addressed baseline/innate artifacts, case persistence, task-context adapter, migrations `0014`/`0015`, Query/UI, reports; `docs/phases/phase-4-report.md` |
 | Phase 4 verification | ✅ Verified | 164 unit, 10 property, 34 contract, 9 golden, 25 API, 49 detection, 1 detection-perf, 44 eval, 2 recovery, 2 perf, 69 DB, security clean, head `0015`, demo 0.889/1.000, powered 0.694/0.842, shifted 0.551/0.763; Compose and live read models verified |
 | Phase 5 triage/control | ✅ Verified | Case lifecycle, severity/cost, capacity plans, approvals, control-writer saga, audit writer, migration `0016`, Query/UI and equal-budget curve; `docs/phases/phase-5-report.md` |
 | Phase 5 verification | ✅ Verified | `make verify-phase5` passed, including **75 DB tests** at head `0016`, 287 non-DB, 34 contract, 44 eval, 30 triage, 4 security and the 5,000-case perf slice. `immune:phase5` Compose is healthy and probes pass; assisted-mode go/no-go is signed in ADR-0022 (GO stub, NO-GO real WMS) |
+| Phase 6 learning | ✅ Verified | Outcome-only labels, count/cost fitness, highest-π credit, signature memory, day-boundary checkpoints, shadow gates, promotion/rollback/retirement, stratified audits/IPW, migration `0017`, API/UI, metrics, pre-registered learning protocol and report; `docs/phases/phase-6-report.md` |
+| Phase 6 verification | ✅ Verified | `make verify-phase6` passed with **166 unit**, 10 property, 34 contract, 9 golden, 25 API, 33 learning, 2 learning-perf, 30 triage, 44 eval, 2 recovery, 3 perf, **81 DB**, 4 security, secret and dependency scans clean, head `0017`, and the learning report. `immune:phase6` is healthy at `0017`; API/UI/learning/metrics/audit probes pass |
 
-**Verification:** Phase 4: Ruff/format clean, mypy 104 files, import-linter 6/6; **256**
+**Verification:** Phase 6: `make verify-phase6` passed. Evidence: Ruff/format clean; mypy
+**123 files**; import-linter **6/6**; **166** unit, 10 property, 34 contract, 9 golden, 25 API,
+33 learning, 2 learning-perf, 30 triage, 44 eval, 2 recovery, 3 perf, **81 DB**, 4 security;
+secret scan clean and `pip-audit` no known vulnerabilities; `migrate-check` reached head
+`0017 (head)`. The learning perf slice measured 10,000 labels × 20 candidates in **0.014 s** and
+the 2,000-resample IPW in **0.291 s**. The demo learning report has protocol hash
+`551012732cb4abb5077dcc2ce5255140c7feb171529d8a1b96fba44c0cd60197`, report hash
+`42db45e2ee1a4a3f56830e61d6cf3d7862badae2534fc05f24db64595f2cd7b2`, precision 0.889,
+recall 1.000 for all three arms, fitness 0.800, IPW recall 0.889 [0.889-0.889], one censored case
+and a negative-control fitness 0.750. The first DB run exposed an `AmbiguousParameter` filter bug;
+after the `CAST(... AS text)` fix the suite passed **81/81**. **Not run:** Compose and the
+learning holdout (still sealed).
+Phase 4: Ruff/format clean, mypy 104 files, import-linter 6/6; **256**
 non-DB tests, **164** unit, **49** detection, **69** DB tests, 44 eval, 2 recovery, 2 perf,
 4 security and the secret/dependency scans pass. `make verify-phase4` passed before the final
 follow-up additions; the affected suites were re-run directly (detection 49, DB 69, non-DB
@@ -94,28 +109,27 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
 | 1 — Vertical slice | ✅ Complete |
 | 2 — Twin and time | ✅ Complete | In-memory/PostgreSQL parity, DB invariants and live API verified |
 | 3 — Evaluation spine | ✅ Complete — simulator, truth, matcher, metrics, baseline, reports, sealed holdout |
-| 4 — Detection | ✅ Verified — innate rules including expiry/shrink signals, features, baseline, zoo, calibration, tournament, hash-addressed artifacts, case persistence, task context, migrations `0014`/`0015`; 69 DB tests and live Compose read models pass |
-| 5 — Triage and control | ✅ Verified — case lifecycle, capacity plans, approvals, control saga, audit, shadow mode, migration `0016`; 75 DB tests, `make verify-phase5` and the Compose stack pass |
-| 6 — Learning | ⬜ Not started |
+| 4 — Detection | ✅ Verified, signed off 2026-12-08 — innate rules including expiry/shrink signals, features, baseline, zoo, calibration, tournament, hash-addressed artifacts, case persistence, task context, migrations `0014`/`0015`; 69 DB tests and live Compose read models pass |
+| 5 — Triage and control | ✅ Verified, signed off 2026-12-08 — case lifecycle, capacity plans, approvals, control saga, audit, shadow mode, migration `0016`; 75 DB tests, `make verify-phase5` and the Compose stack pass |
+| 6 — Learning | ✅ Verified, signed off 2026-12-08 — `make verify-phase6`, 81 DB tests at `0017`, `immune:phase6` healthy with learning and audit probes passing |
 | 7 — Evaluation at scale | ⬜ Not started |
 | 8 — Product and pilot readiness | ⬜ Not started |
 
 ## Next
 
-1. Review/sign `docs/phases/phase-4-report.md`, ADR-0017/0018 and `docs/detection.md`. The
-   make gate, Compose probes, live read models, case persistence, innate artifact, task
-   context and demo/powered/shifted tournaments are recorded; the innate arm wins on every
-   slice and the Stage 1/2 families are disabled by the pre-registered rule.
-2. Enable branch protection for the required checks (`lint`, `typecheck`, `unit`, `property`,
+1. Start Phase 7 pre-registration: freeze the protocol, metrics, thresholds, power analysis,
+   minimum episode count and the detection-holdout unseal ADR. Keep the detection holdout
+   sealed until that record exists with the frozen config hash.
+2. Decide whether to open the pre-registered learning holdout. The protocol is signed off, but
+   opening it still requires a separate decision and a signed access record.
+3. Enable branch protection for the required checks (`lint`, `typecheck`, `unit`, `property`,
    `contract`, `golden`, `db`, `eval`, `eval-perf`, `detection`, `detection-perf`, `triage`,
-   `triage-perf`, `recovery`, `perf`, `compose`, `security`).
-3. Decide whether to add an all-truth physical/observed lot-expiry ledger beyond the current
+   `triage-perf`, `learning`, `learning-perf`, `recovery`, `perf`, `compose`, `security`).
+4. Decide whether to add an all-truth physical/observed lot-expiry ledger beyond the current
    injection truth parameters and observable corrected-expiry event; the all-truth divergence
    sweep still reconstructs quantity and negative-available differences only.
-4. Wire a production WMS source into `JsonTaskContext` (the adapter and CLI path are shipped;
+5. Wire a production WMS source into `JsonTaskContext` (the adapter and CLI path are shipped;
    the simulator demo remains degraded unless a context file is supplied).
-5. Keep the detection holdout sealed until the pre-registered Phase 7 unseal record with the
-   frozen config hash.
 6. Re-run `make verify-phase4` after the final four changes if a single-target record is
    required (the affected suites currently pass directly).
 
@@ -124,6 +138,18 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
 - Phase 5 is **fully verified**: migration `0016`, 75 DB tests, `make verify-phase5`, the
   5,000-case perf slice, the equal-budget curve, the `immune:phase5` Compose stack and the
   ADR-0022 assisted-mode go/no-go (GO stub, NO-GO real WMS) all pass.
+- Phase 6 is **fully verified**: migration `0017`, `make verify-phase6`, **81 DB tests**, 33
+  learning tests, 2 learning-perf tests, secret/dependency scans, the learning report and the
+  `immune:phase6` Compose stack all pass. The Compose learning endpoints, metrics and audit
+  chain were probed live.
+- The Phase 6 demo report is a negative result for learning lift: Phase 6 does not retrain
+  detectors, so learning-on/frozen/strong-baseline precision and recall are identical by
+  construction. The learning holdout remains sealed; the demo used the calibration split.
+- The demo audit frame is derived from detected case geography; the IPW estimator is tested on a
+  known population, but production must use the eligible-location frame.
+- Checkpoints run in the existing worker process and promote scalar-threshold candidates only.
+  A dedicated learning worker, online audit scheduler and clonal/V-detector evolution are
+  Phase 7/8 work.
 - OIDC, TLS, secret manager, backup/PITR and external audit anchoring are pilot work.
 - The Compose control writer uses the deterministic WMS stub; real WMS credentials and an HTTP
   adapter are Phase 8 work. The UI is minimal and API-driven.
@@ -173,12 +199,186 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
 
 ## Blocked
 
-- None. Phase 5 is fully verified; real-WMS assisted writes are intentionally disabled by
-  ADR-0022 until Phase 8.
+- The learning holdout remains sealed. The protocol is signed off, but opening the holdout
+  still requires a separate decision and a signed access record; the detection holdout remains
+  sealed until Phase 7.
+- Real-WMS assisted writes are intentionally disabled by ADR-0022 until Phase 8.
 - The Phase 4 detection counters stay zero until a detection run is persisted with
   `--database-url`.
 
 ## Change log
+
+### 2026-12-08 — Phase 4–6 document sets signed off
+
+- Recorded the project-owner sign-off (2026-12-08) of the Phase 4, 5 and 6 document sets:
+  `docs/phases/phase-4-report.md` with ADR-0017/0018 and `docs/detection.md`,
+  `docs/phases/phase-5-report.md` with ADR-0019 to ADR-0022 and `docs/triage.md`, and
+  `docs/phases/phase-6-report.md` with ADR-0023 to ADR-0026 and `docs/learning.md`.
+- Added a sign-off line to each phase report; updated the status table, phase overview, Next
+  list and Blocked section in this file. Updated `docs/status-report.md` so its phase table and
+  immediate-next list reflect the sign-off.
+- The detection and learning holdouts remain sealed. This sign-off does not open either
+  holdout: the learning holdout still needs a separate decision and signed access record, and
+  the detection holdout remains sealed until the Phase 7 unseal record.
+- Documentation only; no source, test, migration, contract or configuration change.
+- Checks: relative-link check over the changed documents passed; `git diff --check` clean.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-08 — Newcomer project status report
+
+- Added `docs/status-report.md`: a plain-language snapshot of what IMMUNE is, what Phases 0–6
+  deliver, the verified gate evidence, published detection/learning/triage results, safety
+  guarantees, known limitations and the Phase 7/8 roadmap. It separates verified results from
+  caveats (underpowered runs, sealed holdouts, the negative triage finding) and records that
+  Phase 6 is uncommitted.
+- Linked the report from `README.md` next to the living progress log and updated the
+  `Documentation` status row.
+- Documentation only; no source, test, migration, contract or configuration change.
+- Checks: relative-link check over the new report and changed docs passed; no code suites were
+  rerun because no code changed.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-07 — Phase 6 Compose endpoint probes passed
+
+- Probed the running `immune:phase6` stack. API `/healthz` and `/readyz` (`storage=postgresql`)
+  pass; UI `/healthz` and `/learning` return 200.
+- `/v1/runs/run-2026-01-05-a/learning/status` returns `mode=frozen`,
+  `policy_version=policy.learning.v1`, config hash
+  `06a6e13927b3791710a7604dc10877837a68224752a343ef26586ad714a82a29` and
+  `learning_enabled=false`.
+- `/learning/fitness`, `/learning/memory`, `/learning/checkpoints` and `/learning/audits` return
+  `{"items":[],"next_cursor":null}`; `/learning/report` returns frozen mode with zero labels and
+  zero censored cases.
+- `/metrics` exposes `immune_learning_*` counters/histograms and the truth-label rejection
+  counter at zero. `/v1/runs/run-2026-01-05-a/audit/verify` returns `audit_chain_ok=true`.
+- **Phase 6 is fully verified.** Remaining work is sign-off/Compose decision-free: review the
+  Phase 6 report/ADRs, decide on the learning holdout, and enable branch protection. No commit
+  made.
+
+### 2026-12-07 — Phase 6 Compose build and health verified
+
+- `docker compose up -d --build --wait` built `immune:phase6` in **138.8 s**. All six
+  long-running services are healthy: postgres, api, worker, control-writer, simulator and ui.
+  The one-shot `migrate` exited successfully and
+  `docker compose run --rm migrate alembic current` reports `0017 (head)`.
+- **Remaining:** probe the learning read endpoints (`status`, `fitness`, `memory`,
+  `checkpoints`, `audits`, `report`), `/metrics` learning counters, UI `/learning` and
+  `/v1/runs/{run_id}/audit/verify`.
+- Documentation/status only; no source, migration or test semantics changed. **No commit made.**
+
+### 2026-12-07 — Phase 6 gate passed (Compose pending)
+
+- `make verify-phase6` passed in the user environment. Final line:
+  `Phase 6 verification complete (Compose is verified separately).`
+- Evidence: Ruff/format clean; mypy **123 files**; import-linter **6/6**; **166 unit**, 10
+  property, 34 contract, 9 golden, 25 API, 33 learning, **2 learning-perf**, 30 triage, 44 eval,
+  2 recovery, 3 perf, **81 DB**, 4 security; secret scan clean; `pip-audit` no known
+  vulnerabilities; migration and `migrate-check` head `0017`.
+- The first DB run was **80/81**; the `learning.retirement` optional filter raised
+  `AmbiguousParameter` for a `NULL` bind. The four affected filters now use
+  `CAST(:family AS text)` / `CAST(:shift_key AS text)`; the rerun passed **81/81**.
+- Learning report: protocol hash
+  `551012732cb4abb5077dcc2ce5255140c7feb171529d8a1b96fba44c0cd60197`, report hash
+  `42db45e2ee1a4a3f56830e61d6cf3d7862badae2534fc05f24db64595f2cd7b2`, precision 0.889,
+  recall 1.000 for all three arms, fitness 0.800, IPW recall 0.889 [0.889-0.889], one censored
+  case, negative-control fitness 0.750.
+- **Remaining:** build/probe `immune:phase6` Compose and record learning endpoints/audit
+  verification. The learning and detection holdouts stay sealed.
+- **No code change in this turn**; status/documentation only. No commit made.
+
+### 2026-12-07 — Phase 6 PostgreSQL list-filter fix
+
+- The user environment applied migration `0017` and ran the 81 Phase 6 DB tests: **80 passed,
+  1 failed** in `test_repository_roundtrip` because `learning.retirement` used
+  `(:family IS NULL OR family=:family)`; psycopg could not infer the type of the `NULL`
+  parameter (`AmbiguousParameter`).
+- Fixed all four optional filters in `PostgresLearningRepository` (`list_calibration`,
+  `list_audit_samples`, `list_audit_labels`, `list_retirements`) with explicit
+  `CAST(:family AS text)` / `CAST(:shift_key AS text)`.
+- **Checks:** Ruff/format clean; mypy clean for the adapter. The PostgreSQL suite was not
+  re-run in this environment; rerun `make test-db-invariants` and expect **81 passed**.
+- **No commit made.**
+
+### 2026-12-07 — Phase 6 gate helper polish
+
+- `scripts/migrate_check.py` now asserts the ten `learning` tables after migration, so the
+  empty-database check covers Phase 6 rather than only Phase 0–5 relations.
+- `make verify-phase6` now prints `Phase 6 verification complete` instead of the Phase 5 text.
+- **Checks:** Ruff/format clean; the migration check itself was not run here because no
+  PostgreSQL server is available. **No commit made.**
+
+### 2026-12-07 — Phase 6 learning implementation
+
+- **Labels and fitness:** added `domain/learning.py`, `memory/fitness.py` and
+  `application/learning.py`. Case outcomes are the only labels; `human`/`sim_operator` are
+  accepted and truth sources are rejected. Count and cost fitness use configured priors;
+  `inconclusive`, `duplicate` and `superseded` are counted separately. Credit attribution is
+  `highest_pi` with a deterministic family/alarm tie-break; other contributors are reported
+  without credit. Late labels are ordered by `(recorded_at, outcome_id)` and open cases are
+  censored, not negative.
+- **Signature memory:** added `memory/signature.py` with the documented operational key,
+  `"unknown"` fallbacks, hit counting, last-outcome ordering, a capped severity uplift and
+  response prefill. Plan items gained optional memory fields that are omitted when absent, so
+  frozen Phase 5 plan hashes are unchanged. Memory never creates an approval, task, control
+  command or stock write.
+- **Checkpoints and registry:** added `memory/candidates.py`, checkpoint execution and
+  promotion/rollback/retirement/reinstatement in `application/learning.py`. Checkpoints require
+  a simulated day boundary and watermark; candidate seeds are deterministic; support, fitness
+  margin, false-positive budget and compute cap are enforced. Promotion reuses the Phase 4
+  `ArtifactRegistry` with reason `learning_checkpoint`; rollback/reinstatement are
+  manager-only and audited. Migration `0017` extends the promotion reason constraint. The
+  existing worker process polls day-boundary checkpoints when `IMMUNE_LEARNING_MODE=learning`;
+  failures are logged and retried idempotently.
+- **Random audits and IPW:** added `memory/audit.py` with an alarm-independent stratified frame,
+  proportional allocation, recorded `n_h/N_h` selection probabilities, audit labels separate
+  from case fitness, IPW recall, effective sample size, censoring and a deterministic cluster
+  bootstrap. The audit reserve is reused from `triage.v1.yaml`; there is no second reserve.
+- **Persistence:** added migration `0017` (`learning` tables, append-only/version/checkpoint/
+  audit-sample guards, least-privilege grants, promotion reasons), in-memory and PostgreSQL
+  learning repositories, and `LearningRepository` ports. Head is `0017`.
+- **API/UI:** added learning status/fitness/memory/checkpoint/audit/report read endpoints and
+  guarded rollback, reinstatement and audit-label commands with RBAC and idempotency. Extended
+  `contracts/openapi/query.v1.yaml`; added a minimal `/learning` UI page.
+- **Evaluation:** added `configs/eval/learning_protocol.v1.yaml`, `configs/policy/learning.v1.yaml`,
+  `eval/learning.py`, `eval/learning_report.py`, `immune-eval learning-eval`, a gated
+  `open_learning_holdout()`, a shuffled-label negative control and a three-arm report. The
+  detection holdout stays sealed.
+- **Observability:** added learning label/fitness/memory/checkpoint/candidate/promotion/
+  retirement/audit/IPW metrics, latency histograms and a truth-label rejection counter.
+- **Tests:** added learning domain/service/API/evaluation/DB/perf tests, marker
+  `learning`/`learning_perf`, Make targets `test-learning`, `test-learning-perf`,
+  `learning-eval`, `learning-perf`, `demo-phase6`, `verify-phase6`, and CI jobs
+  `learning`/`learning-perf`.
+- **Docs:** added ADR-0023..0026, `docs/learning.md`, `docs/phases/phase-6-report.md`; updated
+  README, implementation plan, phase 6 plan status, ADR index and this file.
+- **Checks:** Ruff/format clean; mypy **123 files**; import-linter **6/6**; non-DB **324
+  passed** (82 deselected); contract **34**; API **25**; learning-perf **2** (10,000 labels ×
+  20 candidates 0.010 s; 2,000-resample IPW 0.222 s); `alembic heads` `0017 (head)` and
+  offline SQL generation succeeded. The demo learning report has protocol hash
+  `551012732cb4abb5077dcc2ce5255140c7feb171529d8a1b96fba44c0cd60197` and report hash
+  `42db45e2ee1a4a3f56830e61d6cf3d7862badae2534fc05f24db64595f2cd7b2`: precision 0.889,
+  recall 1.000 for all three arms, fitness 0.800, IPW recall 0.889 [0.889-0.889], one censored
+  case, negative-control fitness 0.750.
+- **Not run:** PostgreSQL migration/DB invariants (expect **81 DB tests** at `0017`),
+  `make migrate-check`, `make verify-phase6`, Compose and the learning holdout. These remain
+  the Phase 6 gate evidence.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-07 — Phase 6 implementation plan
+
+- Added `docs/phases/phase-6-learning.md` (Version 1.0, **Planned**): label validation and
+  censoring, fitness/credit attribution, signature memory, checkpoint candidates with shadow
+  evaluation/promotion/rollback/retirement, risk-stratified random audits with IPW, learning
+  holdout protocol, migration `0017`, API/UI, observability, tests and the Phase 6 gate.
+- The plan records ten implementation decisions to confirm before coding, including the single
+  mode source, cost-weighted fitness formula, signature `sku_family` source, candidate scope,
+  promotion reason enum, retirement model, audit-label storage, IPW strata, holdout sign-off
+  role and minimal UI scope. The detection holdout remains sealed.
+- Linked the plan from `docs/implementation-plan.md`, README and `progress.md`; Phase 6 is
+  marked planned, not started. No learning code, tables or endpoints exist yet; migration head
+  remains `0016`.
+- **Checks:** documentation link audit found no missing links; `test_docs.py` **2 passed**;
+  `git diff --check` clean. **No commit made** (no commit request in this turn; AGENTS.md rule).
 
 ### 2026-12-07 — Assisted-mode go/no-go signed (ADR-0022)
 

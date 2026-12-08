@@ -1,0 +1,17 @@
+# Phase 6 pre-registered learning protocol. The hash is committed before the learning
+# holdout is opened. Changing this file after opening requires a new ADR and a new split.
+# The detection holdout (days 91-120, seed 2027) remains sealed and is not an input here.
+version: learning-protocol.v1
+split: learning_holdout
+primary_metric: case_precision
+success_margin: "0.02"
+label_delay_minutes: [15, 1440]
+missing_label_rate: "0.10"
+false_confirm_rate: "0.05"
+false_reject_rate: "0.05"
+audit_budget_sweep: ["0.00", "0.05", "0.10", "0.20"]
+bootstrap_seed: 17
+bootstrap_resamples: 2000
+censor_open_cases: true
+negative_control: shuffled_labels
+detection_holdout: sealed

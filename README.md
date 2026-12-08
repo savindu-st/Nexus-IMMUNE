@@ -11,10 +11,15 @@ empirical-Bayes baseline, the Stage 2 detector zoo, per-family calibration, a pr
 tournament, hash-addressed artifacts, detection case persistence, a task-context adapter,
 observable expiry/shrink signals, immutable evidence/registry and Query/UI read models. The
 **Phase 5 triage and control** implementation adds the case lifecycle, capacity plans,
-approvals, control-writer saga, audit verification and shadow mode. `make verify-phase5`,
-75 PostgreSQL DB tests, the `immune:phase5` Compose stack and the ADR-0022 assisted-mode
-go/no-go pass (GO stub, NO-GO real WMS). Case learning beyond this slice arrives in later
-phases.
+approvals, control-writer saga, audit verification and shadow mode. The **Phase 6 learning**
+implementation adds outcome-only labels, count/cost fitness with highest-π attribution,
+signature memory, day-boundary checkpoints with shadow gates and registry rollback, retirement,
+risk-stratified random audits with IPW recall, migration `0017`, learning API/UI read models and
+a pre-registered learning report. `make verify-phase6` and **81 PostgreSQL DB tests** pass; the
+`immune:phase6` Compose stack is built, healthy at `0017`, and its learning/metrics/audit probes
+pass. The detection and learning holdouts remain sealed.
+`make verify-phase5`, 75 PostgreSQL DB tests, the `immune:phase5` Compose stack and the
+ADR-0022 assisted-mode go/no-go pass (GO stub, NO-GO real WMS).
 
 - Architecture (behaviour, normative): [`docs/architecture.md`](docs/architecture.md)
 - Implementation plan: [`docs/implementation-plan.md`](docs/implementation-plan.md)
@@ -31,6 +36,9 @@ phases.
 - Phase 3 execution plan: [`docs/phases/phase-3-evaluation-spine.md`](docs/phases/phase-3-evaluation-spine.md)
 - Phase 4 execution plan: [`docs/phases/phase-4-detection.md`](docs/phases/phase-4-detection.md)
 - Phase 5 execution plan: [`docs/phases/phase-5-triage-and-control.md`](docs/phases/phase-5-triage-and-control.md)
+- Phase 6 execution plan: [`docs/phases/phase-6-learning.md`](docs/phases/phase-6-learning.md)
+- Phase 6 verification report: [`docs/phases/phase-6-report.md`](docs/phases/phase-6-report.md)
+- Learning protocol (normative): [`docs/learning.md`](docs/learning.md)
 - Triage and control protocol (normative): [`docs/triage.md`](docs/triage.md)
 - Phase 5 verification report: [`docs/phases/phase-5-report.md`](docs/phases/phase-5-report.md)
 - Evaluation protocol (normative): [`docs/evaluation.md`](docs/evaluation.md)
@@ -39,6 +47,7 @@ phases.
 - Phase 3 verification report: [`docs/phases/phase-3-report.md`](docs/phases/phase-3-report.md)
 - Phase 4 verification report: [`docs/phases/phase-4-report.md`](docs/phases/phase-4-report.md)
 - Detection protocol (normative): [`docs/detection.md`](docs/detection.md)
+- Newcomer status report: [`docs/status-report.md`](docs/status-report.md)
 - Living progress log: [`progress.md`](progress.md)
 - Agent rules: [`AGENTS.md`](AGENTS.md)
 
@@ -63,6 +72,9 @@ make eval-demo      # Phase 3 dataset, in-memory evaluation and JSON/Markdown re
 make eval-demo-db   # Phase 3 dataset through PostgreSQL and the sealed truth store
 make detect-eval    # Phase 4 calibrated detection tournament and reports
 make detect-eval-powered  # 30 injected episodes per archetype
+make triage-eval    # Phase 5 equal-budget triage curve
+make learning-eval  # Phase 6 learning report (demo split; holdout sealed)
+make test-learning  # Phase 6 labels, fitness, memory, checkpoints, audits and API
 ```
 
 The demos print canonical action-log and state hashes. Two runs of the same scenario must
@@ -109,6 +121,8 @@ make verify-phase1
 make verify-phase2   # includes recovery and perf suites; Compose is recorded separately
 make verify-phase3   # includes eval, eval-perf and the demo report; Compose is separate
 make verify-phase4   # detection, detection-perf and the detection tournament; Compose is separate
+make verify-phase5   # triage, triage-perf, eval and the equal-budget curve
+make verify-phase6   # learning, learning-perf, eval, DB invariants and the learning report
 ```
 
 ## Layout

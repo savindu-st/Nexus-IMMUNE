@@ -127,6 +127,13 @@ class AuditEventType(StrEnum):
     CONTROL_UNKNOWN = "control.unknown"
     RECONCILIATION_OPENED = "reconciliation.opened"
     RECONCILIATION_RESOLVED = "reconciliation.resolved"
+    LEARNING_LABEL = "learning.label"
+    LEARNING_CHECKPOINT = "learning.checkpoint"
+    LEARNING_PROMOTION = "learning.promotion"
+    LEARNING_ROLLBACK = "learning.rollback"
+    LEARNING_RETIREMENT = "learning.retirement"
+    LEARNING_REINSTATEMENT = "learning.reinstatement"
+    LEARNING_AUDIT_LABEL = "learning.audit_label"
 
 
 # ---------------------------------------------------------------------------
@@ -945,6 +952,10 @@ class PlanItem:
     near_tie: bool = False
     capacity_overrun: bool = False
     alternatives: tuple[ActionBenefit, ...] = ()
+    memory_hits: int = 0
+    severity_uplift: Decimal = ZERO
+    prefill_action: TriageAction | None = None
+    prefill_level: TriageLevel | None = None
 
     def __post_init__(self) -> None:
         if self.rank < 0:
@@ -953,10 +964,14 @@ class PlanItem:
             raise ValueError("minutes must be non-negative")
         if self.priority < ZERO:
             raise ValueError("priority must be non-negative")
+        if self.memory_hits < 0:
+            raise ValueError("memory_hits must be non-negative")
+        if self.severity_uplift < ZERO:
+            raise ValueError("severity_uplift must be non-negative")
         ensure_utc(self.expires_at)
 
     def canonical_dict(self) -> dict[str, Any]:
-        return {
+        body: dict[str, Any] = {
             "case_id": str(self.case_id),
             "disposition": self.disposition.value,
             "rank": self.rank,
@@ -976,6 +991,16 @@ class PlanItem:
             "capacity_overrun": self.capacity_overrun,
             "alternatives": [item.canonical_dict() for item in self.alternatives],
         }
+        # Memory fields are omitted when absent so every frozen Phase 5 plan hash is
+        # byte-for-byte unchanged.
+        if self.memory_hits or self.severity_uplift or self.prefill_action is not None:
+            body["memory"] = {
+                "hits": self.memory_hits,
+                "severity_uplift": f"{self.severity_uplift:f}",
+                "prefill_action": self.prefill_action.value if self.prefill_action else None,
+                "prefill_level": self.prefill_level.value if self.prefill_level else None,
+            }
+        return body
 
 
 @dataclass(frozen=True, slots=True)
