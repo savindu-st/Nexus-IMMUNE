@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Implemented core** — protocol, campaign, statistics, holdout guard, recovery and replay are in the tree; the full campaign, powered holdout unseal and Docker drills are `not_run`. See `docs/phases/phase-7-report.md` |
+| Status | **Evaluated** — protocol, campaign, statistics, holdout guard, recovery and replay are implemented; calibration and the powered holdout were evaluated once. Primary precision **failed** and profile-B shift is a finding; several secondary evidence items and Docker drills remain `not_run`. See `docs/phases/phase-7-report.md` |
 | Parent plan | `docs/implementation-plan.md` |
 | Architecture | `docs/architecture.md` v3.1, §9.5–9.8, §10, §11, §13 |
 | Phase | 7 — Evaluation at scale |
@@ -1116,6 +1116,9 @@ This section records how the plan landed. The gate in §4 is still met by eviden
 | DOC | ADR-0027..0030, protocol, report | `docs/adr/`, `docs/evaluation-at-scale.md`, `docs/phases/phase-7-report.md` |
 | VER | `test-phase7`, `test-phase7-chaos`, `eval-scale-smoke`, `verify-replay`, `verify-phase7` | Makefile, CI |
 
-Not yet executed: the full ten-seed campaign, powered holdout generation/unseal/evaluation,
-PostgreSQL migration and DB tests, Compose, Docker chaos, projection rebuild, archive/
-retention on PostgreSQL and the reference-workload timing. The report marks each `not_run`.
+Executed: full calibration/self/shift campaign, powered holdout generation/bind/unseal and
+one-time evaluation, PostgreSQL migration `0018`, 84 DB tests, non-DB gate, replay
+verification and the Docker database-restart drill. Still `not_run`: calibration Brier gate,
+count efficiency, ablations, learning/triage scale, notification/WMS-ack drills, projection
+rebuild, PostgreSQL archive/retention, Compose probes beyond the running stack and the
+reference-workload timing. The report marks each `not_run`.

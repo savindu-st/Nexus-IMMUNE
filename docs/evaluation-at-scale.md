@@ -121,7 +121,7 @@ hidden row.
 | `immune-maintenance archive --run-id ... --from-offset ... --to-offset ...` | Write a SHA-verified Parquet archive and a verified metadata row |
 | `immune-maintenance restore --archive ...` | Verify and restore with offsets preserved (`OVERRIDING SYSTEM VALUE`) |
 | `immune-maintenance retention --run-id ...` | Dry-run by default; `--apply` requires `--maintenance-url` |
-| `immune-maintenance dlq-replay --run-id ... --dead-letter-id ... --outcome ...` | Record an operator-confirmed replay attempt; never delete |
+| `immune-maintenance dlq-replay --run-id ... --dead-letter-id ... --reprocess` | Verify the payload hash, replay the log through a fresh engine to the offset, and record the replay evidence; `--outcome ...` records an operator-confirmed attempt instead |
 | `immune-maintenance status --run-id ...` | List recovery drills and dead letters |
 
 Retention refuses a range without a verified archive. `immune_app` has no DELETE.

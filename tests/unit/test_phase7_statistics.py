@@ -205,3 +205,44 @@ def test_campaign_manifest_hash_excludes_wall_clock_fields() -> None:
     assert campaign_manifest_hash(manifest) == campaign_manifest_hash(later)
     later["cells"][0]["state_hash"] = "z"
     assert campaign_manifest_hash(manifest) != campaign_manifest_hash(later)
+
+
+def test_calibration_brier_gate_compares_pooled_values() -> None:
+    protocol = load_protocol().canonical_dict()
+    pooled = pool_arms([_evaluation("run-1", 1, 8, 2)])
+    passing = build_gates(
+        protocol=protocol,
+        primary=pooled,
+        calibration={"calibrated_brier": 0.10, "uncalibrated_brier": 0.20},
+    )
+    failing = build_gates(
+        protocol=protocol,
+        primary=pooled,
+        calibration={"calibrated_brier": 0.30, "uncalibrated_brier": 0.20},
+    )
+    assert {gate.name: gate for gate in passing}["calibration_brier"].status == "pass"
+    assert {gate.name: gate for gate in failing}["calibration_brier"].status == "fail"
+
+
+def test_gate_evaluator_always_emits_every_mandatory_gate() -> None:
+    names = {
+        gate.name for gate in build_gates(protocol=load_protocol().canonical_dict(), primary=None)
+    }
+    assert names == {
+        "primary_precision",
+        "recall",
+        "detection_latency",
+        "design_effect",
+        "calibration_brier",
+        "count_efficiency",
+        "distribution_shift",
+        "negative_controls",
+        "ablations",
+        "learning_scale",
+        "stress_chaos",
+        "archive_recovery",
+        "performance",
+        "reproducibility",
+        "safety",
+        "truth_isolation",
+    }

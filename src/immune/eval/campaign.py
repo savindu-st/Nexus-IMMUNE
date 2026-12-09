@@ -31,7 +31,7 @@ from uuid import UUID, uuid5
 from immune.application.canonical import canonical_json
 from immune.application.detection_config import load_baseline_config, load_tournament_config
 from immune.detectors.baseline import BaselineArtifact, fit_baseline
-from immune.detectors.calibration import brier_score, calibrate_results
+from immune.detectors.calibration import brier_score, calibrate_results, calibration_gate
 from immune.domain.cases import CaseStatus, EvidenceReason
 from immune.domain.detection import (
     DETECTION_NAMESPACE,
@@ -110,9 +110,23 @@ def _safe_run_id(value: str) -> str:
     return cleaned[:128]
 
 
-def _scenario_for(path: str, *, seed: int, run_id: str) -> tuple[Any, str]:
+def _holdout_run_id(scenario_path: str, seed: int, profile: str) -> str:
+    base = load_scenario(Path(scenario_path))
+    return _safe_run_id(f"{base.run_id}-s{seed}-{profile}")
+
+
+def _scenario_for(
+    path: str,
+    *,
+    seed: int,
+    run_id: str,
+    noise_profile: str | None = None,
+) -> tuple[Any, str]:
     scenario = load_scenario(Path(path))
-    scenario = replace(scenario, seed=seed, run_id=_safe_run_id(run_id))
+    changes: dict[str, Any] = {"seed": seed, "run_id": _safe_run_id(run_id)}
+    if noise_profile is not None:
+        changes["noise_profile"] = noise_profile
+    scenario = replace(scenario, **changes)
     return scenario, scenario_hash(scenario)
 
 
@@ -138,7 +152,10 @@ class ScoringTask:
     @property
     def task_id(self) -> str:
         scenario, scenario_digest = _scenario_for(
-            self.scenario_path, seed=self.seed, run_id=self.run_id
+            self.scenario_path,
+            seed=self.seed,
+            run_id=self.run_id,
+            noise_profile=self.noise_profile,
         )
         del scenario
         noise_digest = noise_profile_hash(load_noise(_noise_path(self.noise_profile)))
@@ -301,7 +318,7 @@ class CampaignSpec:
                 scenario = replace(
                     base,
                     seed=seed,
-                    run_id=_safe_run_id(f"{base.run_id}-s{seed}-{profile}"),
+                    run_id=_holdout_run_id(section.scenario, seed, profile),
                     noise_profile=profile,
                 )
                 noise = load_noise(_noise_path(profile))
@@ -386,6 +403,11 @@ class CampaignSpec:
             bound_holdout_ids = self._bound_holdout_ids() if section_name == "holdout" else {}
             for seed in section.seeds:
                 for profile in section.noise_profiles:
+                    run_id = (
+                        _holdout_run_id(section.scenario, seed, profile)
+                        if section_name == "holdout"
+                        else _safe_run_id(f"{Path(section.scenario).stem}-s{seed}-{profile}")
+                    )
                     tasks.append(
                         ScoringTask(
                             campaign_id=self.campaign_id,
@@ -393,8 +415,8 @@ class CampaignSpec:
                             scenario_path=section.scenario,
                             noise_profile=profile,
                             seed=seed,
-                            run_id=_safe_run_id(f"{Path(section.scenario).stem}-s{seed}-{profile}"),
-                            arm="scoring",
+                            run_id=run_id,
+                            arm=("ablation_scoring" if section_name == "ablation" else "scoring"),
                             mode="score",
                             dataset_root=str(self.dataset_root),
                             cell_root=str(self.campaign_root / "cells"),
@@ -504,7 +526,10 @@ def run_scoring_task(task: ScoringTask) -> ScoringCell:
     """Execute one scoring task. Module-level so it is picklable by ``spawn`` workers."""
     started = time.perf_counter()
     scenario, scenario_digest = _scenario_for(
-        task.scenario_path, seed=task.seed, run_id=task.run_id
+        task.scenario_path,
+        seed=task.seed,
+        run_id=task.run_id,
+        noise_profile=task.noise_profile,
     )
     noise = load_noise(_noise_path(task.noise_profile))
     tolerances = load_tolerances()
@@ -1164,6 +1189,7 @@ def run_campaign(spec: CampaignSpec) -> CampaignResult:
     holdout_primary = None
     holdout_gate_status = "not_run"
     holdout_replication: list[dict[str, Any]] = []
+    holdout_shift_rows: list[ArmEvaluation] = []
     holdout_shift: dict[str, Any] | None = None
     if holdout_outcomes and selected_arm is not None:
         identity = protocol.holdout_identity()
@@ -1198,20 +1224,29 @@ def run_campaign(spec: CampaignSpec) -> CampaignResult:
                     }
                 )
             else:
-                shifted = pool_arms(
-                    [row],
-                    planning_design_effect=float(
-                        protocol.primary_gate.get("design_effect_planning", 1.5)
-                    ),
-                    bootstrap_resamples=int(protocol.primary_gate.get("resamples", spec.resamples)),
-                    bootstrap_seed=int(protocol.primary_gate.get("seed", spec.bootstrap_seed)),
-                )
-                holdout_shift = {
-                    "seed": outcome.cell.seed,
-                    "noise_profile": outcome.cell.noise_profile,
-                    "precision": shifted.precision,
-                    "recall": shifted.recall,
-                }
+                holdout_shift_rows.append(row)
+        if holdout_shift_rows:
+            shifted = pool_arms(
+                holdout_shift_rows,
+                planning_design_effect=float(
+                    protocol.primary_gate.get("design_effect_planning", 1.5)
+                ),
+                bootstrap_resamples=int(protocol.primary_gate.get("resamples", spec.resamples)),
+                bootstrap_seed=int(protocol.primary_gate.get("seed", spec.bootstrap_seed)),
+            )
+            holdout_shift = {
+                "cells": shifted.cell_count,
+                "precision": shifted.precision,
+                "recall": shifted.recall,
+                "per_seed": [
+                    {
+                        "seed": row.seed,
+                        "precision": row.precision,
+                        "recall": row.recall,
+                    }
+                    for row in sorted(holdout_shift_rows, key=lambda item: item.seed)
+                ],
+            }
         if holdout_rows:
             holdout_primary = pool_arms(
                 holdout_rows,
@@ -1228,7 +1263,41 @@ def run_campaign(spec: CampaignSpec) -> CampaignResult:
                 >= float(protocol.primary_gate.get("point_estimate_min", 0.8))
                 else "fail"
             )
+    calibration_summary = None
+    if holdout_primary is not None and selected_arm is not None:
+        identity = protocol.holdout_identity()
+        primary_seed = int(identity["primary_seed"])
+        primary_profile = str((protocol.holdout.get("noise_profiles") or ["profile-a.v1"])[0])
+        primary_outcome = next(
+            (
+                outcome
+                for outcome in holdout_outcomes
+                if outcome.cell is not None
+                and outcome.cell.seed == primary_seed
+                and outcome.cell.noise_profile == primary_profile
+            ),
+            None,
+        )
+        if primary_outcome is not None:
+            calibration_summary = _calibration_gate_for_outcome(
+                primary_outcome,
+                arm=selected_arm,
+                calibrators=final_calibrators,
+            )
     shift_summary = shift
+    if holdout_primary is not None and holdout_shift is not None:
+        shifted_precision = float(holdout_shift["precision"])
+        shifted_recall = float(holdout_shift["recall"])
+        shift_summary = {
+            "cells": int(holdout_shift.get("cells", 0)),
+            "in_distribution_precision": holdout_primary.precision,
+            "in_distribution_recall": holdout_primary.recall,
+            "shifted_precision": shifted_precision,
+            "shifted_recall": shifted_recall,
+            "precision_drop": holdout_primary.precision - shifted_precision,
+            "recall_drop": holdout_primary.recall - shifted_recall,
+            "per_seed": holdout_shift.get("per_seed", []),
+        }
     safety = _safety_summary(
         [row for rows in calibration_arm_rows.values() for row in rows]
         + [row for rows in ablation_rows.values() for row in rows]
@@ -1236,7 +1305,7 @@ def run_campaign(spec: CampaignSpec) -> CampaignResult:
     gates = _gates_for(
         protocol=protocol,
         primary=primary,
-        calibration={"calibrated_brier": None, "uncalibrated_brier": None},
+        calibration=calibration_summary,
         shift=shift_summary,
         controls=controls,
         ablation=ablation_summary,
@@ -1274,6 +1343,7 @@ def run_campaign(spec: CampaignSpec) -> CampaignResult:
             "failed_cells": [{"task_id": row.task_id, "reason": row.error} for row in failed],
             "not_run_sections": sorted(set(SCORING_SECTIONS) - set(spec.sections)),
             "ablation": ablation_summary,
+            "calibration_gate": calibration_summary,
         },
     )
     report_paths["manifest"] = manifest_path
@@ -1307,6 +1377,27 @@ def pull_in_distribution(
     if arm is None or arm not in rows:
         return None
     return pool_arms(rows[arm])
+
+
+def _calibration_gate_for_outcome(
+    outcome: TaskOutcome,
+    *,
+    arm: str,
+    calibrators: Mapping[DetectorFamily, Any],
+) -> dict[str, Any]:
+    results, labels = _scores_for_cell(outcome)
+    family_names = _arm_families(arm)
+    allowed = set(family_names)
+    source_indexes = [
+        index for index, result in enumerate(results) if result.family.value in allowed
+    ]
+    filtered = [results[index] for index in source_indexes]
+    filtered_labels = {
+        position: labels[index] for position, index in enumerate(source_indexes) if index in labels
+    }
+    calibrated = calibrate_results(filtered, calibrators)
+    gate = calibration_gate(calibrated, filtered_labels)
+    return dict(gate)
 
 
 def _ablation_summary(
@@ -1617,7 +1708,7 @@ def prepare_holdout(
             scenario = replace(
                 base,
                 seed=seed,
-                run_id=_safe_run_id(f"{base.run_id}-s{seed}-{profile}"),
+                run_id=_holdout_run_id(section.scenario, seed, profile),
                 noise_profile=profile,
             )
             dataset = generate_dataset(
