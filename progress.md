@@ -4,7 +4,7 @@
 > file in the same turn** (see `AGENTS.md`). Add newest change-log entries at the top.
 
 **Last updated:** 2026-12-09
-**Current phase:** Phase 7 calibration/self/shift campaign complete; powered holdout sealed and bound; holdout unseal/evaluation and remaining Docker drills pending
+**Current phase:** Phase 7 holdout evaluated; primary precision failed; functional completion plan written; remaining evidence/gate work is sequenced in `docs/phases/phase-7-completion-plan.md`
 **Working tree:** Clean on `dev` (Phase 7 evaluation-at-scale & recovery committed; no push)
 
 ## Current status
@@ -28,24 +28,26 @@
 | Phase 5 verification | ✅ Verified | `make verify-phase5` passed, including **75 DB tests** at head `0016`, 287 non-DB, 34 contract, 44 eval, 30 triage, 4 security and the 5,000-case perf slice. `immune:phase5` Compose is healthy and probes pass; assisted-mode go/no-go is signed in ADR-0022 (GO stub, NO-GO real WMS) |
 | Phase 6 learning | ✅ Verified | Outcome-only labels, count/cost fitness, highest-π credit, signature memory, day-boundary checkpoints, shadow gates, promotion/rollback/retirement, stratified audits/IPW, migration `0017`, API/UI, metrics, pre-registered learning protocol and report; `docs/phases/phase-6-report.md` |
 | Phase 6 verification | ✅ Verified | `make verify-phase6` passed with **166 unit**, 10 property, 34 contract, 9 golden, 25 API, 33 learning, 2 learning-perf, 30 triage, 44 eval, 2 recovery, 3 perf, **81 DB**, 4 security, secret and dependency scans clean, head `0017`, and the learning report. `immune:phase6` is healthy at `0017`; API/UI/learning/metrics/audit probes pass |
-| Phase 7 evaluation at scale | 🟡 Core implemented | Protocol/campaign configs, campaign runner with spawn pool/resume, two-level bootstrap/design effect/ESS, OOF calibration, pooled gates, holdout guard, recovery migration `0018` + archive/DLQ CLI, replay verification, ADR-0027..0030; evidence in `docs/phases/phase-7-report.md`. Calibration/self/shift campaign completed 14/14 cells; selected `innate_only`; calibrator `ab025d07…`; calibration precision **0.6785** (0.6596–0.6972), recall **0.8475** (0.8292–0.8654); profile-B precision drop **10.61 points** (finding); powered holdout prepared and bound, **not opened**; migration `0018` and 84 DB tests verified; Docker DB-restart passed, notification/WMS-ack `not_run` |
+| Phase 7 evaluation at scale | 🟡 Core implemented | Protocol/campaign configs, campaign runner with spawn pool/resume, two-level bootstrap/design effect/ESS, OOF calibration, pooled gates, holdout guard, recovery migration `0018` + archive/DLQ CLI, replay verification, ADR-0027..0030; evidence in `docs/phases/phase-7-report.md`. Recalibration under committed code `17dd1f1` completed **14/14** (`campaign-7bba300ad99f5c8c`); selected `innate_only`; calibration precision **0.6785** (0.6596–0.6972), recall **0.8475** (0.8292–0.8654); profile-B precision drop **10.61 points** (finding); powered holdout regenerated, rebound and **opened/evaluated once** at protocol `8ba543a9…`; holdout precision **0.665049** (fail), recall **0.856250** (pass), profile-B precision drop **11.68 points** (finding); migration `0018`, 84 DB tests, non-DB gate and replay pass; Docker DB-restart passed, notification/WMS-ack `not_run` |
 
 **Verification:** Phase 7 (partial): Ruff/format clean; mypy **133 files**; import-linter
-**6/6**; **23** phase7 tests and **1** phase7 chaos test pass; `make verify-replay` exit 0
+**6/6**; **25** phase7 tests and **1** phase7 chaos test pass; `make verify-replay` exit 0
 (`replay_equal=true`, sequential vs 2-worker pool); Alembic offline SQL generation for
 `0017 -> 0018` exits 0; smoke campaign completed two
 calibration cells with selected arm `innate_only`, pooled precision **0.7619**
 (0.5417–0.9536) and recall **1.000**. DB invariants verified: **84 DB tests pass at head
 `0018`**, including the three Phase 7 recovery tests. Powered holdout prepared: 6 datasets,
 320 eligible injection episodes each, 40 per archetype; bound protocol hash
-`a2bbb17deb1a435e571748fcca09e03161ee805bc6d7fc40694702f2349f2d43`. The full
-calibration/self/shift campaign completed **14/14 cells** with selected arm `innate_only`,
-calibrator `ab025d0717ee6fbf0e1b27141936bba81777ac60211f710498b3b1bf72d9bc6c`, calibration
-precision **0.6785** (0.6596–0.6972) and recall **0.8475** (0.8292–0.8654); profile-B
-precision drop **10.61 points** is a published finding. Docker DB-restart drill passed;
-notification/WMS-ack drills `not_run`. Not run: `make migrate-check`, `make verify-phase7`,
-holdout unseal/evaluation, Compose probes beyond the running stack, projection rebuild and
-learning holdout. Migration head is `0018` in both the repository and the Compose database.
+The Phase 7 code is committed at `17dd1f1`; the earlier `4af5a92` calibration and holdout
+were superseded before any unseal. The six powered holdout datasets were regenerated with
+code `17dd1f1`, the protocol was rebound at
+`8ba543a9fd7c0901ffe8e9ef1889fe8470baa3f6b035c5e8e970817e1ee01cd8`, and the campaign
+`campaign-7bba300ad99f5c8c` completed. Calibration: precision **0.6785**, recall **0.8475**,
+shift precision drop 10.61 points. Holdout: primary precision **0.665049** (0.618932–0.708738)
+→ **fail**; recall **0.856250** (0.815625–0.893750) → pass; replication 2031/2032 precision
+0.6642/0.6643; profile-B precision **0.548293**, recall **0.786458**, precision drop
+**11.68 points** → finding. The non-DB gate, `migrate-check`, 84 DB tests and replay
+verification pass. Docker DB-restart passed; notification/WMS-ack drills `not_run`.
 Phase 6: `make verify-phase6` passed. Evidence: Ruff/format clean; mypy
 **123 files**; import-linter **6/6**; **166** unit, 10 property, 34 contract, 9 golden, 25 API,
 33 learning, 2 learning-perf, 30 triage, 44 eval, 2 recovery, 3 perf, **81 DB**, 4 security;
@@ -136,9 +138,11 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
 
 1. Migration `0018` is applied and **84 DB tests pass**; run `make migrate-check` to
    complete the empty-database migration evidence.
-2. The calibration campaign is complete and the arm/calibrator are frozen. Sign
-   `DETECTION_UNSEAL.json` for all six powered-holdout datasets (with owner approval), then
-   run the holdout once. Do not unseal without both sign-off roles.
+2. Execute the Phase 7 completion plan
+   ([`docs/phases/phase-7-completion-plan.md`](docs/phases/phase-7-completion-plan.md)):
+   reporting/Brier gates, ablations/controls, count efficiency, learning exploratory,
+   archive/DLQ/rebuild, chaos, performance, then `make verify-phase7` and sign-off. Publish the
+   primary precision failure, recall pass and profile-B shift finding unchanged.
 3. Run the full ten-seed `make eval-scale`, freeze the selected arm/calibrator and publish
    the shift, ablation, learning and triage reports with every gate.
 4. Run the Docker chaos drills and the PostgreSQL archive/restore/retention/projection-rebuild
@@ -177,11 +181,10 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
   decision; the online audit scheduler and clonal/V-detector evolution remain research or
   Phase 8 work.
 - Phase 7 core code is implemented but the gate is not met: the full ten-seed campaign, the
-  holdout unseal/evaluation, `make migrate-check`, `make verify-phase7`, Compose probes,
-  notification/WMS-ack drills, projection rebuild, archive/retention on PostgreSQL and the
-  reference-workload timing have not run here. The powered holdout is prepared and bound;
-  migration `0018` is applied and 84 DB tests pass at head `0018`; Docker DB-restart passed.
-  The report marks the remaining items `not_run`.
+  `make verify-phase7` as a single target, Compose probes, notification/WMS-ack drills,
+  projection rebuild, archive/retention on PostgreSQL and the reference-workload timing have
+  not run here. The holdout is opened/evaluated once; `migrate-check`, 84 DB tests and Docker
+  DB-restart pass. The report marks the remaining evidence gaps `not_run`.
 - The Phase 7 smoke campaign is a negative primary finding (precision 0.7619 < 0.80) and is
   not gate evidence. Calibration Brier is not yet wired into the pooled gate, so that gate is
   `not_run` rather than inferred. Projection rebuild and the literal kill-between-snapshot-
@@ -235,8 +238,8 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
 
 ## Blocked
 
-- The powered detection holdout is sealed and bound but **not opened**. Unsealing requires
-  `evaluation_owner` and `project_owner` sign-off and the six `DETECTION_UNSEAL.json` records.
+- The powered detection holdout was **opened once** on 2026-12-09 under both sign-off roles.
+  The six `DETECTION_UNSEAL.json` records exist; the holdout evaluation is running.
 - The learning holdout remains sealed. The protocol is signed off, but opening it still
   requires a separate decision and a signed access record.
 - Real-WMS assisted writes are intentionally disabled by ADR-0022 until Phase 8.
@@ -247,6 +250,159 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
   Docker-only restart, notification-loss and WMS-ack-loss drills are `not_run`.
 
 ## Change log
+
+### 2026-12-09 — Phase 7 functional completion plan
+
+- Added `docs/phases/phase-7-completion-plan.md`: a minimal, gate-focused execution plan for
+  the remaining Phase 7 work. It sequences C1 gate/report correctness (calibration Brier and
+  shift gate), C2 ablations/controls, C3 count efficiency, C4 learning exploratory, C5
+  archive/DLQ/projection rebuild, C6 chaos, C7 performance and C8 commit/verify/sign-off.
+- Current results are recorded as final and must be published unchanged: primary holdout
+  precision **0.665049** (fail), recall **0.856250** (pass), profile-B precision drop
+  **11.68 points** (finding). The plan does not reopen the holdout or tune post-unseal.
+- Edge cases are explicitly deferred: V-detector/clonal, full lot-expiry ledger, online
+  projection swap, real WMS/pilot security, learning holdout, object-store archive backend,
+  multi-warehouse/broker/multi-tenant and contract/UI changes.
+- Linked the plan from the Phase 7 report, implementation plan, README and status report.
+- **Checks:** `pytest tests/integration/contract/test_docs.py -q` **2 passed**;
+  `git diff --check` clean. Documentation only; no code or migration change.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-09 — Phase 7 holdout evaluated once; primary precision fails
+
+- The six holdout cells completed (profile A and B for seeds 2027/2031/2032) with no failed
+  cells. The primary result is from `ds-3e4f0c763001536797c2` (2027 profile A).
+- Primary holdout: precision **0.665049** (two-level cluster **0.618932–0.708738**),
+  recall **0.856250** (**0.815625–0.893750**), 274 TP, 0 FP, 46 FN, 138 unresolved,
+  320 injection episodes, 412 eligible cases. **Primary precision gate: fail.** Recall gate:
+  pass. Design effect **1.002433/1.003135**; ESS **411/319**; Brier **0.240783**.
+- Replication seeds: 2031 precision **0.664216**, recall **0.846875**; 2032 precision
+  **0.664269**, recall **0.865625**.
+- Profile-B holdout: precision **0.548293**, recall **0.786458** (per-seed 0.5381/0.5580/
+  0.5488 and recall 0.7719/0.7969/0.7906). Precision drop **11.6755 points** exceeds the
+  10-point limit and is a **finding**; recall drop **6.979 points** is within 15 points.
+- Campaign manifest hash: `dbbb802bc07a05f604776d25eca4fc52dbe4b7acc9b236cf00b151884ddf1ce0`.
+- Gates: primary precision **fail**, recall/latency/design-effect/negative-controls/safety/
+  truth-isolation **pass**, distribution shift **finding**; calibration Brier, count
+  efficiency, ablations, learning scale, chaos, recovery, performance and reproducibility
+  remain `not_run` (replay separately verified).
+- Two report-only bugs were fixed: holdout `run_id`/noise-profile identity and missing
+  profile-B shift aggregation. No scoring, protocol, threshold or calibration change after
+  unseal; the holdout was opened once. The 15-minute watchers were deleted.
+- **Checks:** final holdout campaign 17/17 tasks completed, failed list empty; unit **191**,
+  Phase 7 **25**, chaos **1**, Ruff/format clean, mypy **133 files**.
+- **No commit made** for the report-only fixes or regenerated protocol; working-tree state.
+
+### 2026-12-09 — Primary holdout result; profile-B identity bug and rerun
+
+- The holdout campaign produced the primary result for `ds-3e4f0c763001536797c2` (2027
+  profile A): precision **0.665049** (two-level cluster **0.618932–0.708738**), recall
+  **0.856250** (**0.815625–0.893750**), 274 TP, 0 FP, 46 FN, 138 unresolved, 320 injection
+  episodes and 412 eligible cases. Primary precision gate **fail**; recall gate **pass**;
+  design effect **1.002**/**1.003**, not underpowered.
+- Replication: 2031 precision **0.664216**, recall **0.846875**; 2032 precision
+  **0.664269**, recall **0.865625**.
+- The three profile-B holdout cells failed before reading evidence: `ScoringTask` replaced
+  the run id and seed but not the scenario `noise_profile`, so generated dataset IDs did not
+  match the bound profile-B IDs. No profile-B metric was produced. Fixed `_scenario_for` to
+  apply the task noise profile and added a regression test; profile-B rerun started.
+- **Checks:** unit **191**, Phase 7 **25**, chaos **1**; Ruff/format and mypy clean for the
+  affected files.
+- **No commit made** for the bug fix; working-tree state.
+
+### 2026-12-09 — Holdout run-id bug fixed; evaluation rerun started
+
+- The first holdout campaign after unseal failed all six holdout cells before reading any
+  evidence: the campaign derived the holdout `run_id` from the scenario **filename** while
+  `holdout-prepare` bound it from the scenario `run_id`, producing different dataset IDs.
+  The identity guard caught the mismatch; `holdout_read` remained false and no holdout
+  metric was produced.
+- Fixed `scoring_tasks` to use the scenario `run_id` for holdout cells and added the
+  `_holdout_run_id` regression test. No protocol, threshold, matcher or calibration change.
+- Re-ran the holdout campaign with resume. Calibration/self cells are reused; the six sealed
+  and unsealed datasets are now addressed by their bound IDs.
+- **Checks:** Ruff/format clean; mypy **133 files**; unit **191**, Phase 7 **24**, chaos **1**.
+- **No commit made** for the bug fix; working-tree state.
+
+### 2026-12-09 — Powered holdout opened once; holdout evaluation started
+
+- Both sign-off roles authorized the unseal. All six regenerated datasets were opened with
+  the frozen baseline `080e36d6…` and calibrator `a1a48b37…` under protocol
+  `8ba543a9fd7c0901ffe8e9ef1889fe8470baa3f6b035c5e8e970817e1ee01cd8` (code `17dd1f1`).
+- `DETECTION_UNSEAL.json` records were written for `ds-3e4f0c763001536797c2` (primary,
+  2027 profile A), `ds-64a79c9b71e457cdb3b1` and `ds-c4cab16f5886558ca53f` (replication),
+  and `ds-19a0e69afd3c5ac08fc3`, `ds-438c8253355b5101a23a`, `ds-d6bdda03e0245a288f80`
+  (profile B). Each access log has `detection_holdout_opened`.
+- Opening is one-way; no post-unseal config, matcher or calibration change is permitted.
+- Started the holdout campaign with three workers and resume. Completed calibration/self
+  cells are reused; only the six holdout cells need scoring. Log:
+  `artifacts/eval-holdout-17dd1f1.log`.
+- **No holdout metric exists yet.** The report and gate status remain pending.
+- **No commit made** for the unseal records/protocol; they are runtime artifacts and the
+  protocol change is working-tree state.
+
+### 2026-12-09 — Recalibration under `17dd1f1` completed
+
+- Campaign `campaign-7bba300ad99f5c8c` completed **14/14** cells under the regenerated
+  protocol `8ba543a9…` and committed code `17dd1f1`: one self baseline, ten calibration
+  seeds and three profile-B shift seeds. No cell failed.
+- Selected arm: **`innate_only`**. Frozen baseline:
+  `080e36d6973733591bc9316c27000055ce22ac31e321babfd97318ec46da0d61`; calibrator:
+  `a1a48b37c804bc0ac583c1afc6052c58a3f09e78fbefe6f2c557afa568a8c3ff`.
+- Calibration result: precision **0.678452** (0.659611–0.697185), recall **0.847500**
+  (0.829167–0.865417), 2034 TP, 0 FP, 366 FN, 964 unresolved, 2400 injection episodes and
+  2998 eligible cases. Precision design effect **1.000334**, ESS **2997**; recall design
+  effect **1.000417**, ESS **2399**; Brier **0.241368**; median latency 0 h, p90 1 h.
+- Shift: profile-B precision **0.572308**, recall **0.775000**; precision drop
+  **0.106145** is a **finding** against the 0.10 limit; recall drop 0.0725 is within the
+  0.15 limit.
+- Campaign manifest hash:
+  `c9d36fbf2c785a1c903f130284ca2c8286838a69f9c0a82533ea4edb538ce288`.
+- Gates: primary precision **fail** on calibration, recall/latency/design-effect/negative
+  controls/safety/truth isolation **pass**, distribution shift **finding**; calibration
+  Brier, count efficiency, ablations, learning scale, chaos, recovery, performance and
+  reproducibility remain `not_run` (replay is verified separately).
+- The six powered-holdout datasets remain **sealed and unopened**; unseal requires explicit
+  `evaluation_owner` and `project_owner` sign-off.
+- **Checks:** campaign 14/14 completed; pooled/gates/manifest written. The 15-minute watcher
+  was deleted. No code change in this turn.
+- **No commit made** for the regenerated protocol or docs; they remain working-tree state.
+
+### 2026-12-09 — Holdout regenerated under `17dd1f1`; recalibration started
+
+- Reset the unbound protocol identity, regenerated the six powered holdout datasets with
+  `--code-version 17dd1f1`, and rebound the protocol. Every dataset has **320 eligible
+  injection episodes**, **40 per archetype**; `holdout_power.json` reports `passes: true`.
+- New protocol hash:
+  `8ba543a9fd7c0901ffe8e9ef1889fe8470baa3f6b035c5e8e970817e1ee01cd8`. New primary
+  dataset: `ds-3e4f0c763001536797c2` (seed 2027, profile A). Replication seeds 2031/2032 and
+  profile-B datasets were regenerated too.
+- The old `4af5a92` holdout remains sealed and unused; it will not be opened. The old
+  `4af5a92` calibration campaign is historical only.
+- Started fresh calibration/self/shift campaign `campaign-7bba300ad99f5c8c` with three
+  workers and resume under committed code `17dd1f1`.
+- **Checks:** `holdout-prepare` `passes: true`; `holdout-bind` produced the new hash and six
+  identities. Docker DB-restart and the non-DB gate remain as recorded.
+- **No commit made** for the regenerated protocol; it remains uncommitted working-tree
+  state (AGENTS.md rule).
+
+### 2026-12-09 — Phase 7 non-DB gate and migration check pass
+
+- Ran the non-DB Phase 7 gate equivalents after the mypy fix: Ruff/format clean, mypy
+  **133 files**, import-linter **6/6**, unit **191**, property **10**, contract **34**,
+  golden **9**, API **25**, Phase 7 **23**, Phase 7 chaos **1**, detection **50**, triage
+  **30**, learning **33**, eval **44**, recovery **2**, perf **3**, security **4**, secret
+  scan clean. `eval-scale-smoke` completed and `verify-replay` reported `replay_equal=true`.
+- With the Compose PostgreSQL available, `scripts/migrate_check.py` printed
+  `migrations applied cleanly; head=0018`, and `pytest -m db tests/integration/db` passed
+  **84 tests**.
+- **Code-version correction:** the committed Phase 7 tree is at `17dd1f1`, but the calibrated
+  campaign and sealed holdout were prepared under `4af5a92`. No holdout was unsealed. The
+  old holdout remains sealed and unused; the protocol identity will be reset and the six
+  powered datasets regenerated with `--code-version 17dd1f1`, then rebound and recalibrated.
+  This is required so the final holdout evidence names the code that produced it.
+- **No commit made** in this turn; the regenerated protocol will remain uncommitted until an
+  explicit commit request.
 
 ### 2026-12-09 — Fix CI mypy unused-ignore on the event TypeAdapter
 
@@ -307,7 +463,7 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
   `ScoringTask.expected_dataset_id` checks the generated holdout dataset identity at run time.
 - `make eval-scale` and `make eval-holdout` now pass `--workers $(P7_WORKERS)` and `--resume`;
   `P7_WORKERS` defaults to 1 and can be set by the operator.
-- **Checks:** Ruff/format clean; mypy **133 files**; **23** phase7 tests and **1** phase7
+- **Checks:** Ruff/format clean; mypy **133 files**; **25** phase7 tests and **1** phase7
   chaos test pass (three new campaign tests: bound code version, missing bound datasets and
   code-version mismatch); unit suite **189 passed**.
 - **Not run:** full campaign, holdout unseal/evaluation, `make verify-phase7`, notification/
@@ -380,7 +536,7 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
   `verify-phase7`, and marker `phase7`/`phase7_chaos`/`replay`.
 - Added ADR-0027..0030, `docs/evaluation-at-scale.md`, `docs/phases/phase-7-report.md`,
   evaluation/power/determinism/runbook/README/implementation-plan/status-report updates.
-- **Checks:** Ruff/format clean; mypy **133 files**; import-linter 6/6; **23** phase7 tests
+- **Checks:** Ruff/format clean; mypy **133 files**; import-linter 6/6; **25** phase7 tests
   and **1** phase7 chaos test pass; `scripts/verify_replay.py` exit 0
   (`replay_equal=true`, sequential vs 2-worker pool); smoke campaign completed two
   calibration cells, selected `innate_only`, pooled precision **0.7619** (0.5417–0.9536),

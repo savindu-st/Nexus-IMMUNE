@@ -40,6 +40,7 @@ ADR-0022 assisted-mode go/no-go pass (GO stub, NO-GO real WMS).
 - Phase 6 verification report: [`docs/phases/phase-6-report.md`](docs/phases/phase-6-report.md)
 - Phase 7 execution plan: [`docs/phases/phase-7-evaluation-at-scale.md`](docs/phases/phase-7-evaluation-at-scale.md)
 - Phase 7 verification report and caveats: [`docs/phases/phase-7-report.md`](docs/phases/phase-7-report.md)
+- Phase 7 completion plan: [`docs/phases/phase-7-completion-plan.md`](docs/phases/phase-7-completion-plan.md)
 - Evaluation-at-scale protocol (normative): [`docs/evaluation-at-scale.md`](docs/evaluation-at-scale.md)
 - Learning protocol (normative): [`docs/learning.md`](docs/learning.md)
 - Triage and control protocol (normative): [`docs/triage.md`](docs/triage.md)

@@ -551,6 +551,8 @@ holdouts remain sealed. See
 
 **Detailed execution plan:** [`docs/phases/phase-7-evaluation-at-scale.md`](phases/phase-7-evaluation-at-scale.md).
 
+**Completion plan:** [`docs/phases/phase-7-completion-plan.md`](phases/phase-7-completion-plan.md).
+
 **Implementation status:** Core implemented. Protocol, campaign runner, pooled statistics,
 holdout guard, recovery migration/CLI and replay verification are in the tree. The full
 ten-seed campaign, powered holdout unseal/evaluation and Docker-only drills are `not_run`;
