@@ -1,8 +1,8 @@
 # IMMUNE — Project Status Report
 
 **Audience:** anyone new to the project
-**Snapshot:** 8 December 2026
-**Status:** Phases 0–6 are complete and verified. Phase 7 calibration and the powered holdout have been evaluated; the primary holdout precision gate failed and profile-B shift is a finding. The remaining functional gate work is sequenced in [`docs/phases/phase-7-completion-plan.md`](phases/phase-7-completion-plan.md); see [`docs/phases/phase-7-report.md`](phases/phase-7-report.md).
+**Snapshot:** 9 December 2026
+**Status:** Phases 0–7 are complete, verified and signed off. Phase 8 (product and pilot readiness) is **implemented and locally verified**; its evidence is in [`docs/phases/phase-8-report.md`](phases/phase-8-report.md). The Phase 7 primary holdout precision gate failed (0.665049) and profile-B shift is a finding; those results are published unchanged. Docker, managed-PITR and real-site WMS evidence are recorded separately and are not claimed.
 **Live source of truth:** [`progress.md`](../progress.md) — this report is a readable snapshot.
 
 ---
@@ -23,9 +23,12 @@ warehouse events  ->  digital twin  ->  detection  ->  case + evidence
                           learning  <-  approved action  <-  human + triage
 ```
 
-Seven of the nine planned phases are verified. Phase 7's core implementation is in the tree,
-but its full campaign, powered holdout and Docker-only drills have not run; then the work is to
-make the system **demo- and pilot-ready** (Phase 8).
+Phases 0–7 are verified and signed off. Phase 7's primary precision and count-efficiency
+gates failed; those negative results are published unchanged rather than tuned away. Phase 8
+makes the system **demo- and pilot-ready**: a complete read-only console, Query v1
+finalization, a deterministic turnkey demo, real-WMS adapters verified against a fake WMS,
+OIDC/TLS/secrets, retention/backup/audit-anchor/swap operations, dashboards, runbook drills and
+the pilot package. Real-WMS assisted writes remain NO-GO.
 
 ---
 
@@ -239,19 +242,23 @@ unseal and Docker-only drills remain.
 
 ### 7.3 Phase 8 — Product and pilot readiness
 
-- **Complete the UI** — queue, case detail, evidence cards, provisional/final markers, plan
-  revisions, capacity math, deferred/suppressed reasons, learning panel, scenario player.
-- **Finalize the Query API** — cursor pagination, RFC 7807 errors and CI validation of the UI
-  against the OpenAPI contract.
-- **Replace the stub WMS** — a real read adapter and an HTTP write adapter with credentials,
-  external idempotency and query-before-retry. Real-WMS assisted writes are intentionally
-  disabled until this exists (ADR-0022).
-- **Pilot operations** — OIDC, TLS, a secret manager, backup/PITR, 90-day raw-event retention
-  with archive-before-delete, DLQ replay, projection rebuild and approval-SLA procedures.
-- **Make the demo turnkey** — one-command Compose with seeded 7-day slices and all scenarios.
-- **Complete the docs and runbook**, and actually exercise the runbook drills.
-- **Produce assisted-mode shadow evidence** and a final go/no-go for real-WMS writes.
-- **Assemble the pilot package** — same images, managed PostgreSQL, deployment guidance.
+**Status:** implemented and locally verified. Evidence:
+[`docs/phases/phase-8-report.md`](phases/phase-8-report.md); plan:
+[`docs/phases/phase-8-product-and-pilot-readiness.md`](phases/phase-8-product-and-pilot-readiness.md).
+
+- **Console** — queue, case detail, evidence cards, provisional/final markers, plan revisions,
+  capacity math, deferred/suppressed reasons, learning/fitness, audit and scenario pages.
+- **Query API** — cursor pagination, RFC 7807 everywhere, OpenAPI/UI conformance and examples.
+- **WMS** — HTTP read/write adapters with credentials, external idempotency and
+  query-before-retry; fake-WMS fault matrix. Real-WMS assisted writes remain NO-GO.
+- **Pilot operations** — OIDC, RBAC, TLS, env/file secrets, audit anchor, backup/PITR guidance,
+  retention scheduling, DLQ replay, projection rebuild and maintenance-window swap.
+- **Turnkey demo** — one-command Compose with seeded 7-day slices and deterministic replay.
+- **Docs and runbook** — full runbook, threat model, demo script, known limitations, pilot
+  package and ADR-0031..0037; local drills exercised.
+- **Assisted-mode evidence** — fake-WMS shadow harness; a real-site period is `not_run`.
+- **Pilot package** — same images, managed PostgreSQL, deployment/security/backup/Kubernetes
+  guidance.
 
 ### 7.4 Definition of done
 
@@ -274,20 +281,21 @@ The implementation plan defines done as, among other things:
 
 | Limitation | Why it matters |
 |---|---|
-| The detection and learning holdouts are **sealed** | No final out-of-sample claim can be made yet. This is deliberate to prevent tuning on the test set. |
-| Demo and powered detection runs are **underpowered** for the 300-episode target | Intervals are exploratory. Do not quote the point estimates as field accuracy. |
-| The **innate-only** detector arm won; adaptive families were disabled | This is a real result, not a bug. Adaptive detectors may return only if they earn their place in Phase 7. |
-| **Triage lost to the ABC baseline** in the demo | The equal-budget curve is a negative finding so far. Phase 7 must show whether that holds at scale. |
+| The **detection holdout was opened once**; the **learning holdout remains sealed** | The detection result is final and must not be reopened or tuned. The learning result is exploratory; opening its holdout needs a separate signed record. |
+| The powered holdout is adequately powered, but the **primary precision gate failed** (0.665049) | Do not quote the point estimate as field accuracy or a pass. The failure is published unchanged. |
+| The **innate-only** detector arm won; adaptive families were disabled | This is a real result, not a bug. Adaptive detectors may return only if they earn their place in a future tournament. |
+| **Triage lost to the ABC baseline** | The Phase 7 count-efficiency gate failed at −33.86%; the equal-budget curve is a published negative finding at scale. |
 | Phase 6 **does not retrain detectors** | Learning validates labels, fitness, memory, checkpoints and audits. Actual model adaptation is a future increment. |
 | The **learning demo is not the learning holdout** | Its arms are identical by construction. It proves plumbing, not lift. |
 | The **demo audit frame is derived from case geography** | The IPW estimator is correct on a known population, but production must use the eligible-location frame. |
-| **Real-WMS writes are disabled** | Only the deterministic stub is approved for assisted mode. ADR-0022 records GO stub / NO-GO real WMS until Phase 8. |
-| The **UI is minimal** | It is API-driven and sufficient for review, not a finished operator console. |
+| **Real-WMS writes are disabled** | ADR-0022 and ADR-0037 record GO for the fake-WMS test path and NO-GO for a real WMS. The HTTP adapter is contract-verified against a fake WMS only; a real-site shadow period and a superseding ADR are required. |
+| **The console is read-only** | The Phase 8 console renders the queue, case, evidence, plan, learning, audit and scenarios from the API. Approvals remain explicit API/CLI actions; a decision form is post-pilot. |
 | **Phantom-receipt recall drops under source outages** (10/30 in the powered run) | Detector quality depends on source health; this is a recorded limitation. |
-| The **full ~720k-event workload is projected at ~27 minutes** | The reduced 120-day slice meets 10 minutes, but the full reference target is not yet met. |
-| **Archive-backed rebuild and restore drills are Phase 7** | Beyond `max_correction_replay`, the system records `BOUND_EXCEEDED` and requires a rebuild. |
+| The **full reference workload misses the target** at 4,378.983 s (72.98 min) | The 600 s target is a measured finding, not a pass. Phase 8 does not re-run or claim it. |
+| **Projection swap is a maintenance-window operation** | Archive restore, DLQ replay and headless rebuild pass; the Phase 8 pointer swap has hash equality and rollback and does **not** claim zero downtime. |
 | **GitHub-hosted CI and branch protection are not recorded** | Local gates pass, but the remote enforcement story is incomplete. |
-| Phase 6 is committed but **not pushed** | The verified state is at `661ca9e` on `dev`; a newcomer should not assume it is on `origin` yet. |
+| Phase 7 is committed at `a0b1d2c` but **not pushed** | A newcomer should not assume the verified state is on `origin` yet. |
+| Phase 8 is **locally verified, with environment-dependent drills separate** | Docker Compose, managed PITR and a real-site WMS shadow period are `not_run` in this environment; they never become a pass. Real-WMS assisted writes remain NO-GO. |
 
 ---
 
@@ -318,9 +326,10 @@ Read in this order:
 1. [`README.md`](../README.md) — what the project is and how to run it.
 2. [`docs/architecture.md`](architecture.md) — the normative system design.
 3. [`docs/implementation-plan.md`](implementation-plan.md) — the nine phases and their gates.
-4. The latest phase report: [`docs/phases/phase-6-report.md`](phases/phase-6-report.md).
-5. [`progress.md`](../progress.md) — the detailed, dated work log. This is the live state.
-6. [`docs/adr/README.md`](adr/README.md) — the decision index.
+4. The latest phase report: [`docs/phases/phase-7-report.md`](phases/phase-7-report.md).
+5. The Phase 8 execution plan: [`docs/phases/phase-8-product-and-pilot-readiness.md`](phases/phase-8-product-and-pilot-readiness.md).
+6. [`progress.md`](../progress.md) — the detailed, dated work log. This is the live state.
+7. [`docs/adr/README.md`](adr/README.md) — the decision index.
 
 Useful commands:
 

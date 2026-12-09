@@ -176,7 +176,7 @@ class PostgresDetectionAlarmRepository:
         return _alarm_row(row) if row is not None else None
 
     def list_alarms(
-        self, run_id: str, *, after: int = 0, limit: int = 100
+        self, run_id: str, *, after: int = 0, limit: int = 100, family: str | None = None
     ) -> Sequence[DetectionAlarm]:
         with self._engine.connect() as connection:
             rows = (
@@ -185,11 +185,17 @@ class PostgresDetectionAlarmRepository:
                         """
                         SELECT evidence_json FROM triage.alarm
                         WHERE run_id = :run_id
+                          AND (CAST(:family AS text) IS NULL OR family = CAST(:family AS text))
                         ORDER BY raised_at, alarm_id
                         OFFSET :after LIMIT :limit
                         """
                     ),
-                    {"run_id": run_id, "after": after, "limit": limit},
+                    {
+                        "run_id": run_id,
+                        "family": family,
+                        "after": after,
+                        "limit": limit,
+                    },
                 )
                 .mappings()
                 .all()

@@ -22,6 +22,9 @@ class DrillType(StrEnum):
     PROJECTION_REBUILD = "projection_rebuild"
     REPLAY_EQUALITY = "replay_equality"
     RETENTION = "retention"
+    PROJECTION_SWAP = "projection_swap"
+    AUDIT_ANCHOR = "audit_anchor"
+    BACKUP_RESTORE = "backup_restore"
 
 
 class DrillStatus(StrEnum):

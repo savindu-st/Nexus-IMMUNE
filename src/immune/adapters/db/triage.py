@@ -495,7 +495,12 @@ class PostgresTriageRepository:
         return _approval_from_row(row) if row is not None else None
 
     def list_approvals(
-        self, run_id: str, *, case_id: UUID | None = None, limit: int = 100
+        self,
+        run_id: str,
+        *,
+        case_id: UUID | None = None,
+        after: int = 0,
+        limit: int = 100,
     ) -> Sequence[ApprovalRecord]:
         with self._engine.connect() as connection:
             rows = (
@@ -504,12 +509,17 @@ class PostgresTriageRepository:
                         """
                         SELECT * FROM triage.approval
                         WHERE run_id = :run_id
-                          AND (:case_id IS NULL OR case_id = :case_id)
+                          AND (CAST(:case_id AS uuid) IS NULL OR case_id = CAST(:case_id AS uuid))
                         ORDER BY created_at, approval_id
-                        LIMIT :limit
+                        OFFSET :after LIMIT :limit
                         """
                     ),
-                    {"run_id": run_id, "case_id": case_id, "limit": limit},
+                    {
+                        "run_id": run_id,
+                        "case_id": case_id,
+                        "after": after,
+                        "limit": limit,
+                    },
                 )
                 .mappings()
                 .all()
@@ -589,7 +599,12 @@ class PostgresTriageRepository:
         return _command_from_row(row) if row is not None else None
 
     def list_commands(
-        self, run_id: str, *, states: Sequence[str] | None = None, limit: int = 100
+        self,
+        run_id: str,
+        *,
+        states: Sequence[str] | None = None,
+        after: int = 0,
+        limit: int = 100,
     ) -> Sequence[ControlCommandRecord]:
         with self._engine.connect() as connection:
             rows = (
@@ -600,12 +615,13 @@ class PostgresTriageRepository:
                         WHERE run_id = :run_id
                           AND (:states IS NULL OR status = ANY(:states))
                         ORDER BY created_at, command_id
-                        LIMIT :limit
+                        OFFSET :after LIMIT :limit
                         """
                     ),
                     {
                         "run_id": run_id,
                         "states": list(states) if states is not None else None,
+                        "after": after,
                         "limit": limit,
                     },
                 )

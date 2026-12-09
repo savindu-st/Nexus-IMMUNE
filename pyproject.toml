@@ -19,6 +19,7 @@ dependencies = [
   "prometheus-client>=0.21,<1",
   "psycopg[binary]>=3.2,<4",
   "pydantic>=2.10,<3",
+  "pyjwt[crypto]>=2.9,<3",
   "pyyaml>=6.0,<7",
   "rfc8785>=0.1.4,<1",
   "scikit-learn>=1.5,<2",
@@ -44,7 +45,7 @@ dev = [
 
 [project.scripts]
 immune-api = "immune.adapters.api.main:run"
-immune-demo = "immune.adapters.demo:main"
+immune-demo = "immune.demo.cli:main"
 immune-eval = "immune.eval.cli:main"
 immune-maintenance = "immune.workers.maintenance:main"
 
@@ -123,6 +124,12 @@ markers = [
   "phase7: Phase 7 evaluation-at-scale, recovery and holdout tests",
   "phase7_chaos: Phase 7 stress and chaos tests",
   "replay: Phase 7 replay-verification tests",
+  "ui: Phase 8 operator console tests",
+  "wms: Phase 8 real-WMS adapter and fake-WMS fault tests",
+  "pilot: Phase 8 pilot identity, transport, secrets and anchor tests",
+  "demo: Phase 8 scenario player and turnkey demo tests",
+  "phase8: Phase 8 end-to-end and runbook integration tests",
+  "runbook: Phase 8 runbook drills",
 ]
 filterwarnings = [
   "error::DeprecationWarning:immune.*",

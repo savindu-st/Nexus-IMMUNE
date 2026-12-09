@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from immune.adapters.audit_sinks import sink_writer
 from immune.adapters.clock.system import SystemClock
 from immune.adapters.db.archive import (
     apply_retention,
@@ -22,11 +24,19 @@ from immune.adapters.db.archive import (
     restore_archive,
     retention_plan,
 )
+from immune.adapters.db.audit_anchor import PostgresAuditAnchorRepository
 from immune.adapters.db.engine import create_database_engine
-from immune.adapters.db.rebuild import rebuild_projection, replay_event_through_engine
+from immune.adapters.db.rebuild import (
+    rebuild_projection,
+    replay_event_through_engine,
+    swap_projection,
+)
 from immune.adapters.db.recovery import PostgresRecoveryRepository
+from immune.adapters.db.triage import PostgresAuditRepository
+from immune.application.audit_anchor import AuditAnchorService
 from immune.application.recovery import RecoveryService
-from immune.domain.recovery import DeadLetterRecord, ResolutionCode
+from immune.domain.audit import AnchorSink
+from immune.domain.recovery import DeadLetterRecord, DrillStatus, DrillType, ResolutionCode
 
 
 def _engine(url: str) -> Any:
@@ -205,6 +215,127 @@ def _cmd_rebuild(args: argparse.Namespace) -> int:
     return 0 if result.equal else 1
 
 
+def _audit_service(database_url: str) -> tuple[Any, AuditAnchorService]:
+    engine = create_database_engine(database_url)
+    service = AuditAnchorService(
+        audit_repository=PostgresAuditRepository(engine),
+        anchor_repository=PostgresAuditAnchorRepository(engine),
+        clock=SystemClock(),
+    )
+    return engine, service
+
+
+def _cmd_audit_anchor(args: argparse.Namespace) -> int:
+    url = args.database_url or args.audit_database_url
+    if not url:
+        raise ValueError("audit-anchor requires --database-url or IMMUNE_AUDIT_DATABASE_URL")
+    engine, service = _audit_service(url)
+    try:
+        writer = sink_writer(args.sink, out=args.out, webhook_url=args.webhook_url)
+        result = service.anchor(
+            args.run_id,
+            sink=AnchorSink(args.sink),
+            sink_writer=writer,
+            external_ref=args.external_ref,
+        )
+        print(json.dumps(result.record.to_dict(), indent=2, sort_keys=True))
+        return 0
+    finally:
+        engine.dispose()
+
+
+def _cmd_audit_anchor_verify(args: argparse.Namespace) -> int:
+    url = args.database_url or args.audit_database_url
+    if not url:
+        raise ValueError("audit-anchor-verify requires --database-url or IMMUNE_AUDIT_DATABASE_URL")
+    engine, service = _audit_service(url)
+    try:
+        verification = service.verify(args.run_id)
+        if verification.status.value == "mismatch":
+            recovery = RecoveryService(PostgresRecoveryRepository(engine), SystemClock())
+            recovery.record_drill(
+                run_id=args.run_id,
+                drill_type=DrillType.AUDIT_ANCHOR,
+                status=DrillStatus.FAIL,
+                reason_code=verification.reason_code,
+                expected_hash=(
+                    verification.latest_anchor.head_hash
+                    if verification.latest_anchor is not None
+                    else None
+                ),
+                actual_hash=verification.current_head_hash,
+                metadata={"anchor_status": verification.status.value},
+            )
+        print(json.dumps(verification.to_dict(), indent=2, sort_keys=True))
+        return 0 if verification.ok else 1
+    finally:
+        engine.dispose()
+
+
+def _cmd_swap(args: argparse.Namespace) -> int:
+    engine = _engine(args.database_url)
+    service = RecoveryService(PostgresRecoveryRepository(engine), SystemClock())
+    try:
+        rebuilt = rebuild_projection(engine, args.run_id)
+        swapped = swap_projection(
+            engine,
+            run_id=args.run_id,
+            from_revision=args.from_revision,
+            to_revision=args.to_revision,
+            expected_state_hash=rebuilt.expected_state_hash,
+            actual_state_hash=rebuilt.actual_state_hash,
+            quiesce_seconds=args.quiesce_seconds,
+            rollback=args.rollback,
+        )
+        drill = service.record_drill(
+            run_id=args.run_id,
+            drill_type=DrillType.PROJECTION_SWAP,
+            status=DrillStatus.PASS,
+            expected_hash=rebuilt.expected_state_hash,
+            actual_hash=rebuilt.actual_state_hash,
+            reason_code="projection_swap",
+            metadata={
+                "from_schema": args.from_revision,
+                "to_schema": args.to_revision,
+                "active_revision": swapped["active_revision"],
+                "previous_revision": swapped["previous_revision"],
+                "rolled_back": swapped["rolled_back"],
+                "quiesce_seconds": f"{args.quiesce_seconds:.3f}",
+            },
+        )
+        print(
+            json.dumps(
+                {**swapped, "rebuild": rebuilt.to_dict(), "drill_id": str(drill.drill_id)},
+                indent=2,
+                sort_keys=True,
+            )
+        )
+        return 0
+    finally:
+        engine.dispose()
+
+
+def _cmd_record_drill(args: argparse.Namespace) -> int:
+    engine, service = _service(args.database_url)
+    try:
+        metadata = json.loads(args.metadata_json or "{}")
+        if not isinstance(metadata, dict):
+            raise ValueError("--metadata-json must decode to an object")
+        drill = service.record_drill(
+            run_id=args.run_id,
+            drill_type=DrillType(args.drill_type),
+            status=DrillStatus(args.status),
+            reason_code=args.reason,
+            expected_hash=args.expected_hash,
+            actual_hash=args.actual_hash,
+            metadata=metadata,
+        )
+        print(json.dumps(drill.to_dict(), indent=2, sort_keys=True))
+        return 0
+    finally:
+        engine.dispose()
+
+
 def _cmd_status(args: argparse.Namespace) -> int:
     _engine_value, service = _service(args.database_url)
     drills = service.list_drills(args.run_id, limit=args.limit)
@@ -225,7 +356,7 @@ def _cmd_status(args: argparse.Namespace) -> int:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="IMMUNE Phase 7 maintenance")
+    parser = argparse.ArgumentParser(description="IMMUNE maintenance (Phase 8)")
     sub = parser.add_subparsers(dest="command", required=True)
     archive = sub.add_parser("archive")
     archive.add_argument("--database-url", required=True)
@@ -267,6 +398,40 @@ def _parser() -> argparse.ArgumentParser:
     rebuild.add_argument("--database-url", required=True)
     rebuild.add_argument("--run-id", required=True)
     rebuild.set_defaults(handler=_cmd_rebuild)
+    anchor = sub.add_parser("audit-anchor")
+    anchor.add_argument("--database-url", default=None)
+    anchor.add_argument("--audit-database-url", default=os.getenv("IMMUNE_AUDIT_DATABASE_URL"))
+    anchor.add_argument("--run-id", required=True)
+    anchor.add_argument("--sink", choices=[item.value for item in AnchorSink], default="file")
+    anchor.add_argument("--out", type=Path, default=None)
+    anchor.add_argument("--webhook-url", default=None)
+    anchor.add_argument("--external-ref", default=None)
+    anchor.set_defaults(handler=_cmd_audit_anchor)
+    anchor_verify = sub.add_parser("audit-anchor-verify")
+    anchor_verify.add_argument("--database-url", default=None)
+    anchor_verify.add_argument(
+        "--audit-database-url", default=os.getenv("IMMUNE_AUDIT_DATABASE_URL")
+    )
+    anchor_verify.add_argument("--run-id", required=True)
+    anchor_verify.set_defaults(handler=_cmd_audit_anchor_verify)
+    swap = sub.add_parser("swap")
+    swap.add_argument("--database-url", required=True)
+    swap.add_argument("--run-id", required=True)
+    swap.add_argument("--from", dest="from_revision", default="blue")
+    swap.add_argument("--to", dest="to_revision", default="green")
+    swap.add_argument("--quiesce-seconds", type=float, default=0.0)
+    swap.add_argument("--rollback", action="store_true")
+    swap.set_defaults(handler=_cmd_swap)
+    record = sub.add_parser("record-drill")
+    record.add_argument("--database-url", required=True)
+    record.add_argument("--run-id", required=True)
+    record.add_argument("--drill-type", choices=[item.value for item in DrillType], required=True)
+    record.add_argument("--status", choices=[item.value for item in DrillStatus], required=True)
+    record.add_argument("--reason", default=None)
+    record.add_argument("--expected-hash", default=None)
+    record.add_argument("--actual-hash", default=None)
+    record.add_argument("--metadata-json", default="{}")
+    record.set_defaults(handler=_cmd_record_drill)
     status = sub.add_parser("status")
     status.add_argument("--database-url", required=True)
     status.add_argument("--run-id", required=True)

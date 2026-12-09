@@ -22,7 +22,7 @@ This document is the single source of truth for the **architecture**: system sha
 | `docs/event-contract.md` | Human-readable contract guide | Phase 0 |
 | `docs/evaluation.md` | Evaluation protocol, metrics, reports | Normative for evaluation; Phase 3 |
 | `docs/adr/` | Architecture decision records | Phase 0 onward |
-| `docs/runbook.md` | Operations, recovery, DLQ, retention | Phase 8 |
+| `docs/runbook.md` | Operations, recovery, DLQ, retention, pilot drills | Phase 8 — complete |
 
 **Contents**
 
@@ -878,7 +878,34 @@ Structured JSON logs carrying `run_id`, `source_id`, `case_id` and `event_id` (n
 
 ### 11.5 Deployment and CI
 
-Docker Compose for the demo (localhost binding, seeded runs, one command). CI runs contract tests, schema compatibility (N-1), OpenAPI validation, unit and property tests, golden replay, approval-binding and reuse tests, recovery kill test, archive restore test, Compose smoke, and a statistical smoke test on a small dataset. Migrations are per module (Alembic, expand/contract). Dependencies are pinned with a lock file; the reference container is the reproducibility boundary. The runbook is exercised in Phase 8, not just written.
+Docker Compose for the demo (localhost binding, seeded runs, one command). CI runs contract tests, schema compatibility (N-1), OpenAPI validation, UI and WMS fault tests, pilot auth/secret tests, demo/runbook integration, unit and property tests, golden replay, approval-binding and reuse tests, recovery kill test, archive restore test, Compose smoke, and a statistical smoke test on a small dataset. Migrations are per module (Alembic, expand/contract). Dependencies are pinned with a lock file; the reference container is the reproducibility boundary. The runbook drills are exercised, not just written.
+
+### 11.6 Phase 8 product and pilot surface
+
+- **Console.** A dependency-free, server-rendered, API-only read model for the queue, case,
+  evidence, plan/capacity, learning/fitness, audit and demo scenarios. It never imports the
+  domain, application or adapters and never approves a stock-changing decision. See ADR-0031.
+- **Query API.** Cursor pagination on every collection, RFC 7807 everywhere, named schemas,
+  examples and an executable OpenAPI/UI conformance check. Query v1 remains additive.
+- **Demo.** A seed job writes deterministic 7-day datasets; a player replays them through the
+  gateway; a demo-only control API starts/pauses/resumes/resets with admin RBAC, idempotency
+  and audit. Reset starts a new run and never deletes. See ADR-0036.
+- **WMS.** HTTP read and write adapters with credentials, external idempotency and
+  query-before-retry; a fake WMS covers success, timeout, lost acknowledgement, duplicate,
+  5xx, 409, 401 and malformed responses. Real-WMS assisted writes remain NO-GO. See
+  ADR-0032/0037.
+- **Pilot security.** Generic OIDC RS256/ES256, RBAC claim mapping, TLS termination at the
+  proxy, env/file secrets with fail-closed startup and an append-only audit anchor ledger. See
+  ADR-0033/0034.
+- **Operations.** A maintenance scheduler with dry-run-default archive-before-delete, a local
+  backup/restore drill, managed PITR guidance, DLQ replay, projection rebuild and a
+  maintenance-window pointer swap with hash equality and rollback. See ADR-0034/0035.
+- **Observability.** Prometheus rules and a Grafana dashboard in the pilot/ops profiles; CI
+  validates that every alert expression names a defined metric.
+- **Gate.** `make verify-phase8` covers lint, format, mypy, imports, unit/property/contract/
+  golden/API/UI/WMS/pilot/demo/Phase 8/DB tests, security, migrations, OpenAPI, runbook drills,
+  the demo evaluation and replay equality. Docker, managed PITR and real-site WMS evidence are
+  recorded `pass` or `not_run` separately.
 
 ---
 
@@ -896,7 +923,7 @@ Phases are dependency-ordered. There is no hard delivery deadline, so the phases
 | **5 — Triage and control** | Case lifecycle, suppression, capacity planner, approvals, control writer, audit, **shadow mode** | Zero unapproved writes; long-episode test yields one case; equal-budget curve produced; approval binding/single-use/reuse tests pass; assisted-mode go/no-go documented |
 | **6 — Learning** | Fitness, memory, registry, random audits, learning holdout | Learning-on vs off report; IPW recall estimate; rollback works; open-case censoring reported |
 | **7 — Evaluation at scale** | Seeds, power analysis, distribution shift, stress and chaos, reports | Pre-registered protocol; gates evaluated with CIs; manifest generated; archive restore and DLQ replay pass |
-| **8 — Product and pilot readiness** | Streamlit queue, evidence cards, scenario player, docs, runbook | `docker compose up` plays all scenarios; audit replay works; runbook drills pass |
+| **8 — Product and pilot readiness** | Operator console, Query v1 finalization, deterministic scenario player and turnkey demo, real-WMS adapters, OIDC/TLS/secrets, retention/backup/anchor/swap, dashboards, runbook and pilot package | `docker compose up` plays all scenarios offline; audit replay and anchor verify work; runbook drills pass or are `not_run`; real-WMS writes remain NO-GO; Phase 7 findings published unchanged |
 
 **Safety from day one.** The zero-unapproved-write constraint, approval binding and a stub control writer land in Phases 0–1, not Phase 5. The full saga, shadow mode and assisted-mode criteria land in Phase 5. Retrofitting an invariant is how invariants fail.
 
@@ -1007,6 +1034,13 @@ The decisions below are resolved. “No open decisions” means no undecided arc
 | D24 | Simulator fidelity | **Calibrate noise profiles against pilot/WMS data; publish a fidelity test and sensitivity** | CIs do not cover simulator misspecification | No pilot data is available; report the limitation |
 | D25 | API contracts | **Versioned OpenAPI for gateway and Query; cursor pagination; RFC 7807 errors** | The UI must integrate against a contract, not the database | A different API style is mandated |
 | D26 | Gate defaults | **Pre-register exact thresholds before the holdout; the defaults in §13 are starting points** | Avoids post-hoc goalpost movement | A gate proves unmeasurable |
+| D27 | Console scope | **Read-only API-driven stdlib console; no decision form** | No approver identity in the browser, no CSRF/auth bypass; the Phase 5 safety chain is unchanged | A post-pilot decision form is designed with the same approval binding |
+| D28 | WMS adapter | **HTTP read/write adapters with external idempotency and query-before-retry; fake-WMS evidence; real-site NO-GO** | The control path is verified without a real site and real writes stay disabled | A real-site shadow period and a superseding ADR |
+| D29 | Pilot identity and transport | **Generic OIDC, RBAC claim mapping, TLS at the proxy, env/file secrets, fail-closed startup** | No vendor client; the app stays localhost-only and the demo stays explicit | A site mandates an identity/mesh architecture |
+| D30 | Audit anchor | **Append-only `audit.anchor` ledger plus file/stdout/webhook sink; mismatch is an incident** | Tamper evidence without a blockchain or managed audit service | A managed immutable audit service is adopted |
+| D31 | Projection swap | **Maintenance-window hash-checked pointer swap with rollback; no zero-downtime claim** | Safe recovery without pretending to be a cluster | A blue/green data design is separately approved |
+| D32 | Demo player | **JSON state file, deterministic replay through the gateway, demo-only admin API; reset starts a new run and never deletes** | A reviewer can run one command offline; no destructive reset | A different demo runtime is mandated |
+| D33 | Assisted-mode final decision | **GO fake-WMS test; NO-GO real WMS; full lot-expiry ledger deferred** | No real-site evidence; truth-contract change is a separate increment | Real-site evidence and a signed superseding ADR |
 
 ---
 

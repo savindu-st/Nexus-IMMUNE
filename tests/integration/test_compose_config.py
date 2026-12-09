@@ -28,10 +28,12 @@ def test_compose_config_is_valid() -> None:
     assert set(services) == {
         "postgres",
         "migrate",
+        "seed",
         "api",
         "worker",
         "control-writer",
         "simulator",
+        "maintenance",
         "ui",
     }
     for name in ("api", "ui", "postgres"):
@@ -39,5 +41,5 @@ def test_compose_config_is_valid() -> None:
         assert ports, name
         for port in ports:
             assert str(port["host_ip"]) == "127.0.0.1", (name, port)
-    for name in ("worker", "control-writer", "simulator", "api"):
+    for name in ("worker", "control-writer", "simulator", "maintenance", "api"):
         assert "healthcheck" in services[name], name

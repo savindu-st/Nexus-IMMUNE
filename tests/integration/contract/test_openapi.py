@@ -41,7 +41,7 @@ def _validate(instance: object, schema: dict[str, Any]) -> None:
     Draft202012Validator(schema, format_checker=FormatChecker()).validate(instance)
 
 
-@pytest.mark.parametrize("name", ["gateway.v1.yaml", "query.v1.yaml"])
+@pytest.mark.parametrize("name", ["gateway.v1.yaml", "query.v1.yaml", "demo.v1.yaml"])
 def test_openapi_documents_are_valid(name: str) -> None:
     validate(_load(name))
 
@@ -60,7 +60,7 @@ def _examples(node: object) -> list[object]:
     return found
 
 
-@pytest.mark.parametrize("name", ["gateway.v1.yaml", "query.v1.yaml"])
+@pytest.mark.parametrize("name", ["gateway.v1.yaml", "query.v1.yaml", "demo.v1.yaml"])
 def test_component_examples_validate(name: str) -> None:
     spec = _load(name)
     examples = 0
@@ -82,7 +82,7 @@ def test_gateway_event_example_matches_the_event_contract() -> None:
 
 
 def test_openapi_has_security_and_operation_ids() -> None:
-    for name in ("gateway.v1.yaml", "query.v1.yaml"):
+    for name in ("gateway.v1.yaml", "query.v1.yaml", "demo.v1.yaml"):
         spec = _load(name)
         assert spec["openapi"].startswith("3.1.")
         assert "securitySchemes" in spec["components"]
