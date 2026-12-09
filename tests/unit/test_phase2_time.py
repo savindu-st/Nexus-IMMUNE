@@ -316,3 +316,53 @@ def test_confidence_is_clamped_and_hashed_as_decimal_strings() -> None:
     ):
         assert Decimal("0") <= value <= Decimal("1")
     assert isinstance(confidence.canonical_dict()["value"], str)
+
+
+@pytest.mark.phase7
+def test_correction_beyond_the_replay_bound_is_flagged() -> None:
+    from immune.application.canonical import event_hash
+    from immune.application.ports import EventRecord
+
+    policy = TwinPolicyV2(max_correction_replay=timedelta(days=1))
+    engine = _engine(policy)
+    original = _event(
+        "receipt",
+        1,
+        START,
+        gtin="01234567890123",
+        lot_id="LOT-1",
+        to_location="DOCK-1",
+        qty="5.000",
+        uom="EA",
+    )
+    engine.process(
+        EventRecord(
+            event=original,  # type: ignore[arg-type]
+            offset=1,
+            ingested_at=START,
+            canonical_hash=event_hash(original),  # type: ignore[arg-type]
+        )
+    )
+    corrected_at = START + timedelta(days=8)
+    correction = _event(
+        "receipt",
+        2,
+        corrected_at,
+        gtin="01234567890123",
+        lot_id="LOT-1",
+        to_location="DOCK-1",
+        qty="6.000",
+        uom="EA",
+        supersedes_event_id=str(original.event_id),  # type: ignore[attr-defined]
+    )
+    engine.process(
+        EventRecord(
+            event=correction,  # type: ignore[arg-type]
+            offset=2,
+            ingested_at=corrected_at,
+            canonical_hash=event_hash(correction),  # type: ignore[arg-type]
+        )
+    )
+    assert engine.corrections[-1].reason == "supersedes"
+    assert engine.corrections[-1].bound_exceeded is True
+    assert engine.corrections[-1].replay_length == 2

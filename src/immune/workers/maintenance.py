@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -22,9 +23,10 @@ from immune.adapters.db.archive import (
     retention_plan,
 )
 from immune.adapters.db.engine import create_database_engine
+from immune.adapters.db.rebuild import rebuild_projection, replay_event_through_engine
 from immune.adapters.db.recovery import PostgresRecoveryRepository
 from immune.application.recovery import RecoveryService
-from immune.domain.recovery import ResolutionCode
+from immune.domain.recovery import DeadLetterRecord, ResolutionCode
 
 
 def _engine(url: str) -> Any:
@@ -50,8 +52,8 @@ def _cmd_archive(args: argparse.Namespace) -> int:
         from_offset=int(result["from_offset"]),
         to_offset=int(result["to_offset"]),
         archive_id=int(result["archive_id"]),
-        expected_hash=str(result["sha256"]),
-        actual_hash=str(result["sha256"]),
+        expected_hash=str(result["sha256"]).removeprefix("sha256:"),
+        actual_hash=str(result["sha256"]).removeprefix("sha256:"),
         metadata={"event_count": result["event_count"]},
     )
     result["drill_id"] = str(drill.drill_id)
@@ -72,8 +74,8 @@ def _cmd_restore(args: argparse.Namespace) -> int:
         from_offset=int(result["first_offset"]),
         to_offset=int(result["last_offset"]),
         archive_id=None,
-        expected_hash=str(result["sha256"]),
-        actual_hash=str(result["sha256"]),
+        expected_hash=str(result["sha256"]).removeprefix("sha256:"),
+        actual_hash=str(result["sha256"]).removeprefix("sha256:"),
         metadata={"events": result["events"], "inserted": result["inserted"]},
     )
     result["drill_id"] = str(drill.drill_id)
@@ -133,19 +135,51 @@ def _cmd_retention(args: argparse.Namespace) -> int:
 
 
 def _cmd_dlq_replay(args: argparse.Namespace) -> int:
-    _engine_value, service = _service(args.database_url)
-    outcome = ResolutionCode(args.outcome)
+    engine, service = _service(args.database_url)
+    replay_result = None
 
-    def replay(_record: Any) -> ResolutionCode:
-        return outcome
+    def engine_replay(record: DeadLetterRecord) -> ResolutionCode:
+        nonlocal replay_result
+        if record.resolved_at is not None:
+            return ResolutionCode.ALREADY_APPLIED
+        if record.event_offset is None:
+            return ResolutionCode.POISON
+        replay_result = replay_event_through_engine(
+            engine,
+            args.run_id,
+            record.event_offset,
+            bytes.fromhex(record.payload_sha256),
+        )
+        evidence["replay"] = replay_result.to_dict()
+        if not replay_result.payload_matched:
+            return ResolutionCode.POISON
+        return ResolutionCode.REPLAYED
 
-    record, drill = service.replay_dead_letter(args.run_id, args.dead_letter_id, replay)
+    def operator_replay(_record: DeadLetterRecord) -> ResolutionCode:
+        return ResolutionCode(args.outcome)
+
+    replay: Callable[[DeadLetterRecord], ResolutionCode]
+    if args.reprocess:
+        replay = engine_replay
+        reprocessed_by = "engine"
+    else:
+        replay = operator_replay
+        reprocessed_by = "operator_confirmed"
+    evidence: dict[str, Any] = {"reprocessed_by": reprocessed_by, "replay": None}
+
+    record, drill = service.replay_dead_letter(
+        args.run_id,
+        args.dead_letter_id,
+        replay,
+        metadata=evidence,
+    )
     print(
         json.dumps(
             {
                 "dead_letter": record.to_dict(),
                 "drill": drill.to_dict(),
-                "reprocessed_by": "operator_confirmed",
+                "reprocessed_by": reprocessed_by,
+                "replay": replay_result.to_dict() if replay_result is not None else None,
             },
             indent=2,
             sort_keys=True,
@@ -153,6 +187,22 @@ def _cmd_dlq_replay(args: argparse.Namespace) -> int:
         )
     )
     return 0
+
+
+def _cmd_rebuild(args: argparse.Namespace) -> int:
+    engine, service = _service(args.database_url)
+    result = rebuild_projection(engine, args.run_id)
+    drill = service.record_projection(
+        run_id=args.run_id,
+        expected_hash=result.expected_state_hash,
+        actual_hash=result.actual_state_hash,
+        events=result.events,
+        feature_windows=result.feature_windows,
+    )
+    print(
+        json.dumps({**result.to_dict(), "drill_id": str(drill.drill_id)}, indent=2, sort_keys=True)
+    )
+    return 0 if result.equal else 1
 
 
 def _cmd_status(args: argparse.Namespace) -> int:
@@ -201,12 +251,22 @@ def _parser() -> argparse.ArgumentParser:
     dlq.add_argument("--database-url", required=True)
     dlq.add_argument("--run-id", required=True)
     dlq.add_argument("--dead-letter-id", type=int, required=True)
-    dlq.add_argument(
+    mode = dlq.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
+        "--reprocess",
+        action="store_true",
+        help="replay the event through the engine instead of recording an operator outcome",
+    )
+    mode.add_argument(
         "--outcome",
         choices=[code.value for code in ResolutionCode],
-        required=True,
+        help="record an operator-confirmed resolution without engine replay",
     )
     dlq.set_defaults(handler=_cmd_dlq_replay)
+    rebuild = sub.add_parser("rebuild")
+    rebuild.add_argument("--database-url", required=True)
+    rebuild.add_argument("--run-id", required=True)
+    rebuild.set_defaults(handler=_cmd_rebuild)
     status = sub.add_parser("status")
     status.add_argument("--database-url", required=True)
     status.add_argument("--run-id", required=True)

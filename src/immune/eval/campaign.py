@@ -31,7 +31,7 @@ from uuid import UUID, uuid5
 from immune.application.canonical import canonical_json
 from immune.application.detection_config import load_baseline_config, load_tournament_config
 from immune.detectors.baseline import BaselineArtifact, fit_baseline
-from immune.detectors.calibration import brier_score, calibrate_results
+from immune.detectors.calibration import brier_score, calibrate_results, calibration_gate
 from immune.domain.cases import CaseStatus, EvidenceReason
 from immune.domain.detection import (
     DETECTION_NAMESPACE,
@@ -416,7 +416,7 @@ class CampaignSpec:
                             noise_profile=profile,
                             seed=seed,
                             run_id=run_id,
-                            arm="scoring",
+                            arm=("ablation_scoring" if section_name == "ablation" else "scoring"),
                             mode="score",
                             dataset_root=str(self.dataset_root),
                             cell_root=str(self.campaign_root / "cells"),
@@ -1263,6 +1263,27 @@ def run_campaign(spec: CampaignSpec) -> CampaignResult:
                 >= float(protocol.primary_gate.get("point_estimate_min", 0.8))
                 else "fail"
             )
+    calibration_summary = None
+    if holdout_primary is not None and selected_arm is not None:
+        identity = protocol.holdout_identity()
+        primary_seed = int(identity["primary_seed"])
+        primary_profile = str((protocol.holdout.get("noise_profiles") or ["profile-a.v1"])[0])
+        primary_outcome = next(
+            (
+                outcome
+                for outcome in holdout_outcomes
+                if outcome.cell is not None
+                and outcome.cell.seed == primary_seed
+                and outcome.cell.noise_profile == primary_profile
+            ),
+            None,
+        )
+        if primary_outcome is not None:
+            calibration_summary = _calibration_gate_for_outcome(
+                primary_outcome,
+                arm=selected_arm,
+                calibrators=final_calibrators,
+            )
     shift_summary = shift
     if holdout_primary is not None and holdout_shift is not None:
         shifted_precision = float(holdout_shift["precision"])
@@ -1284,7 +1305,7 @@ def run_campaign(spec: CampaignSpec) -> CampaignResult:
     gates = _gates_for(
         protocol=protocol,
         primary=primary,
-        calibration={"calibrated_brier": None, "uncalibrated_brier": None},
+        calibration=calibration_summary,
         shift=shift_summary,
         controls=controls,
         ablation=ablation_summary,
@@ -1322,6 +1343,7 @@ def run_campaign(spec: CampaignSpec) -> CampaignResult:
             "failed_cells": [{"task_id": row.task_id, "reason": row.error} for row in failed],
             "not_run_sections": sorted(set(SCORING_SECTIONS) - set(spec.sections)),
             "ablation": ablation_summary,
+            "calibration_gate": calibration_summary,
         },
     )
     report_paths["manifest"] = manifest_path
@@ -1355,6 +1377,27 @@ def pull_in_distribution(
     if arm is None or arm not in rows:
         return None
     return pool_arms(rows[arm])
+
+
+def _calibration_gate_for_outcome(
+    outcome: TaskOutcome,
+    *,
+    arm: str,
+    calibrators: Mapping[DetectorFamily, Any],
+) -> dict[str, Any]:
+    results, labels = _scores_for_cell(outcome)
+    family_names = _arm_families(arm)
+    allowed = set(family_names)
+    source_indexes = [
+        index for index, result in enumerate(results) if result.family.value in allowed
+    ]
+    filtered = [results[index] for index in source_indexes]
+    filtered_labels = {
+        position: labels[index] for position, index in enumerate(source_indexes) if index in labels
+    }
+    calibrated = calibrate_results(filtered, calibrators)
+    gate = calibration_gate(calibrated, filtered_labels)
+    return dict(gate)
 
 
 def _ablation_summary(

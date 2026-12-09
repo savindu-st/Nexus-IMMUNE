@@ -11,7 +11,7 @@ export OPENBLAS_NUM_THREADS := 1
 export MKL_NUM_THREADS := 1
 export NUMEXPR_NUM_THREADS := 1
 
-.PHONY: help setup lock schemas freeze-events lint format typecheck test-imports test-unit test-property test-contract test-golden test-api test-security test-recovery test-perf test-compose-config test-eval test-eval-perf test-detection test-detection-perf test-triage test-triage-perf test-learning test-learning-perf test-phase7 test-phase7-chaos test security migrate migrate-check test-db-invariants demo demo-db demo-phase2 demo-db-phase2 eval-dataset eval-demo eval-demo-db eval eval-report eval-perf eval-perf-120 eval-scale eval-scale-smoke eval-holdout verify-replay detect-eval detect-eval-powered detect-eval-shifted triage-eval learning-eval learning-perf demo-phase5 demo-phase6 verify-phase0 verify-phase1 verify-phase2 verify-phase3 verify-phase4 verify-phase5 verify-phase6 verify-phase7 phase7-chaos db-local-up db-local-down compose-up compose-down compose-smoke clean
+.PHONY: help setup lock schemas freeze-events lint format typecheck test-imports test-unit test-property test-contract test-golden test-api test-security test-recovery test-perf test-compose-config test-eval test-eval-perf test-detection test-detection-perf test-triage test-triage-perf test-learning test-learning-perf test-phase7 test-phase7-chaos test security migrate migrate-check test-db-invariants demo demo-db demo-phase2 demo-db-phase2 eval-dataset eval-demo eval-demo-db eval eval-report eval-perf eval-perf-120 eval-perf-reference eval-scale eval-scale-smoke eval-holdout verify-replay detect-eval detect-eval-powered detect-eval-shifted triage-eval learning-eval learning-perf demo-phase5 demo-phase6 verify-phase0 verify-phase1 verify-phase2 verify-phase3 verify-phase4 verify-phase5 verify-phase6 verify-phase7 phase7-chaos db-local-up db-local-down compose-up compose-down compose-smoke clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"; printf "\nIMMUNE targets\n\n"} /^[a-zA-Z0-9_-]+:.*##/ {printf "  \033[36m%-24s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -146,6 +146,9 @@ eval-perf: ## Seven-day Phase 3 evaluation slice with timings
 
 eval-perf-120: ## 120-day calibration workload with one-minute ticks
 	$(UV) run python -m immune.eval perf --days 120 --tick-minutes 1 --sku-count 400
+
+eval-perf-reference: ## Phase 7 reference workload from the scenario file
+	$(UV) run python -m immune.eval perf --scenario configs/scenarios/eval_reference_120d.yaml --out artifacts
 
 detect-eval: ## Phase 4 detection tournament on the demo calibration dataset
 	$(UV) run python -m immune.eval detect --out artifacts
