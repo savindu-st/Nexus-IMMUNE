@@ -2,7 +2,7 @@
 
 **Audience:** anyone new to the project
 **Snapshot:** 8 December 2026
-**Status:** Phases 0–6 are complete and verified. Phase 7's core implementation is in the tree; the full campaign, powered holdout and Docker-only drills are not run. See [`docs/phases/phase-7-report.md`](phases/phase-7-report.md).
+**Status:** Phases 0–6 are complete and verified. Phase 7 calibration and the powered holdout have been evaluated; the primary holdout precision gate failed and profile-B shift is a finding. The remaining functional gate work is sequenced in [`docs/phases/phase-7-completion-plan.md`](phases/phase-7-completion-plan.md); see [`docs/phases/phase-7-report.md`](phases/phase-7-report.md).
 **Live source of truth:** [`progress.md`](../progress.md) — this report is a readable snapshot.
 
 ---

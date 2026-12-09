@@ -284,3 +284,32 @@ def test_holdout_campaign_rejects_a_code_version_that_changes_dataset_ids(tmp_pa
             signoff_roles=("evaluation_owner", "project_owner"),
             code_version_value="not-the-bound-version",
         )
+
+
+def test_holdout_run_id_uses_the_scenario_run_id_not_the_filename() -> None:
+    from immune.eval.campaign import _holdout_run_id
+
+    assert (
+        _holdout_run_id(
+            "configs/scenarios/eval_detection_holdout_powered.yaml",
+            2027,
+            "profile-a.v1",
+        )
+        == "eval-holdout-powered-a-s2027-profile-a.v1"
+    )
+
+
+def test_holdout_scenario_uses_the_task_noise_profile() -> None:
+    from immune.eval.campaign import _holdout_run_id, _scenario_for
+
+    scenario, _digest = _scenario_for(
+        "configs/scenarios/eval_detection_holdout_powered.yaml",
+        seed=2027,
+        run_id=_holdout_run_id(
+            "configs/scenarios/eval_detection_holdout_powered.yaml",
+            2027,
+            "profile-b.v1",
+        ),
+        noise_profile="profile-b.v1",
+    )
+    assert scenario.noise_profile == "profile-b.v1"
