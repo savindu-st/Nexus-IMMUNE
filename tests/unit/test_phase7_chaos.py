@@ -45,3 +45,16 @@ def test_chaos_profile_runs_without_crash_and_is_deterministic(tmp_path: Path) -
     assert first.summary.state_hash == second.summary.state_hash
     assert first.summary.events_ingested > 0
     assert first.summary.state_hash_version
+
+
+def test_lost_notification_is_caught_by_the_safety_poll() -> None:
+    from immune.adapters.db.notifications import PostgresPhase2Listener
+
+    assert PostgresPhase2Listener.safety_poll(source_head=101, committed_cursor=100) == (
+        True,
+        True,
+    )
+    assert PostgresPhase2Listener.safety_poll(source_head=100, committed_cursor=100) == (
+        False,
+        True,
+    )
