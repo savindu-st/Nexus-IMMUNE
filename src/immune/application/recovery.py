@@ -94,11 +94,38 @@ class RecoveryService:
     def list_drills(self, run_id: str, *, limit: int = 100) -> Sequence[RecoveryDrill]:
         return self._repository.list_drills(run_id, limit=limit)
 
+    def record_projection(
+        self,
+        *,
+        run_id: str,
+        expected_hash: str,
+        actual_hash: str,
+        events: int,
+        feature_windows: int,
+    ) -> RecoveryDrill:
+        equal = expected_hash == actual_hash
+        drill = RecoveryDrill(
+            drill_id=uuid4(),
+            run_id=run_id,
+            drill_type=DrillType.PROJECTION_REBUILD,
+            status=DrillStatus.PASS if equal else DrillStatus.FAIL,
+            expected_hash=expected_hash,
+            actual_hash=actual_hash,
+            reason_code="state_hash_equal" if equal else "state_hash_mismatch",
+            started_at=self._clock.now(),
+            completed_at=self._clock.now(),
+            metadata={"events": events, "feature_windows": feature_windows},
+        )
+        self._repository.record_drill(drill)
+        return drill
+
     def replay_dead_letter(
         self,
         run_id: str,
         dead_letter_id: int,
         replay: Callable[[DeadLetterRecord], ResolutionCode],
+        *,
+        metadata: dict[str, Any] | None = None,
     ) -> tuple[DeadLetterRecord, RecoveryDrill]:
         """Replay one dead letter idempotently and record the outcome.
 
@@ -142,6 +169,7 @@ class RecoveryService:
                 "dead_letter_id": dead_letter_id,
                 "replay_attempts": updated.replay_attempts,
                 "resolved": resolved,
+                **(metadata or {}),
             },
         )
         self._repository.record_drill(drill)

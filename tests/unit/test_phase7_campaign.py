@@ -313,3 +313,22 @@ def test_holdout_scenario_uses_the_task_noise_profile() -> None:
         noise_profile="profile-b.v1",
     )
     assert scenario.noise_profile == "profile-b.v1"
+
+
+def test_ablation_scoring_task_has_a_distinct_identity(tmp_path: Path) -> None:
+    from immune.eval.protocol import load_campaign_matrix, load_protocol
+
+    spec = CampaignSpec(
+        protocol=load_protocol(),
+        matrix=load_campaign_matrix(),
+        out_root=tmp_path,
+        sections=("calibration", "ablation"),
+    )
+    calibration = next(
+        task for task in spec.scoring_tasks() if task.section == "calibration" and task.seed == 101
+    )
+    ablation = next(
+        task for task in spec.scoring_tasks() if task.section == "ablation" and task.seed == 101
+    )
+    assert calibration.task_id != ablation.task_id
+    assert ablation.arm == "ablation_scoring"

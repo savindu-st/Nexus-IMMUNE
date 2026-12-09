@@ -144,13 +144,13 @@ Tasks:
    into a replay database, and compare canonical action-log/state hashes.
 2. **Retention dry-run/apply** with the maintenance credential; verify archive coverage and
    that `immune_app` still has no DELETE.
-3. **DLQ replay.** Add a `--reprocess` callback that actually runs the event through the
-   event-time engine, rather than recording only an operator-confirmed outcome. Keep a
-   repeated poison event open with an attempt count.
+3. **DLQ replay — done.** `--reprocess` loads the event at the dead-letter offset, verifies
+   the payload hash, replays the log through a fresh engine and records the replay state
+   hash; resolved rows return `already_applied` and poison stays open with an attempt count.
 4. **Projection rebuild.** Add `immune-maintenance rebuild` to replay from offset zero into a
    fresh runtime/schema and compare the state hash. No online swap.
-5. **Phase 2 follow-ups.** Exercise `BOUND_EXCEEDED` and the literal
-   kill-between-snapshot-and-cursor fault injection.
+5. **Phase 2 follow-ups — done.** `BOUND_EXCEEDED` and the literal
+   kill-between-snapshot-and-cursor fault injection are exercised by tests.
 
 Acceptance:
 
@@ -170,9 +170,9 @@ Tasks:
 2. **WMS acknowledgement loss:** use the deterministic stub to apply a write and lose the
    acknowledgement; prove `control.unknown`, query-before-retry, one command per approval and
    reconciliation closure.
-3. **Bounded load:** run 50× and 100× the reference event rate for a short burst; record
-   throughput, p95 latency, backpressure (`429`/`503`), DLQ depth and memory. No acknowledged
-   event loss.
+3. **Bounded load — deferred 2026-12-09 by owner.** Run 50× and 100× the reference event
+   rate for a short burst; record throughput, p95 latency, backpressure (`429`/`503`), DLQ
+   depth and memory. No acknowledged event loss.
 4. **Docker DB restart:** already passed; keep the evidence.
 5. `scripts/phase7_chaos.sh` must record each drill as `pass`/`not_run`; never claim a full
    pass for an unrun drill.
@@ -216,12 +216,25 @@ Tasks:
    `golden`, `db`, `eval`, `detection`, `triage`, `learning`, `recovery`, `perf`, `phase7`,
    `replay`, `compose`, `security`.
 5. Update `docs/phases/phase-7-report.md` and `progress.md`; sign the gate and record the
-   continue/cut decision for detection.
+   continue/cut decision for detection — **done 2026-12-09: continue**.
 
 Acceptance:
 
 - `make verify-phase7` passes; every gate has a status; report is signed; no open mandatory
   item is silently omitted.
+
+## 3.1 Execution status (2026-12-09)
+
+| Package | Status | Evidence |
+|---|---|---|
+| C1 gate/report correctness | **Done** | Calibration Brier **pass** (0.240783 vs 0.249866); shift gate **finding**; mandatory-gate test; holdout report regenerated |
+| C2 ablations/controls | **Done** | Ablation gate **pass**; adaptive arms worse and none survive Holm; clean legitimate run 0 cases; profile-noise legitimate 3 cases (finding); variant tag table with named variants `not_run` |
+| C3 count efficiency | **Done — negative finding** | Triage relative value gain **−33.86%** (CI −56.76% to −12.04%); gate fails |
+| C4 learning exploratory | **Done** | Learning/frozen/strong-baseline identical; learning holdout sealed; `exploratory=true` |
+| C5 recovery | **Done** | Archive/restore/retention verified; fresh-DB restore inserted 278 events at offsets 8723–9000; headless rebuild matches `1cbc0245…` over 1,560 events; DLQ engine reprocess resolves `replayed`/`already_applied` with poison visible; `BOUND_EXCEEDED` and literal kill-between-snapshot-and-cursor drills pass |
+| C6 chaos | **Partial — owner deferral** | Notification safety-poll test passes; WMS-ack loss covered by Phase 5 control test; `immune:phase7` Compose healthy and PostgreSQL restart passes. 50×/100× load and Docker notification/WMS-ack drills deferred 2026-12-09; gate explicitly partial, not a full pass |
+| C7 performance | **Done — finding** | 4,378.983 s (72.98 min), 122,893 events, 172,801 ticks; 600 s target missed |
+| C8 commit/gate | **Done** | Non-DB **355**, DB **87**, unit **195**, Phase 7 **29**, chaos **2**, `migrate-check` head `0018`, replay equal; `immune:phase7` healthy with API/UI/metrics probes; `make verify-phase7` passed as a single target; report signed off and completion work committed on `dev` |
 
 ## 4. Sequencing
 

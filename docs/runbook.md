@@ -180,8 +180,11 @@ The normative protocol is `docs/evaluation-at-scale.md`. The holdout is a one-wa
 - `immune-maintenance retention --database-url ... --run-id ...` is a dry run. `--apply`
   requires `--maintenance-url`; the application role has no DELETE.
 - `immune-maintenance dlq-replay --database-url ... --run-id ... --dead-letter-id ...
-  --outcome replayed|already_applied|poison|manual` records an attempt. Poison stays open
-  with an attempt count; never delete a dead letter.
+  --reprocess` loads the event at the dead-letter offset, verifies its canonical hash,
+  replays the log through a fresh event-time engine and records the replay state hash in the
+  drill. A resolved row returns `already_applied` on a repeat; a changed payload resolves as
+  `poison` and stays open. `--outcome replayed|already_applied|poison|manual` records an
+  operator-confirmed attempt instead. Never delete a dead letter.
 - `immune-maintenance status --run-id ...` lists drills and dead letters.
 - Projection rebuild is headless. An online swap is Phase 8; follow the maintenance-window
   procedure in ADR-0028.

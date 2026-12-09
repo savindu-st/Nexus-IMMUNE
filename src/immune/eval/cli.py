@@ -176,13 +176,16 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
 def _cmd_perf(args: argparse.Namespace) -> int:
     scenario = load_scenario(args.scenario)
-    scenario = replace(
-        scenario,
-        days=args.days,
-        tick_minutes=args.tick_minutes,
-        demand=replace(scenario.demand, sku_count=args.sku_count),
-        injections_per_archetype=args.injections_per_archetype,
-    )
+    overrides: dict[str, Any] = {}
+    if args.days is not None:
+        overrides["days"] = args.days
+    if args.tick_minutes is not None:
+        overrides["tick_minutes"] = args.tick_minutes
+    if args.injections_per_archetype is not None:
+        overrides["injections_per_archetype"] = args.injections_per_archetype
+    if args.sku_count is not None:
+        overrides["demand"] = replace(scenario.demand, sku_count=args.sku_count)
+    scenario = replace(scenario, **overrides) if overrides else scenario
     started = time.perf_counter()
     dataset = generate_dataset(
         scenario=scenario,
@@ -346,6 +349,8 @@ def _cmd_triage_curve(args: argparse.Namespace) -> int:
     scenario = load_scenario(args.scenario)
     if args.run_id:
         scenario = replace(scenario, run_id=args.run_id)
+    if args.scenario_seed is not None:
+        scenario = replace(scenario, seed=args.scenario_seed)
     tolerances = load_tolerances(args.tolerances)
     budget = load_budget(args.budget)
     dataset = generate_dataset(
@@ -610,10 +615,10 @@ def _parser() -> argparse.ArgumentParser:
             command.add_argument("--database-url", default=None)
             command.set_defaults(handler=_cmd_demo)
         else:
-            command.add_argument("--days", type=int, default=7)
-            command.add_argument("--tick-minutes", type=int, default=5)
-            command.add_argument("--sku-count", type=int, default=100)
-            command.add_argument("--injections-per-archetype", type=int, default=1)
+            command.add_argument("--days", type=int, default=None)
+            command.add_argument("--tick-minutes", type=int, default=None)
+            command.add_argument("--sku-count", type=int, default=None)
+            command.add_argument("--injections-per-archetype", type=int, default=None)
             command.set_defaults(handler=_cmd_perf)
     run = sub.add_parser("run")
     run.add_argument("--dataset", type=Path, required=True)
@@ -666,6 +671,7 @@ def _parser() -> argparse.ArgumentParser:
     triage.add_argument("--out", type=Path, default=Path("artifacts"))
     triage.add_argument("--run-id", default=None)
     triage.add_argument("--seed", type=int, default=17)
+    triage.add_argument("--scenario-seed", type=int, default=None)
     triage.add_argument("--no-cache", action="store_true")
     triage.set_defaults(handler=_cmd_triage_curve)
     learning = sub.add_parser("learning-eval")
