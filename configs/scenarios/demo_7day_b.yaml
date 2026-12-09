@@ -1,0 +1,33 @@
+# Phase 8 demo B: the profile-B shifted noise world. Reported separately; never merged with
+# profile A because the Phase 7 shift finding remains published.
+name: demo_7day_b
+version: 1
+run_id: demo-7day-b
+seed: 8102
+start: "2026-05-11T00:00:00Z"
+days: 7
+tick_minutes: 1
+split: calibration
+noise_profile: profile-b.v1
+demand:
+  mode: synthetic
+  sku_count: 32
+  receipts_per_day: 8
+  orders_per_day: 10
+  moves_per_day: 5
+  temperature_readings_per_day: 8
+  unit_value_cents: 500
+archetypes:
+  - phantom_receipt
+  - wrong_location_putaway
+  - sku_substitution
+  - negative_available
+  - duplicate_serial
+  - cold_chain
+  - expiry_drift
+  - recurring_shrink
+injections_per_archetype: 2
+legitimate_patterns:
+  - slow_putaway
+  - bulk_move
+  - quiet_night

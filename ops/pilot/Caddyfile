@@ -1,0 +1,31 @@
+{
+	admin off
+	auto_https off
+}
+
+:8443 {
+	tls /etc/caddy/tls/pilot.crt /etc/caddy/tls/pilot.key
+
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
+	request_body {
+		max_size 2MB
+	}
+
+	@api path /v1/* /healthz /readyz /metrics
+	handle @api {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		reverse_proxy ui:8501
+	}
+}

@@ -1,0 +1,270 @@
+openapi: 3.1.0
+info:
+  title: IMMUNE Demo Control API
+  version: 1.0.0
+  description: |
+    Demo-only scenario controls. The router is mounted only when IMMUNE_ENV=demo. Every
+    mutation requires the admin role, an Idempotency-Key header and writes an audit entry.
+    Reset starts a new run and never deletes events or audit rows.
+servers:
+  - url: http://localhost:8000
+    description: Local demo
+tags:
+  - name: demo
+paths:
+  /v1/demo/scenarios:
+    get:
+      tags: [demo]
+      operationId: listDemoScenarios
+      summary: List demo scenarios and current player state
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Scenario list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioList'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/demo/scenarios/{scenario_id}:
+    get:
+      tags: [demo]
+      operationId: getDemoScenario
+      summary: Current scenario state
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ScenarioId'
+      responses:
+        '200':
+          description: Scenario state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioState'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/demo/scenarios/{scenario_id}/start:
+    post:
+      tags: [demo]
+      operationId: startDemoScenario
+      summary: Start a scenario at offset zero
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ScenarioId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartRequest'
+      responses:
+        '200':
+          description: Started state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioState'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/demo/scenarios/{scenario_id}/pause:
+    post:
+      tags: [demo]
+      operationId: pauseDemoScenario
+      summary: Pause a running scenario
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ScenarioId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Paused state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioState'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/demo/scenarios/{scenario_id}/resume:
+    post:
+      tags: [demo]
+      operationId: resumeDemoScenario
+      summary: Resume a paused scenario
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ScenarioId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Running state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioState'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/demo/scenarios/{scenario_id}/reset:
+    post:
+      tags: [demo]
+      operationId: resetDemoScenario
+      summary: Start a new run without deleting data
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ScenarioId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartRequest'
+      responses:
+        '200':
+          description: New run state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioState'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  securitySchemes:
+    DemoRole:
+      type: apiKey
+      in: header
+      name: X-Immune-Demo-Role
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    ScenarioId:
+      name: scenario_id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-z0-9][a-z0-9._-]{0,63}$'
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+  responses:
+    Unauthorized:
+      description: Authentication required.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: The principal is not allowed to perform this action.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: The scenario or route does not exist.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    StartRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        run_id:
+          type: [string, 'null']
+          maxLength: 128
+        speed:
+          type: [number, 'null']
+          exclusiveMinimum: 0
+    ScenarioState:
+      type: object
+      required:
+        - scenario_id
+        - run_id
+        - status
+        - offset
+        - speed
+        - started_at
+        - updated_at
+        - last_error
+      properties:
+        scenario_id:
+          type: string
+        run_id:
+          type: [string, 'null']
+        status:
+          type: string
+          enum: [idle, running, paused, completed, failed]
+        offset:
+          type: integer
+          minimum: 0
+        speed:
+          type: number
+        elapsed_seconds:
+          type: number
+        started_at:
+          type: [string, 'null']
+          format: date-time
+        updated_at:
+          type: [string, 'null']
+          format: date-time
+        last_error:
+          type: [string, 'null']
+        scenario:
+          type: object
+          additionalProperties: true
+      example:
+        scenario_id: demo_7day_a
+        run_id: demo-7day-a
+        status: running
+        offset: 120
+        speed: 2016.0
+        started_at: '2026-05-04T00:00:00Z'
+        updated_at: '2026-05-04T00:02:00Z'
+        last_error: null
+    ScenarioList:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScenarioState'
+        next_cursor:
+          type: [string, 'null']
+    Problem:
+      type: object
+      required: [type, title, status, detail, instance]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string

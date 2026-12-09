@@ -1,6 +1,6 @@
 # ADR-0022 — Assisted-mode go/no-go (Phase 5)
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by [ADR-0037](0037-assisted-mode-and-lot-expiry.md)
 - **Date:** 2026-12-07
 - **Owner:** Project owner
 - **Scope:** Phase 5 triage/control, deterministic stub WMS only

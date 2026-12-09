@@ -1,0 +1,24 @@
+# Phase 8 legitimate control: no injected failure. Used by the demo to show that clean
+# operation does not open cases.
+name: demo_legitimate
+version: 1
+run_id: demo-legitimate
+seed: 8104
+start: "2026-05-25T00:00:00Z"
+days: 7
+tick_minutes: 1
+split: calibration
+noise_profile: profile-clean.v1
+demand:
+  mode: synthetic
+  sku_count: 24
+  receipts_per_day: 6
+  orders_per_day: 8
+  moves_per_day: 4
+  temperature_readings_per_day: 6
+  unit_value_cents: 500
+archetypes: []
+injections_per_archetype: 0
+legitimate_patterns:
+  - slow_putaway
+  - quiet_night

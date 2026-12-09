@@ -45,11 +45,15 @@ class InMemoryDetectionAlarmRepository:
             return self._alarms.get(alarm_id)
 
     def list_alarms(
-        self, run_id: str, *, after: int = 0, limit: int = 100
+        self, run_id: str, *, after: int = 0, limit: int = 100, family: str | None = None
     ) -> Sequence[DetectionAlarm]:
         with self._lock:
             identifiers = sorted(
-                self._by_run.get(run_id, []),
+                (
+                    value
+                    for value in self._by_run.get(run_id, [])
+                    if family is None or self._alarms[value].result.family.value == family
+                ),
                 key=lambda value: (
                     self._alarms[value].raised_at,
                     str(value),

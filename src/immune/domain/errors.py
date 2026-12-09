@@ -125,3 +125,17 @@ class ApprovalAlreadyUsed(DomainError):
 
     code = "APPROVAL_ALREADY_CONSUMED"
     http_status = 409
+
+
+class MissingSecretError(DomainError):
+    """A required secret is absent; the process must fail closed."""
+
+    code = "SECRET_MISSING"
+    http_status = 503
+
+
+class AuthenticationError(DomainError):
+    """The caller could not be authenticated."""
+
+    code = "AUTH_INVALID"
+    http_status = 401
