@@ -24,7 +24,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH="/app/.venv/bin:$PATH"
 
 RUN groupadd --gid 10001 immune \
-    && useradd --uid 10001 --gid immune --create-home --shell /usr/sbin/nologin immune
+    && useradd --uid 10001 --gid immune --create-home --shell /usr/sbin/nologin immune \
+    && mkdir -p /demo-data /tmp/immune /archive \
+    && chown immune:immune /demo-data /tmp/immune /archive
 
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
