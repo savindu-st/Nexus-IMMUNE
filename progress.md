@@ -292,6 +292,15 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
 
 ## Change log
 
+### 2026-12-10 — Compose config test enables the ops profile
+
+- CI `make test-compose-config` failed because `tests/integration/test_compose_config.py`
+  ran plain `docker compose config`; `maintenance` is behind the `ops` profile and therefore
+  absent from that model. The test now runs `docker compose --profile ops config`.
+- Local run skips because the agent shell has no Docker CLI; Ruff/format remain clean
+  (**284 files**). Operator/CI rerun pending.
+- **No runtime code change**; no commit made.
+
 ### 2026-12-10 — Docker Compose demo stack healthy
 
 - `make demo-up` after the fixes completed: image rebuilt **34/34** in 39.2 s; `migrate` and

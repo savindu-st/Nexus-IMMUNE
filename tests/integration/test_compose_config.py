@@ -16,7 +16,9 @@ def test_compose_config_is_valid() -> None:
     if shutil.which("docker") is None:
         pytest.skip("docker CLI is not installed")
     result = subprocess.run(
-        ["docker", "compose", "config"],
+        # maintenance is intentionally behind the ops profile; enable it so the test sees
+        # the full base service set.
+        ["docker", "compose", "--profile", "ops", "config"],
         cwd=ROOT,
         capture_output=True,
         text=True,
