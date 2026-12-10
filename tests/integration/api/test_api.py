@@ -63,17 +63,12 @@ def test_demo_auth_is_explicit(api_client: TestClient) -> None:
     assert response.json()["code"] == "DEMO_ROLE_REQUIRED"
 
 
-def test_oidc_mode_refuses_ingest_in_phase_zero() -> None:
-    app = create_app(
-        Settings(env="test", auth_mode="oidc"),
-        store=InMemoryEventLog(FixedClock()),
-    )
-    with TestClient(app) as client:
-        response = client.post(
-            "/v1/events", json=_fixture("receipt"), headers={"Authorization": "Bearer x"}
+def test_oidc_mode_fails_closed_without_configuration() -> None:
+    with pytest.raises(ValueError, match="IMMUNE_OIDC_ISSUER"):
+        create_app(
+            Settings(env="test", auth_mode="oidc"),
+            store=InMemoryEventLog(FixedClock()),
         )
-    assert response.status_code == 503
-    assert response.json()["code"] == "AUTH_NOT_CONFIGURED"
 
 
 def test_contract_violations_do_not_echo_payload(api_client: TestClient) -> None:

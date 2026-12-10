@@ -89,7 +89,7 @@ def test_query_api_filters_and_validates_status() -> None:
         assert invalid.status_code == 422
         assert invalid.json()["code"] == "INVALID_STATUS"
         bad_cursor = client.get(f"/v1/cases?run_id={spec.run_id}&cursor=not-a-cursor", headers=READ)
-        assert bad_cursor.status_code == 400
+        assert bad_cursor.status_code == 422
         assert bad_cursor.json()["code"] == "INVALID_CURSOR"
 
 

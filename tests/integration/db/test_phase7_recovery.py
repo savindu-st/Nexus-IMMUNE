@@ -15,7 +15,7 @@ def test_phase7_schema_and_dead_letter_terminal_updates(
     db: psycopg.Connection[tuple[object, ...]],
 ) -> None:
     version = db.execute("SELECT version_num FROM alembic_version").fetchone()
-    assert version == ("0018",)
+    assert version == ("0019",)
     run_id = new_run_id()
     ensure_run(db, run_id)
     db.execute(

@@ -137,9 +137,73 @@ def rebuild_projection(engine: Engine, run_id: str) -> RebuildResult:
     )
 
 
+def swap_projection(
+    engine: Engine,
+    *,
+    run_id: str,
+    from_revision: str,
+    to_revision: str,
+    expected_state_hash: str,
+    actual_state_hash: str,
+    quiesce_seconds: float = 0.0,
+    rollback: bool = False,
+) -> dict[str, Any]:
+    """Maintenance-window projection pointer swap with hash equality and rollback.
+
+    This is a logical read-model pointer, not a zero-downtime schema migration. The caller is
+    expected to quiesce the worker for ``quiesce_seconds``; the swap records both revisions and
+    refuses to move the pointer when the hashes differ.
+    """
+    if expected_state_hash != actual_state_hash:
+        raise ValueError("projection hash mismatch: refusing to swap")
+    if quiesce_seconds > 0:
+        import time
+
+        time.sleep(quiesce_seconds)
+    with engine.begin() as connection:
+        current = connection.exec_driver_sql(
+            "SELECT active_revision, previous_revision, state_hash "
+            "FROM twin.projection_pointer WHERE run_id = %s",
+            (run_id,),
+        ).first()
+        previous = str(current[0]) if current is not None else from_revision
+        previous_previous = str(current[1]) if current is not None and current[1] else None
+        if rollback:
+            active = previous_previous or from_revision
+            prior = previous
+        else:
+            active = to_revision
+            prior = previous
+        connection.exec_driver_sql(
+            """
+            INSERT INTO twin.projection_pointer (
+                run_id, active_revision, previous_revision, state_hash, updated_at
+            ) VALUES (%s, %s, %s, %s, now())
+            ON CONFLICT (run_id) DO UPDATE SET
+                active_revision = EXCLUDED.active_revision,
+                previous_revision = EXCLUDED.previous_revision,
+                state_hash = EXCLUDED.state_hash,
+                updated_at = EXCLUDED.updated_at
+            """,
+            (run_id, active, prior, actual_state_hash),
+        )
+    return {
+        "run_id": run_id,
+        "from_revision": from_revision,
+        "to_revision": to_revision,
+        "active_revision": active,
+        "previous_revision": prior,
+        "expected_state_hash": expected_state_hash,
+        "actual_state_hash": actual_state_hash,
+        "rolled_back": rollback,
+        "quiesce_seconds": quiesce_seconds,
+    }
+
+
 __all__ = [
     "EventReplayResult",
     "RebuildResult",
     "rebuild_projection",
     "replay_event_through_engine",
+    "swap_projection",
 ]

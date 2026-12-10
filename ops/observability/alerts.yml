@@ -1,0 +1,119 @@
+groups:
+  - name: immune-pilot
+    rules:
+      - alert: ImmuneIngestStopped
+        expr: rate(immune_events_received_total[5m]) == 0
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: No events have been received for ten minutes.
+      - alert: ImmuneConsumerLagHigh
+        expr: immune_consumer_lag_seconds > 300
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: The live worker is more than five minutes behind.
+      - alert: ImmuneWatermarkAgeHigh
+        expr: immune_watermark_age_seconds > 900
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: The global watermark is more than fifteen minutes old.
+      - alert: ImmuneFinalizationLagHigh
+        expr: immune_finalization_lag_p95_ms > 5000
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: Finalization p95 latency exceeds five seconds.
+      - alert: ImmuneCorrectionSpike
+        expr: increase(immune_corrections_total[15m]) > 5
+        labels: {severity: warning}
+        annotations:
+          summary: Corrections are arriving above the expected rate.
+      - alert: ImmuneOpenSourceGaps
+        expr: immune_open_gaps > 0
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: A source gap is open; cases may be provisional.
+      - alert: ImmuneSnapshotAgeHigh
+        expr: immune_snapshot_age_seconds > 3600
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: The newest twin snapshot is more than an hour old.
+      - alert: ImmuneNotificationFallback
+        expr: increase(immune_notification_fallbacks_total[15m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: Notification delivery fell back to the safety poll.
+      - alert: ImmuneDeadLetterDepth
+        expr: immune_dead_letter_depth > 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: Unresolved dead letters are present.
+      - alert: ImmuneApprovalDue
+        expr: immune_approvals_due > 0
+        labels: {severity: warning}
+        annotations:
+          summary: Approvals are past their SLA due time.
+      - alert: ImmuneApprovalExpired
+        expr: increase(immune_approvals_expired_total[1h]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: An approval expired before it was decided.
+      - alert: ImmuneApprovalSlaBreach
+        expr: increase(immune_approval_sla_breaches_total[1h]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: A decision was recorded after its approval SLA.
+      - alert: ImmuneUnapprovedWriteAttempt
+        expr: increase(immune_unapproved_write_attempts_total[5m]) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: A control write was attempted without a bound approval.
+      - alert: ImmuneEvidenceGap
+        expr: increase(immune_detection_evidence_gaps_total[15m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: A detection alarm is missing a complete evidence card.
+      - alert: ImmuneAuditChainBroken
+        expr: immune_audit_chain_ok == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: The audit hash chain did not verify.
+      - alert: ImmuneAuditAnchorMismatch
+        expr: immune_audit_anchor_ok == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: The audit head does not match the latest anchor.
+      - alert: ImmuneRetentionFailure
+        expr: increase(immune_retention_failures_total[1h]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: Retention refused or failed before deletion.
+      - alert: ImmuneProjectionSwapFailure
+        expr: immune_projection_swap_status == 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: The last projection swap did not succeed.
+      - alert: ImmuneWmsUnknown
+        expr: increase(immune_wms_unknown_total[15m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: A WMS write outcome is unknown; reconcile before retry.
+      - alert: ImmuneReconciliationOpen
+        expr: immune_wms_reconciliation_open > 0
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: A WMS reconciliation is still open.
+      - alert: ImmuneUiErrors
+        expr: increase(immune_ui_errors_total[5m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: The operator console failed to render a page.

@@ -235,3 +235,10 @@ layers.
 The event hash is SHA-256 over RFC 8785 JCS bytes of the envelope and payload, excluding
 `ingested_at` and arrival metadata. Null optional fields are treated as absent. See
 `docs/determinism.md` and ADR-0004.
+
+## 12. Phase 8 note
+
+The Phase 8 product and pilot work changes **no** event type, field, enum, schema version,
+canonical hash or freeze-manifest entry. The WMS readers and writers, the scenario player, the
+console and the maintenance operations all use the frozen v1 events and the existing decision
+events. `make schemas` reports no drift; the Phase 8 report records the check.

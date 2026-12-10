@@ -1,0 +1,12 @@
+version: auth.v1
+policy_version: policy.auth.v1
+role_claim: roles
+roles:
+  viewer: [immune-viewer]
+  supervisor: [immune-supervisor]
+  controller: [immune-controller]
+  qa: [immune-qa]
+  manager: [immune-manager]
+  admin: [immune-admin]
+  ingest: [immune-ingest]
+default: deny

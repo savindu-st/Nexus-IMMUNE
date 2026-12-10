@@ -11,7 +11,7 @@ export OPENBLAS_NUM_THREADS := 1
 export MKL_NUM_THREADS := 1
 export NUMEXPR_NUM_THREADS := 1
 
-.PHONY: help setup lock schemas freeze-events lint format typecheck test-imports test-unit test-property test-contract test-golden test-api test-security test-recovery test-perf test-compose-config test-eval test-eval-perf test-detection test-detection-perf test-triage test-triage-perf test-learning test-learning-perf test-phase7 test-phase7-chaos test security migrate migrate-check test-db-invariants demo demo-db demo-phase2 demo-db-phase2 eval-dataset eval-demo eval-demo-db eval eval-report eval-perf eval-perf-120 eval-perf-reference eval-scale eval-scale-smoke eval-holdout verify-replay detect-eval detect-eval-powered detect-eval-shifted triage-eval learning-eval learning-perf demo-phase5 demo-phase6 verify-phase0 verify-phase1 verify-phase2 verify-phase3 verify-phase4 verify-phase5 verify-phase6 verify-phase7 phase7-chaos db-local-up db-local-down compose-up compose-down compose-smoke clean
+.PHONY: help setup lock schemas freeze-events lint format typecheck test-imports test-unit test-property test-contract test-golden test-api test-security test-recovery test-perf test-compose-config test-eval test-eval-perf test-detection test-detection-perf test-triage test-triage-perf test-learning test-learning-perf test-phase7 test-phase7-chaos test-openapi test-ui test-wms test-pilot test-demo test-phase8 test security migrate migrate-check test-db-invariants demo demo-db demo-phase2 demo-db-phase2 eval-dataset eval-demo eval-demo-db eval eval-report eval-perf eval-perf-120 eval-perf-reference eval-scale eval-scale-smoke eval-holdout verify-replay detect-eval detect-eval-powered detect-eval-shifted triage-eval learning-eval learning-perf demo-phase5 demo-phase6 verify-phase0 verify-phase1 verify-phase2 verify-phase3 verify-phase4 verify-phase5 verify-phase6 verify-phase7 verify-phase8 phase7-chaos phase8-shadow runbook-drills demo-up demo-down demo-reset demo-status pilot-up pilot-down db-local-up db-local-down compose-up compose-down compose-smoke clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"; printf "\nIMMUNE targets\n\n"} /^[a-zA-Z0-9_-]+:.*##/ {printf "  \033[36m%-24s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -96,6 +96,24 @@ test-phase7: ## Phase 7 campaign, statistics, archive, DLQ and holdout-guard tes
 
 test-phase7-chaos: ## Phase 7 in-process stress and chaos tests
 	$(PYTEST) -m phase7_chaos -q -s
+
+test-openapi: ## Validate Query/gateway/demo OpenAPI against the FastAPI app
+	$(UV) run python scripts/check_openapi.py
+
+test-ui: ## Phase 8 console pages, accessibility and UI contract
+	$(PYTEST) tests/unit/test_ui.py tests/integration/contract/test_ui_contract.py
+
+test-wms: ## Phase 8 fake-WMS fault matrix and read adapter
+	$(PYTEST) -m wms
+
+test-pilot: ## Phase 8 OIDC, RBAC, secrets and anchor tests
+	$(PYTEST) -m pilot
+
+test-demo: ## Phase 8 scenario player, demo API and seed/play tests
+	$(PYTEST) -m demo
+
+test-phase8: ## Phase 8 end-to-end and runbook integration tests
+	$(PYTEST) -m phase8
 
 test-compose-config: ## Validate the Compose file and bindings
 	$(PYTEST) -m compose tests/integration/test_compose_config.py
@@ -183,6 +201,31 @@ verify-replay: ## Two-replay action-log/evidence/state hash equality
 phase7-chaos: ## Docker-only Phase 7 chaos drills (records not_run without Docker)
 	bash scripts/phase7_chaos.sh
 
+phase8-shadow: ## Assisted-mode shadow evidence against the deterministic fake WMS
+	$(UV) run python scripts/phase8_assisted_shadow.py
+
+runbook-drills: ## Phase 8 local runbook drills (Docker/managed drills not_run)
+	bash scripts/runbook_drills.sh
+
+demo-up: ## Build and start the turnkey demo; seed and player run automatically
+	$(COMPOSE) up -d --build --wait
+
+demo-down: ## Stop the demo
+	$(COMPOSE) down --remove-orphans
+
+demo-reset: ## Start a new demo run without deleting events or audit rows
+	$(UV) run python scripts/demo_control.py reset $${IMMUNE_DEMO_SCENARIO:-demo_7day_a}
+
+demo-status: ## Show demo scenario state
+	$(UV) run python scripts/demo_control.py list
+
+pilot-up: ## Start the pilot overlay (proxy is the only published port)
+	bash scripts/pilot_tls_cert.sh
+	$(COMPOSE) -f compose.yaml -f compose.pilot.yaml --profile pilot --profile ops up -d --build --wait
+
+pilot-down: ## Stop the pilot overlay
+	$(COMPOSE) -f compose.yaml -f compose.pilot.yaml --profile pilot --profile ops down --remove-orphans
+
 demo-phase5: triage-eval ## Alias for the Phase 5 triage curve demo
 
 demo-phase6: learning-eval ## Alias for the Phase 6 learning report demo
@@ -209,6 +252,9 @@ verify-phase6: lint typecheck test-imports test test-learning test-learning-perf
 
 verify-phase7: lint typecheck test-imports test test-phase7 test-phase7-chaos test-detection test-triage test-learning test-eval test-recovery test-perf migrate-check test-db-invariants security eval-scale-smoke verify-replay ## Phase 7 gate (holdout and Docker drills are separate)
 	@echo "Phase 7 verification complete (detection holdout and Docker-only chaos are recorded separately)."
+
+verify-phase8: lint typecheck test-imports test test-openapi test-ui test-wms test-pilot test-demo test-phase8 test-detection test-triage test-learning test-eval test-recovery test-perf migrate-check test-db-invariants security runbook-drills eval-demo verify-replay ## Phase 8 gate
+	@echo "Phase 8 verification complete (Docker, managed PITR and real-site WMS drills are recorded separately)."
 
 db-local-up: ## Start a throwaway local PostgreSQL and create immune_test
 	bash scripts/pg_local.sh start

@@ -28,6 +28,7 @@ from enum import StrEnum
 from typing import Any, Protocol, runtime_checkable
 from uuid import UUID
 
+from immune.domain.audit import AnchorRecord
 from immune.domain.cases import EvidenceCard, ShadowAction
 from immune.domain.detection import (
     ArtifactManifest,
@@ -570,7 +571,7 @@ class DetectionAlarmRepository(Protocol):
     def get_alarm(self, alarm_id: UUID) -> DetectionAlarm | None: ...
 
     def list_alarms(
-        self, run_id: str, *, after: int = 0, limit: int = 100
+        self, run_id: str, *, after: int = 0, limit: int = 100, family: str | None = None
     ) -> Sequence[DetectionAlarm]: ...
 
     def list_artifacts(self, family: str | None = None) -> Sequence[ArtifactManifest]: ...
@@ -625,7 +626,12 @@ class TriageRepository(Protocol):
     def get_approval(self, approval_id: UUID) -> ApprovalRecord | None: ...
 
     def list_approvals(
-        self, run_id: str, *, case_id: UUID | None = None, limit: int = 100
+        self,
+        run_id: str,
+        *,
+        case_id: UUID | None = None,
+        after: int = 0,
+        limit: int = 100,
     ) -> Sequence[ApprovalRecord]: ...
 
     def save_command(self, command: ControlCommandRecord) -> ControlCommandRecord: ...
@@ -633,7 +639,12 @@ class TriageRepository(Protocol):
     def get_command(self, command_id: UUID) -> ControlCommandRecord | None: ...
 
     def list_commands(
-        self, run_id: str, *, states: Sequence[str] | None = None, limit: int = 100
+        self,
+        run_id: str,
+        *,
+        states: Sequence[str] | None = None,
+        after: int = 0,
+        limit: int = 100,
     ) -> Sequence[ControlCommandRecord]: ...
 
     def reserve_approval(
@@ -796,6 +807,39 @@ class AuditRepository(Protocol):
     def verify(self, run_id: str) -> bool: ...
 
     def head_hash(self, run_id: str) -> str | None: ...
+
+
+@runtime_checkable
+class AuditAnchorRepository(Protocol):
+    """Append-only audit anchor ledger (Phase 8, ADR-0034)."""
+
+    def append(self, record: AnchorRecord) -> AnchorRecord: ...
+
+    def latest(self, run_id: str) -> AnchorRecord | None: ...
+
+    def list_anchors(self, run_id: str, *, limit: int = 100) -> Sequence[AnchorRecord]: ...
+
+
+@runtime_checkable
+class SecretProvider(Protocol):
+    """Resolve a named secret without exposing it in logs or problem details.
+
+    Implementations must fail closed: a missing required secret raises
+    :class:`MissingSecretError`.
+    """
+
+    def get(self, name: str) -> str | None: ...
+
+    def require(self, name: str) -> str: ...
+
+
+@runtime_checkable
+class EventSubmitter(Protocol):
+    """Submit one canonical event through the gateway path (scenario player)."""
+
+    def submit(self, event: EventPayload) -> bool:
+        """Return ``True`` when the event was accepted and ``False`` for a duplicate."""
+        ...
 
 
 @runtime_checkable

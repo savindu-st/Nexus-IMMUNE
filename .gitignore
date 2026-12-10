@@ -34,3 +34,8 @@ artifacts/
 .idea/
 .vscode/
 .DS_Store
+
+# Pilot local material
+secrets/
+ops/pilot/*.crt
+ops/pilot/*.key

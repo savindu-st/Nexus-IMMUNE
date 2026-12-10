@@ -250,6 +250,161 @@ LEARNING_MEMORY_LOOKUP_SECONDS = Histogram(
     registry=REGISTRY,
 )
 
+# ---------------------------------------------------------------------------
+# Phase 8 pilot signals. Labels stay bounded enums; no operator, employee, user
+# or device identifiers are permitted.
+# ---------------------------------------------------------------------------
+
+CONSUMER_LAG_SECONDS = Gauge(
+    "immune_consumer_lag_seconds",
+    "Wall-clock age of the newest unprocessed event for a consumer.",
+    ["consumer"],
+    registry=REGISTRY,
+)
+
+WATERMARK_AGE_SECONDS = Gauge(
+    "immune_watermark_age_seconds",
+    "Age of the global watermark, by run.",
+    ["run_id"],
+    registry=REGISTRY,
+)
+
+FINALIZATION_LAG_P95_MS = Gauge(
+    "immune_finalization_lag_p95_ms",
+    "Last observed p95 finalization lag.",
+    ["run_id"],
+    registry=REGISTRY,
+)
+
+CORRECTIONS_TOTAL = Counter(
+    "immune_corrections_total",
+    "Corrections applied by the event-time engine.",
+    ["reason"],
+    registry=REGISTRY,
+)
+
+OPEN_GAPS = Gauge(
+    "immune_open_gaps",
+    "Open source gaps for a run.",
+    ["run_id"],
+    registry=REGISTRY,
+)
+
+SNAPSHOT_AGE_SECONDS = Gauge(
+    "immune_snapshot_age_seconds",
+    "Age of the newest twin snapshot for a run.",
+    ["run_id"],
+    registry=REGISTRY,
+)
+
+NOTIFICATION_FALLBACKS = Counter(
+    "immune_notification_fallbacks_total",
+    "Notification safety-poll fallbacks.",
+    registry=REGISTRY,
+)
+
+DEAD_LETTER_DEPTH = Gauge(
+    "immune_dead_letter_depth",
+    "Unresolved dead letters for a run.",
+    ["run_id"],
+    registry=REGISTRY,
+)
+
+APPROVALS_DUE = Gauge(
+    "immune_approvals_due",
+    "Approvals in the queue whose SLA due time has passed.",
+    registry=REGISTRY,
+)
+
+APPROVALS_EXPIRED = Counter(
+    "immune_approvals_expired_total",
+    "Approvals that expired before a decision.",
+    registry=REGISTRY,
+)
+
+APPROVAL_SLA_BREACHES = Counter(
+    "immune_approval_sla_breaches_total",
+    "Approval decisions recorded after their SLA due time.",
+    registry=REGISTRY,
+)
+
+UNAPPROVED_WRITE_ATTEMPTS = Counter(
+    "immune_unapproved_write_attempts_total",
+    "Control writes refused because no bound approval was present.",
+    registry=REGISTRY,
+)
+
+AUDIT_ANCHOR_OK = Gauge(
+    "immune_audit_anchor_ok",
+    "1 when the latest anchor equals the audit head, 0 when missing or mismatched.",
+    registry=REGISTRY,
+)
+
+RETENTION_LAST_SUCCESS = Gauge(
+    "immune_retention_last_success_timestamp",
+    "Unix timestamp of the last successful retention run.",
+    registry=REGISTRY,
+)
+
+RETENTION_FAILURES = Counter(
+    "immune_retention_failures_total",
+    "Retention attempts refused or failed before deletion.",
+    registry=REGISTRY,
+)
+
+PROJECTION_SWAP_STATUS = Gauge(
+    "immune_projection_swap_status",
+    "1 when the last projection swap succeeded, 0 otherwise.",
+    ["direction"],
+    registry=REGISTRY,
+)
+
+SCENARIO_OFFSET = Gauge(
+    "immune_scenario_offset",
+    "Last played offset of the demo scenario player.",
+    registry=REGISTRY,
+)
+
+SCENARIO_STATUS = Gauge(
+    "immune_scenario_status",
+    "1 for the active scenario player state.",
+    ["status"],
+    registry=REGISTRY,
+)
+
+WMS_UNKNOWN = Counter(
+    "immune_wms_unknown_total",
+    "WMS write outcomes that could not be confirmed.",
+    registry=REGISTRY,
+)
+
+WMS_RETRIES = Counter(
+    "immune_wms_retries_total",
+    "WMS write retries by reason.",
+    ["reason"],
+    registry=REGISTRY,
+)
+
+WMS_RECONCILIATION_OPEN = Gauge(
+    "immune_wms_reconciliation_open",
+    "Open WMS reconciliation records.",
+    registry=REGISTRY,
+)
+
+UI_ERRORS = Counter(
+    "immune_ui_errors_total",
+    "UI page render failures by page.",
+    ["page"],
+    registry=REGISTRY,
+)
+
+UI_RENDER_SECONDS = Histogram(
+    "immune_ui_render_seconds",
+    "Server-side UI render latency by page.",
+    ["page"],
+    registry=REGISTRY,
+)
+
 
 def render_metrics() -> bytes:
     return generate_latest(REGISTRY)
