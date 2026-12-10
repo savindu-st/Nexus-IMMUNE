@@ -3,9 +3,9 @@
 > Living project state, maintained by agents. **Every codebase change must update this
 > file in the same turn** (see `AGENTS.md`). Add newest change-log entries at the top.
 
-**Last updated:** 2026-12-09
-**Current phase:** Phase 7 signed off 2026-12-09 and committed; primary precision and count-efficiency failures plus shift/learning/performance findings remain published; load and Docker notification/WMS-ack chaos deferred by the project owner
-**Working tree:** Clean on `dev` after the Phase 7 completion commit (no push)
+**Last updated:** 2026-12-10
+**Current phase:** Phase 8 implemented and `make verify-phase8` passed as a single target on 2026-12-09 and again post-fix on 2026-12-10; owner sign-off, Docker Compose/pilot probes, managed PITR and a real-site WMS shadow period remain separate; primary precision and count-efficiency failures plus shift/learning/performance findings remain published; load and Docker notification/WMS-ack chaos deferred by the project owner
+**Working tree:** Phase 8 code, migration `0019`, contracts, tests, docs and report committed on `dev` (no push)
 
 ## Current status
 
@@ -18,7 +18,7 @@
 | CI workflow | ✅ Defined | GitHub-hosted run pending; `eval`, `eval-perf`, `detection`, `detection-perf`, `triage`, `triage-perf`, `learning`, `learning-perf`, `recovery` and `perf` jobs added; Phase 7 adds `phase7` and `replay` jobs and Make targets; branch protection still to enable |
 | Compose skeleton | ✅ Verified | `immune:phase6` built in 138.8 s; postgres, api, worker, control-writer, simulator and ui healthy; migrate exits at `0017 (head)`. API/UI health, learning status/fitness/memory/checkpoints/audits/report, metrics counters and `audit_chain_ok=true` probes pass. |
 | Database invariants | ✅ Verified | **87 DB tests** pass at head `0018`, including the three Phase 7 recovery tests; migration `0017 -> 0018` applied in the Compose PostgreSQL and `make test-db-invariants` passed 87/87; `make migrate-check` passes when `IMMUNE_DATABASE_URL` is set |
-| Documentation | ✅ Phase 6 and 7 sets signed off | ADR-0017/0018, ADR-0019/0020/0021, ADR-0023..0030, detection/triage/learning protocols, `docs/evaluation-at-scale.md`, Phase 4/5/6/7 reports, README/runbook/determinism updates, newcomer status report. Phase 4–6 document sets signed off 2026-12-08; the Phase 7 report and completion plan were signed off 2026-12-09. |
+| Documentation | ✅ Phase 8 set complete | ADR-0031..0037, full runbook, threat model, demo script, known limitations, API error catalogue, pilot package, architecture D27–D33, Phase 8 report. Phase 4–7 sets were signed off 2026-12-08/09; the Phase 8 report awaits owner sign-off. |
 | Phase 4–7 sign-off | ✅ Signed off | Project owner signed the Phase 4, 5 and 6 report/ADR/protocol sets on 2026-12-08 and the Phase 7 report on 2026-12-09; primary precision and count-efficiency failures are published unchanged; the learning holdout remains sealed |
 | Phase 3 evaluation spine | ✅ Implemented | SimPy world, sealed `sim_truth`, datasets/manifests, matcher, metrics, ABC baseline, reports, splits and holdout; `docs/phases/phase-3-report.md` |
 | Phase 3 verification | ✅ Verified | 205 non-DB tests, 43 eval tests, 63 DB tests, head `0013`, in-memory/PostgreSQL parity, seven-day perf slice; Compose not run |
@@ -30,8 +30,39 @@
 | Phase 6 verification | ✅ Verified | `make verify-phase6` passed with **166 unit**, 10 property, 34 contract, 9 golden, 25 API, 33 learning, 2 learning-perf, 30 triage, 44 eval, 2 recovery, 3 perf, **81 DB**, 4 security, secret and dependency scans clean, head `0017`, and the learning report. `immune:phase6` is healthy at `0017`; API/UI/learning/metrics/audit probes pass |
 | Phase 7 evaluation at scale | ✅ Verified — signed off | Protocol/campaign configs, campaign runner with spawn pool/resume, two-level bootstrap/design effect/ESS, OOF calibration, pooled gates, holdout guard, recovery migration `0018` + archive/DLQ CLI, replay verification, ADR-0027..0030; evidence in `docs/phases/phase-7-report.md`. Recalibration under committed code `17dd1f1` completed **14/14** (`campaign-7bba300ad99f5c8c`); selected `innate_only`; calibration precision **0.6785** (0.6596–0.6972), recall **0.8475** (0.8292–0.8654); profile-B precision drop **10.61 points** (finding); powered holdout regenerated, rebound and **opened/evaluated once** at protocol `8ba543a9…`; holdout precision **0.665049** (fail), recall **0.856250** (pass), profile-B precision drop **11.68 points** (finding); calibration Brier **pass**, count efficiency **fail** (−33.86%, CI −56.76% to −12.04%), ablation **pass**, learning **exploratory finding**, performance **4,378.983 s** (target missed), recovery/rebuild/DLQ **pass**, reproducibility **pass**; migration `0018`, 87 DB tests and non-DB gate pass; load and Docker notification/WMS-ack chaos deferred by owner; Compose verified |
 | Phase 7 verification | ✅ Verified | `make verify-phase7` passes as a single target; **355** non-DB, **87** DB, **195** unit, **29** Phase 7 and **2** chaos tests; mypy **134 files**; `replay_equal=true`; `immune:phase7` healthy at `0018` with API/UI/metrics probes; signed off 2026-12-09 |
+| Phase 8 product and pilot readiness | ✅ Implemented — single-target gate passed, owner sign-off pending | Console, Query v1 conformance, deterministic demo player/seed, WMS HTTP adapters + fake WMS, OIDC/RBAC/TLS/secrets, audit anchor, retention/backup/swap, dashboards, ADR-0031..0037, pilot package; migration `0019`; **94 DB**, **416 non-DB**, 12 WMS, 14 pilot, 13 demo, 3 Phase 8 tests; post-fix `make verify-phase8` passed before the Compose demo fixes (rerun pending); the real backup/restore drill passes; post-fix `immune:phase8` builds; Docker Compose demo stack healthy with API/UI/metrics/cases probes; pilot probes, managed PITR and real-site drills `not_run` |
+| Phase 8 verification | ✅ Verified — post-fix single target; Compose demo fixes pending gate rerun | Operator reran `make verify-phase8` after the restore fixes; final line `Phase 8 verification complete (Docker, managed PITR and real-site WMS drills are recorded separately).` The earlier `pg_restore` argument bug and newer-client `transaction_timeout` header are fixed, covered by regression tests, and the operator-confirmed `backup_restore` drill passes. The first Compose demo start then exposed root-owned volumes, a control-writer array query bug and a missing worker heartbeat; all are fixed and need a demo/gate rerun. |
 
-**Verification:** Phase 7: `make verify-phase7` passed as a single target (`Phase 7 verification complete`) and the operator reran it after the recovery changes; Ruff/format clean; mypy **134 files**; import-linter
+**Verification:** Phase 8: Ruff/format clean (284 files); mypy **151 files**; import-linter
+**6/6**; non-DB **416 passed**; DB **94 passed** at head `0019`; UI 9, WMS 12, pilot 14,
+demo 13, Phase 8 3; OpenAPI **39=39**; `migrate-check` head `0019`; the operator ran
+**`make verify-phase8` as a single target** before the restore fixes and **reran it post-fix on
+2026-12-10**, reporting the completion line
+`Phase 8 verification complete (Docker, managed PITR and real-site WMS drills are recorded separately).`
+The operator also reran `migrate-check` (head `0019`), `test-db-invariants` (**93 passed**
+before the new regression test; **94** now), `runbook-drills`,
+`phase8-shadow`, `verify-replay` (`replay_equal=true`) and `eval` successfully; runbook
+drills pass for DLQ, archive restore, backup/restore, retention dry-run/apply, rebuild, swap,
+anchor and SLA.
+The operator environment has `pg_dump`; the first backup/restore run failed because
+`pilot_restore.sh` passed the target URL as `pg_restore`'s positional dump file instead of
+`--dbname`. The script now uses `--dbname` and captures `pg_restore` stderr, with regression
+tests (`tests/unit/test_pilot_scripts.py`). A real PostgreSQL 16.4 backup/restore drill passed:
+SHA verified, restore into a fresh database, migrations at head, 2 events, audit chain and
+anchor **ok**, and equal expected/actual state hash (`make runbook-drills` report
+`backup_restore: pass`). A second operator run with a newer host client then hit the PostgreSQL
+`transaction_timeout` header; the script tolerates only that header error and fails on any
+other restore error. The operator reran `make runbook-drills` and confirmed
+`backup_restore: pass` with the expected note. Shadow harness all checks true; secret scan clean;
+`pip-audit` no known vulnerabilities.
+The Docker Compose demo stack now passes: seed and migrate exit 0; postgres, api, worker,
+control-writer, simulator and ui are healthy; `make demo-status` shows four running scenarios
+with no errors; API `/healthz`, `/readyz`, UI `/healthz`, `/metrics` and a demo-auth
+`/v1/cases` query return 200. The post-fix `immune:phase8` image builds (34/34 steps on
+2026-12-10). The first demo starts exposed root-owned volumes, a `list_commands` array bug and
+a missing worker heartbeat; all are fixed with regression coverage. Pilot overlay,
+`compose-smoke`, managed PITR, real-site WMS and deferred load/Docker chaos remain **not run**;
+`make verify-phase8` needs a rerun after these fixes. Phase 7: `make verify-phase7` passed as a single target (`Phase 7 verification complete`) and the operator reran it after the recovery changes; Ruff/format clean; mypy **134 files**; import-linter
 **6/6**; **29** phase7 tests and **2** phase7 chaos tests pass; `make verify-replay` exit 0
 (`replay_equal=true`, sequential vs 2-worker pool); Alembic offline SQL generation for
 `0017 -> 0018` exits 0; smoke campaign completed two
@@ -137,34 +168,29 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
 | 4 — Detection | ✅ Verified, signed off 2026-12-08 — innate rules including expiry/shrink signals, features, baseline, zoo, calibration, tournament, hash-addressed artifacts, case persistence, task context, migrations `0014`/`0015`; 69 DB tests and live Compose read models pass |
 | 5 — Triage and control | ✅ Verified, signed off 2026-12-08 — case lifecycle, capacity plans, approvals, control saga, audit, shadow mode, migration `0016`; 75 DB tests, `make verify-phase5` and the Compose stack pass |
 | 6 — Learning | ✅ Verified, signed off 2026-12-08 — `make verify-phase6`, 81 DB tests at `0017`, `immune:phase6` healthy with learning and audit probes passing |
-| 7 — Evaluation at scale | 🟡 Core implemented, gate pending — protocol, campaign, statistics, OOF calibration, holdout guard, recovery `0018`, replay; full campaign/holdout/Docker drills not run |
-| 8 — Product and pilot readiness | ⬜ Not started |
+| 7 — Evaluation at scale | ✅ Verified, signed off 2026-12-09 — protocol, campaign, statistics, OOF calibration, holdout guard, recovery `0018`, replay; powered holdout opened/evaluated once; primary precision **fail**, count efficiency **fail**, shift/learning/performance **finding**, chaos **partial by owner deferral** |
+| 8 — Product and pilot readiness | ✅ Implemented locally, owner sign-off pending — [`docs/phases/phase-8-report.md`](docs/phases/phase-8-report.md); `immune:phase8` builds; Docker Compose demo stack and probes healthy; pilot overlay, managed PITR and real-site WMS evidence `not_run` |
 
 ## Next
 
-1. Migration `0018` is applied and **84 DB tests pass**; run `make migrate-check` to
-   complete the empty-database migration evidence.
-2. Close the remaining completion-plan items: DLQ engine reprocess, `BOUND_EXCEEDED`/kill,
-   50×/100× load and notification/WMS-ack Docker drills, Compose probes, then commit, run
-   `make verify-phase7` and sign the report. Primary precision, count efficiency, shift,
-   performance and exploratory learning findings stay published unchanged.
-3. Run the full ten-seed `make eval-scale`, freeze the selected arm/calibrator and publish
-   the shift, ablation, learning and triage reports with every gate.
-4. Run the Docker chaos drills and the PostgreSQL archive/restore/retention/projection-rebuild
-   drills; record `not_run` where the daemon or database is absent.
-5. Measure the full reference workload and record the ≤600 s outcome or a finding.
+1. Sign off [`docs/phases/phase-8-report.md`](docs/phases/phase-8-report.md). The local
+   evidence is attached; owner sign-off is pending.
+2. Rerun `make verify-phase8` after the volume/query/heartbeat fixes. The demo stack is
+   healthy; still to run are the pilot overlay, `make compose-smoke`, the Docker notification/
+   WMS-ack drills, managed PITR and the real-site WMS shadow. Record `pass` or `not_run`; do
+   not infer a pass.
+3. Run the managed PITR drill when an instance exists. The local backup/restore drill and the
+   post-fix `make verify-phase8` single target pass.
+4. Run a real-site WMS shadow period before any real-WMS assisted write; until then ADR-0037
+   keeps real-WMS writes **NO-GO**.
+5. Phase 7 residual: enable branch protection for the required checks; the deferred load and
+   Docker notification/WMS-ack drills remain partial; the reference-workload performance
+   finding remains published.
 6. Decide whether to open the pre-registered learning holdout. The protocol is signed off, but
    opening it still requires a separate decision and a signed access record.
-7. Enable branch protection for the required checks (`lint`, `typecheck`, `unit`, `property`,
-   `contract`, `golden`, `db`, `eval`, `eval-perf`, `detection`, `detection-perf`, `triage`,
-   `triage-perf`, `learning`, `learning-perf`, `recovery`, `perf`, `phase7`, `replay`,
-   `compose`, `security`).
-8. Decide whether to add an all-truth physical/observed lot-expiry ledger beyond the current
-   injection truth parameters and observable corrected-expiry event; the all-truth divergence
-   sweep still reconstructs quantity and negative-available differences only.
-9. Wire a production WMS source into `JsonTaskContext` (the adapter and CLI path are shipped;
-   the simulator demo remains degraded unless a context file is supplied).
-10. Re-run `make verify-phase4` after the final four changes if a single-target record is
+7. Decide whether to add an all-truth physical/observed lot-expiry ledger beyond the current
+   injection truth parameters and observable corrected-expiry event; ADR-0037 defers it.
+8. Re-run `make verify-phase4` after the final four changes if a single-target record is
    required (the affected suites currently pass directly).
 
 ## Known limitations
@@ -185,21 +211,23 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
   ADR-0030 keeps that arrangement for Phase 7 and defers the measured learning-worker
   decision; the online audit scheduler and clonal/V-detector evolution remain research or
   Phase 8 work.
-- Phase 7 core code is implemented but the gate is not met: the full ten-seed campaign, the
-  `make verify-phase7` as a single target, Compose probes, notification/WMS-ack drills,
-  projection rebuild, archive/retention on PostgreSQL and the reference-workload timing have
-  not run here. The holdout is opened/evaluated once; `migrate-check`, 84 DB tests and Docker
-  DB-restart pass. The report marks the remaining evidence gaps `not_run`.
+- Phase 7 is **signed off**. Residual limitations: the 50×/100× load and Docker
+  notification/WMS-ack drills are deferred/partial; GitHub branch protection is an external
+  setting; the primary precision (0.665049) and count-efficiency (−33.86%) failures, the
+  profile-B shift finding (11.68 points), the learning exploratory result and the
+  reference-workload performance finding (4,378.983 s) remain published unchanged.
 - The Phase 7 smoke campaign is a negative primary finding (precision 0.7619 < 0.80) and is
-  not gate evidence. Calibration Brier is not yet wired into the pooled gate, so that gate is
-  `not_run` rather than inferred. Projection rebuild and the literal kill-between-snapshot-
-  and-cursor drill still need PostgreSQL/Docker execution.
-- OIDC, TLS, secret manager, backup/PITR and external audit anchoring are pilot work.
-- The Compose control writer uses the deterministic WMS stub; real WMS credentials and an HTTP
-  adapter are Phase 8 work. The UI is minimal and API-driven.
-- Phase 2 is implemented with normalized twin tables, watermarks, corrections, promotion and
-  the finalized-only action-log scope. PostgreSQL and Compose execution passed; the literal
-  kill-between-snapshot-and-cursor fault injection and `BOUND_EXCEEDED` path remain follow-ups.
+  not gate evidence. The powered holdout was opened/evaluated once; the calibration Brier,
+  ablation, recovery/rebuild/DLQ and reproducibility gates pass. Do not reopen the holdout.
+- OIDC, TLS, env/file secrets, audit anchoring and the retention/backup/swap procedures are
+  implemented and locally tested in Phase 8. Managed PITR and a real-site WMS shadow period are
+  `not_run`; real-WMS assisted writes remain **NO-GO** (ADR-0037).
+- The Compose control writer uses the deterministic WMS stub by default; the HTTP write adapter
+  is available only in the pilot profile and remains NO-GO for real writes. The console is
+  read-only, API-driven and complete for the Phase 8 pages.
+- Phase 2's literal kill-between-snapshot-and-cursor and `BOUND_EXCEEDED` follow-ups were
+  closed in Phase 7 and pass; the remaining recovery evidence gaps are the deferred load/Docker
+  chaos drills.
 - Cases are promoted on canonical confirmation in the Phase 2 path. Phase 5 adds the full
   lifecycle, cooldown/reopening, suppression and Query `/v1/plans`; the Phase 2 path remains
   the promotion/supersession hook and its golden hashes are unchanged.
@@ -207,7 +235,8 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
   is generated but intentionally not evaluated in Phase 3.
 - Phase 3 cold-chain and expiry truth episodes remain injection-only; Phase 4 adds
   physical/observed expiry and shrink-unit truth parameters plus an observable corrected-expiry
-  event and post-shrink count. A full physical/observed lot-expiry ledger is still Phase 7/8.
+  event and post-shrink count. ADR-0037 defers a full physical/observed lot-expiry ledger to a
+  separate truth-contract increment with its own migration and gate.
 - Phase 4 detects expiry drift and recurring shrink through observable signals. Phantom-receipt
   recall remains lower under source outages (10/30 powered), and substitution is limited by
   the degraded simulator task context.
@@ -243,18 +272,294 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
 
 ## Blocked
 
-- The powered detection holdout was **opened once** on 2026-12-09 under both sign-off roles.
-  The six `DETECTION_UNSEAL.json` records exist; the holdout evaluation is running.
+- The powered detection holdout was **opened and evaluated once** on 2026-12-09 under both
+  sign-off roles. A further open requires a new signed access record; no post-unseal tuning is
+  permitted.
 - The learning holdout remains sealed. The protocol is signed off, but opening it still
   requires a separate decision and a signed access record.
-- Real-WMS assisted writes are intentionally disabled by ADR-0022 until Phase 8.
+- Real-WMS assisted writes are intentionally disabled by ADR-0022. Phase 8 adds the adapter,
+  but a real-WMS GO still requires a real-site shadow period and a superseding ADR.
+- Phase 8 is **implemented locally**, but the owner has not signed the report and the
+  environment-dependent evidence (Docker Compose/pilot, managed PITR, real-site WMS, 50×/100×
+  load and Docker notification/WMS-ack chaos) is `not_run`. Migration `0019` is applied locally;
+  its small audit-anchor/projection grant change is recommended in ADR-0034 and needs explicit
+  owner sign-off.
+- Phase 7 residual: GitHub branch protection is an external setting; the 50×/100× load and
+  Docker notification/WMS-ack drills remain deferred/partial. The reference-workload
+  performance finding remains published.
 - The Phase 4 detection counters stay zero until a detection run is persisted with
   `--database-url`.
-- Migration `0018` is applied in the Compose PostgreSQL and **84 DB tests pass** at head
-  `0018`. `make migrate-check` and the empty-database migration evidence are still pending.
-  Docker-only restart, notification-loss and WMS-ack-loss drills are `not_run`.
 
 ## Change log
+
+### 2026-12-10 — Compose config test enables the ops profile
+
+- CI `make test-compose-config` failed because `tests/integration/test_compose_config.py`
+  ran plain `docker compose config`; `maintenance` is behind the `ops` profile and therefore
+  absent from that model. The test now runs `docker compose --profile ops config`.
+- Local run skips because the agent shell has no Docker CLI; Ruff/format remain clean
+  (**284 files**). Operator/CI rerun pending.
+- **No runtime code change**; no commit made.
+
+### 2026-12-10 — Docker Compose demo stack healthy
+
+- `make demo-up` after the fixes completed: image rebuilt **34/34** in 39.2 s; `migrate` and
+  `seed` exited 0; postgres, api, worker, control-writer, simulator and ui are healthy.
+- `make demo-status` lists four running scenarios (`demo-7day-a`, `demo-7day-b`,
+  `demo-7day-chaos`, `demo-legitimate`) with `last_error: null`.
+- Probes from the host: API `/healthz` 200, `/readyz` 200, UI `/healthz` 200, `/metrics` 200
+  with `immune_*`, and `/v1/cases?run_id=demo-7day-a` with `X-Immune-Demo-Role: viewer` 200
+  (3 cases).
+- Still `not_run`: pilot overlay/probes, `compose-smoke`, Docker notification/WMS-ack drills,
+  managed PITR, real-site WMS, 50×/100× load and branch protection. `make verify-phase8` needs
+  a rerun after the demo fixes.
+- **No code change in this turn**; no commit made.
+
+### 2026-12-10 — Worker heartbeat thread for Compose health
+
+- The demo worker processed events but stayed `unhealthy`: `run_live_worker` blocks, so the
+  heartbeat loop in `workers/main.py` was never reached. The process now starts a daemon
+  heartbeat thread for the selected role before entering the role loop.
+- Added `tests/unit/test_worker_heartbeat.py`, which checks that the heartbeat file is written
+  while the loop runs.
+- Checks: heartbeat test **1 passed**; non-DB suite **416 passed**, 95 deselected; Ruff/format
+  clean (**284 files**); mypy **151 files**; DB suite **94 passed**.
+- Demo startup and `make verify-phase8` still need a rerun after the volume, query and
+  heartbeat fixes. **No commit made.**
+
+### 2026-12-10 — Fix Compose demo startup: volume ownership and control-writer query
+
+- The first `make demo-up` built the image but `seed` exited 1 with
+  `PermissionError: /demo-data/datasets`. Named volumes are created root-owned; the image now
+  creates `/demo-data`, `/tmp/immune` and `/archive` and chowns them to `immune:immune`
+  (uid/gid 10001) before dropping privileges.
+- The control-writer was restarting on `psycopg.errors.AmbiguousParameter` from
+  `list_commands`: `:states` was used without a type. The query now casts `:states` to
+  `text[]`. Added DB regression test `test_control_command_list_filters_states` covering the
+  unfiltered, matching and non-matching paths.
+- Checks: full DB suite **94 passed** at head `0019`; Phase 5 DB tests **7 passed**; targeted
+test **1 passed**; Ruff/format clean (**283 files**); mypy **151 files**.
+- The existing demo/state/archive volumes are still root-owned. Remove them (or run
+  `docker compose down -v`) before the rerun; the PostgreSQL volume can be kept. Demo startup
+  and the demo probes remain **pending verification**, and `make verify-phase8` needs a rerun
+  after these code changes.
+- **No commit made.**
+
+### 2026-12-10 — `immune:phase8` image builds
+
+- Operator ran `docker build -t immune:phase8 .`; the build finished successfully (20/20
+  steps, cached layers, image `immune:phase8`).
+- This records the image build only. Compose demo/pilot startup and probes, managed PITR,
+  real-site WMS shadow, load/chaos drills and branch protection remain `not_run` or external.
+- `docs/phases/phase-8-report.md` is updated to version 1.4 with the build evidence.
+- **No code change in this turn**; no commit made.
+
+### 2026-12-10 — Post-fix `make verify-phase8` passes as a single target
+
+- The operator reran `make verify-phase8` after the restore fixes and reported the final line
+  `Phase 8 verification complete (Docker, managed PITR and real-site WMS drills are recorded separately).`
+- This supersedes the pre-fix single-target record. The gate now includes the `--dbname`
+  restore fix, the narrow `transaction_timeout` tolerance, **3** script regression tests and
+  the **415** non-DB tests, plus the operator-confirmed `backup_restore: pass`.
+- `docs/phases/phase-8-report.md` is updated to version 1.3 and records the post-fix gate.
+- Still separate and `not_run`: Docker Compose demo/pilot probes and the `immune:phase8` image
+  build, managed PITR, real-site WMS shadow, and the owner-deferred 50×/100× load and Docker
+  notification/WMS-ack drills. Branch protection and owner sign-off remain external/pending.
+- **No code change in this turn**; no commit made.
+
+### 2026-12-10 — Operator confirms `backup_restore: pass` with the newer client
+
+- The operator reran `make runbook-drills` on the Fedora host (PostgreSQL 17+/18 client,
+  PostgreSQL 16.4 database). `backup_restore` reported **pass** with
+  `restore note: ignored 1 transaction_timeout header error(s) from a newer pg_dump`.
+- Verified in the operator report: SHA-256 checked, `events=2`, `audit_chain_ok=true`,
+  `anchor_status=ok`, and expected/actual state hash equal
+  (`a4215e03…e784`). All other drills remain pass; Docker notification/WMS-ack and load remain
+  `not_run` by owner deferral.
+- Remaining gate step: rerun `make verify-phase8` to fold the restore fix, the new regression
+  tests and the **415** non-DB tests into one single-target record. Expected final line:
+  `Phase 8 verification complete (Docker, managed PITR and real-site WMS drills are recorded separately).`
+- **No code change in this turn**; no commit made.
+
+### 2026-12-10 — Tolerate only the newer-`pg_dump` `transaction_timeout` header
+
+- The operator's second drill reached `pg_restore` but failed on
+  `SET transaction_timeout = 0;`: the host client is PostgreSQL 17+/18 while the database is
+  16.4. PostgreSQL does not support loading a newer-client dump into an older server.
+- `scripts/pilot_restore.sh` now captures `pg_restore` stderr and ignores only the case where
+  every reported error is `unrecognized configuration parameter "transaction_timeout"`; any
+  other error fails the drill. It no longer uses `--exit-on-error`, because that aborts before
+  the rest of the dump is restored. Full verification still has to pass.
+- Added matching-client guidance to `docs/pilot/backup-restore.md` and `docs/runbook.md`: use
+  the `postgres:16.4-alpine` clients where possible.
+- Regression tests now cover all three paths: URL passed via `--dbname`, timeout header
+  tolerated, and any other `pg_restore` error rejected. Script tests **3 passed**; non-DB suite
+  **415 passed**, 94 deselected; Ruff/format clean (**283 files**); mypy **151 files**.
+- A real drill with PostgreSQL 16.4 clients still passes (`backup_restore: pass`, audit chain
+  and anchor ok, expected/actual state hash equal). The tolerance path was also exercised
+  end-to-end with a simulated PostgreSQL 17+ header on top of the real restore: the drill
+  reported `backup_restore: pass` with the expected `restore note`.
+- The final `make verify-phase8` rerun is still recommended. **No commit made.**
+
+### 2026-12-10 — README architecture section added
+
+- Expanded `README.md` with a condensed normative architecture map: design goals and sizing
+  assumptions, the evidence/decision/control/learning planes and control boundary, deployables,
+  the seven core ports and module-specific adapters, aggregates and storage, the event contract
+  and trust boundaries,
+  event-time ordering/finalization/corrections/recovery, and the determinism rules.
+- Documented the detection pipeline (innate rules, hierarchical empirical-Bayes residuals,
+  tournament and calibration), case identity/lifecycle, cost/benefit triage, the action ladder,
+  the control-writer saga and approval binding, learning labels/audits/IPW/checkpoints, the
+  simulator truth boundary, evaluation splits/matcher/statistics, runtime profiles, performance
+  targets and failure behavior.
+- Added a key-decision table and linked the complete D1–D33 table in
+  `docs/architecture.md` plus the ADR index. The README distinguishes architecture targets from
+  implemented evidence: Phase 7 selected `innate_only`, adaptive families are disabled,
+  V-detector/clonal work is research, the measured reference workload remains **4,378.983 s**, and
+  real-WMS assisted writes remain **NO-GO**.
+- **Checks:** documentation-only; all local links present; heading anchors valid; code fences
+  balanced; table column counts consistent; `git diff --check` clean; docs contract tests
+  **2 passed**. No code, migration, contract or test change and no gate check claimed.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-10 — README rewritten for onboarding, setup and operation
+
+- Rewrote `README.md` around what IMMUNE is, how the evidence/decision/control/learning planes
+  fit together, the demo service topology, event-time determinism and the database-enforced
+  safety model.
+- Documented the Docker quickstart in startup order: PostgreSQL, `migrate` to head `0019`,
+  `seed` of the four 7-day scenarios, API readiness, worker/control-writer/simulator and UI;
+  added health probes, demo roles, scenario control, reset/stop semantics and rebuild guidance.
+- Added the local `uv` workflow, DB-backed checks, pilot overlay, configuration reference,
+  repository layout, test and phase-gate matrix, published Phase 7 results and limitations, and
+  a troubleshooting table; grouped the documentation and phase-report links.
+- The README does not claim Docker/pilot, managed-PITR or real-site WMS evidence; those Phase 8
+  items remain `not_run` in this environment.
+- **Checks:** documentation-only; local Markdown links and heading anchors checked, code fences
+  balanced, table column counts consistent, `git diff --check` clean. No code, migration,
+  contract or test change and no gate check claimed.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
+
+### 2026-12-10 — Real backup/restore drill passes after restore fix
+
+- Ran the full local drill with PostgreSQL 16.4 `pg_dump`/`pg_restore` against the local
+  PostgreSQL on `127.0.0.1:55432`. The drill dropped/recreated `immune_restore`, wrote a
+  custom-format dump, restored it with `--dbname`/`--exit-on-error`, applied migrations and
+  verified the restore.
+- Result: `backup_restore: pass` — SHA-256 verified, `events=2`, `audit_chain_ok=true`,
+  `anchor_status=ok`, `audit_anchor_ok=true`, and expected/actual state hash equal
+  (`0627d7be…7928`). The other drills (DLQ, archive restore, retention, rebuild, swap, anchor,
+  SLA) remain pass; Docker/managed/load remain `not_run`.
+- Evidence: `artifacts/reports/phase8/runbook_drills.json` and the backup at
+  `artifacts/drills/backups/20261209T183816Z`.
+- Checks: new script regression test **1 passed**; non-DB suite **413 passed**, 94 deselected;
+  Ruff/format clean (**283 files**); mypy **151 files**; `bash -n` clean.
+- A final `make verify-phase8` single-target rerun is recommended; the previous single-target
+  pass predates the restore fix and the new test.
+- **No commit made.**
+
+### 2026-12-10 — Fix `pilot_restore.sh` URL handling; add regression test
+
+- Operator's first full backup/restore drill reached `backup_restore: fail` with
+  `pg_restore: error: too many command-line arguments`: the restore script passed the target
+  URL as a positional argument, which `pg_restore` treats as the dump filename. It now uses
+  `--dbname "$PG_TARGET"` and `--exit-on-error`.
+- Added `tests/unit/test_pilot_scripts.py`, which stubs `pg_restore`/`uv` and asserts the URL
+  is passed through `--dbname`, the dump stays last, and `--clean`/`--if-exists`/
+  `--exit-on-error` are present. This is a script-contract test only; it does not replace the
+  real restore drill.
+- Checks: new test **1 passed**; non-DB suite **413 passed**, 94 deselected; Ruff check clean;
+  format check clean (**283 files**); mypy **151 files**; `bash -n` clean.
+- **Not yet rerun:** the real `make runbook-drills` backup/restore drill and
+  `make verify-phase8`; both need the operator environment with `pg_dump`/`pg_restore`.
+- **No commit made.**
+
+### 2026-12-09 — `make verify-phase8` passes as a single target
+
+- The operator ran `make verify-phase8` in the host shell. It completed with the final line
+  `Phase 8 verification complete (Docker, managed PITR and real-site WMS drills are recorded separately).`
+- This is the single-target Phase 8 gate evidence. It covers lint/format, mypy,
+  import-linter, unit/property/contract/golden/API/UI/WMS/pilot/demo/Phase 8 tests, detection/
+  triage/learning/eval/recovery/perf suites, DB invariants, security, OpenAPI conformance,
+  runbook drills, the demo evaluation and replay equality.
+- Still separate and `not_run`: Docker Compose demo/pilot probes and the `immune:phase8` image
+  build, managed PITR, real-site WMS shadow period, 50×/100× load and Docker notification/
+  WMS-ack drills (owner deferral), and branch protection. Owner sign-off of the Phase 8 report
+  is pending.
+- **No code change in this turn**; no commit made.
+
+### 2026-12-09 — Operator reran the Phase 8 local gate components
+
+- Operator environment (Fedora, Docker and `pg_dump` available) reran the Phase 8 evidence:
+  `make migrate-check` reached head `0019`; `make test-db-invariants` passed **93/93**;
+  `make runbook-drills` passed DLQ replay, archive restore, retention dry-run/apply,
+  projection rebuild/swap, audit anchor verify and approval SLA. `backup_restore` is
+  `not_run` only because `IMMUNE_RESTORE_DATABASE_URL` was not set; the earlier "client tools
+  absent" note applied to the implementation shell, not this environment.
+- `make phase8-shadow` reported all four checks true; `make verify-replay` reported
+  `replay_equal=true`; `make eval` wrote the demo report. The demo report is demo evidence
+  only and does not change the Phase 7 signed findings.
+- Remaining local work: set the restore URL and run `scripts/pilot_restore.sh`; then Docker
+  demo/pilot probes, managed PITR, real-site WMS shadow, branch protection and owner sign-off.
+  `make verify-phase8` has since passed as a single target.
+- **No code change in this turn**; no commit made.
+
+### 2026-12-09 — Phase 8 product and pilot readiness implemented and locally verified
+
+- **Query/UI:** opaque cursor pagination on every collection (plans, approvals, commands,
+  alarms, learning, audit), family-filtered alarms before paging, 422 malformed cursors, RFC
+  7807 across the failure matrix, an audit list endpoint and anchor-aware audit verify. Added
+  `scripts/check_openapi.py` (39 documented = 39 app operations), the UI contract/accessibility
+  tests and the complete read-only console (`src/immune/ui/app.py`): queue, case/evidence,
+  plan/capacity, learning/fitness, audit and scenarios, with empty/error/unavailable states.
+- **Demo:** deterministic 7-day profile A/B/chaos plus legitimate control, seed manifests,
+  scenario state machine and player, demo-only admin API with idempotency/CSRF/audit, Compose
+  `seed`/`simulator`/`maintenance` services and shared state/data volumes.
+- **WMS:** HTTP task-context and write adapters with credentials, stable external idempotency,
+  query-before-retry and degraded mode; deterministic fake WMS covering success, timeout, lost
+  acknowledgement, duplicate, 5xx, 409, 401 and malformed responses; assisted shadow harness.
+- **Security:** generic OIDC RS256/ES256, RBAC claim mapping, demo-header refusal in OIDC mode,
+  env/file secret providers with fail-closed pilot startup, TLS proxy profile, HSTS/CSP/security
+  headers, append-only `audit.anchor` ledger and `immune-maintenance audit-anchor*`.
+- **Operations:** migration `0019` (anchor ledger, projection pointer, new drill types),
+  retention scheduler, local backup/restore scripts, PITR guidance, DLQ/rebuild/swap CLIs,
+  Prometheus rules and Grafana dashboard with metric-name validation, and the local runbook
+  drills.
+- **Docs:** ADR-0031..0037, full runbook, Phase 8 threat model, demo script, known limitations,
+  API error catalogue, pilot package (deployment/security/backup/assisted-mode/Kubernetes),
+  architecture §11.6 and D27–D33, README/status/implementation-plan links and
+  `docs/phases/phase-8-report.md`.
+- **Checks:** Ruff/format clean (282 files); mypy **151 files**; import-linter **6/6**;
+  non-DB **412 passed**; DB **93 passed** at head `0019`; UI 9, WMS 12, pilot 14, demo 13,
+  Phase 8 3; OpenAPI 39=39; `migrate-check` head `0019`; runbook drills pass for DLQ, archive
+  restore, retention dry-run/apply, rebuild, swap, anchor and SLA (backup `not_run` because
+  `pg_dump` is absent); shadow harness all checks true; `immune.eval demo` wrote its report;
+  `verify_replay` `replay_equal=true`; secret scan clean; `pip-audit` no known vulnerabilities.
+- **Not run:** Docker Compose demo/pilot and `immune:phase8` build (no Docker in the agent
+  shell), managed PostgreSQL PITR (no instance), real-site WMS shadow period (no site),
+  50×/100× load and Docker notification/WMS-ack drills (owner deferral), branch protection.
+  These are recorded `not_run` in the Phase 8 report and never become a pass.
+- **No commit made** (no explicit commit request; AGENTS.md rule). Owner sign-off of the Phase 8
+  report is pending.
+
+### 2026-12-09 — Phase 8 implementation plan published
+
+- Added `docs/phases/phase-8-product-and-pilot-readiness.md`: a complete, exit-gated plan for
+  the operator console, Query API finalization, scenario player, turnkey demo, real-WMS
+  adapters, OIDC/TLS/secrets, audit anchoring, retention/backup/projection-swap operations,
+  dashboards, runbook drills, pilot package and final verification.
+- The plan carries the Phase 7 findings unchanged: primary holdout precision **0.665049**
+  (fail), count efficiency **−33.86%** (fail), profile-B shift **11.68 points** (finding),
+  learning **exploratory**, performance **4,378.983 s** (finding) and stress/chaos **partial**
+  by owner deferral. It does not reopen either holdout, change the frozen event contract or
+  enable real-WMS writes.
+- Added the plan link to `README.md`, `docs/implementation-plan.md`,
+  `docs/status-report.md`, `docs/runbook.md` and `docs/phases/phase-7-report.md`; updated the
+  status snapshot, Phase 8 status and the current `Next`/`Blocked` lists.
+- **Checks:** documentation-only; `git diff --check` clean. No code, migration, contract or
+  test change. No database, Compose or Phase 8 gate check is claimed.
+- **No commit made** (no explicit commit request; AGENTS.md rule).
 
 ### 2026-12-09 — Phase 7 signed off and committed
 

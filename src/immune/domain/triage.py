@@ -134,6 +134,17 @@ class AuditEventType(StrEnum):
     LEARNING_RETIREMENT = "learning.retirement"
     LEARNING_REINSTATEMENT = "learning.reinstatement"
     LEARNING_AUDIT_LABEL = "learning.audit_label"
+    DEMO_SCENARIO_STARTED = "demo.scenario_started"
+    DEMO_SCENARIO_PAUSED = "demo.scenario_paused"
+    DEMO_SCENARIO_RESUMED = "demo.scenario_resumed"
+    DEMO_SCENARIO_RESET = "demo.scenario_reset"
+    DEMO_SCENARIO_COMPLETED = "demo.scenario_completed"
+    DEMO_SCENARIO_FAILED = "demo.scenario_failed"
+    MAINTENANCE_RETENTION = "maintenance.retention"
+    MAINTENANCE_AUDIT_ANCHOR = "maintenance.audit_anchor"
+    MAINTENANCE_PROJECTION_SWAP = "maintenance.projection_swap"
+    MAINTENANCE_BACKUP_RESTORE = "maintenance.backup_restore"
+    MAINTENANCE_RUNBOOK_DRILL = "maintenance.runbook_drill"
 
 
 # ---------------------------------------------------------------------------

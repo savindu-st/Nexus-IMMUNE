@@ -1,0 +1,60 @@
+# IMMUNE Known Limitations — Phase 8
+
+These limitations are published unchanged. They are not hidden by the demo or the pilot
+package; they are carried into every review.
+
+## Evaluation results (Phase 7, signed evidence)
+
+| Result | Value | Gate |
+|---|---|---|
+| Primary holdout precision | **0.665049** (95% CI 0.618932–0.708738) | **fail** vs 0.80 |
+| Primary holdout recall | **0.856250** (0.815625–0.893750) | pass |
+| Count efficiency at the 1.0 budget | **−33.86%** (95% CI −56.76% to −12.04%) | **fail** |
+| Profile-B precision | **0.548293**, recall **0.786458**; precision drop **11.6755 points** | **finding** vs the 10-point limit |
+| Learning | learning-on/frozen/strong-baseline identical by construction; holdout **sealed** | **exploratory finding** |
+| Reference workload | **4,378.983 s** (72.98 min) for 122,893 events + 172,801 ticks | **finding**; 600 s target missed |
+| Stress/chaos | 50×/100× load and Docker notification/WMS-ack drills | **partial by owner deferral** |
+
+The Phase 7 report remains the signed statistical evidence. Phase 8 does **not** re-score,
+re-tune, reopen either holdout or claim the evaluation performance target. The demo evaluation
+report is demo evidence only.
+
+## Demo and product
+
+- The detector is the frozen innate-only pipeline. Phase 8 adds no detector family, no
+  retraining and no V-detector/clonal evolution.
+- The demo uses the synthetic simulator. It is deterministic and offline, but it is not a
+  production data source.
+- The console is read-only for stock-changing decisions. A decision form is a post-pilot
+  increment; approvals remain API/CLI actions.
+- Demo authentication is an explicit localhost header. The pilot uses generic OIDC; a
+  vendor-specific identity provider is not bundled.
+- The scenario player is demo-only and mounted only when `IMMUNE_ENV=demo`. It starts new runs
+  on reset and never deletes events or audit rows.
+- The demo runs one instance, one warehouse and one host. There is no broker, cluster,
+  autoscaling or multi-tenant routing.
+
+## Operations
+
+- Managed PostgreSQL PITR is documented, not exercised here. The local `pg_dump`/`pg_restore`
+  drill is the mandatory local evidence.
+- The projection swap is a maintenance-window pointer swap with hash equality and rollback; it
+  is **not** zero downtime.
+- Retention is archive-before-delete with a separate maintenance credential. The application
+  role never receives `DELETE`.
+- The audit anchor file sink is local evidence. A pilot should use an external sink or managed
+  immutable store; deleting both the database and the sink is outside the threat model.
+- Docker-only and managed-service drills are `not_run` when their environment is absent. They
+  never become a pass.
+
+## Data and truth
+
+- `sim_truth` is sealed by grants and remains evaluation-only. The engine and read-only roles
+  cannot read it.
+- The all-truth sweep reconstructs quantity and negative-available differences only. A full
+  physical/observed lot-expiry ledger remains a separate truth-contract increment (ADR-0037).
+- The detection holdout was opened and evaluated once; it must not be reopened without a new
+  signed access record. The learning holdout remains sealed.
+- The only personal-data exception is the approver identity in `audit.approval_identity`, which
+  is never returned by a read endpoint or displayed in the console.
+- The event contract v1 is frozen. Phase 8 changes no event type, field, enum or schema.

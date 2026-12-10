@@ -94,6 +94,36 @@ class RecoveryService:
     def list_drills(self, run_id: str, *, limit: int = 100) -> Sequence[RecoveryDrill]:
         return self._repository.list_drills(run_id, limit=limit)
 
+    def record_drill(
+        self,
+        *,
+        run_id: str,
+        drill_type: DrillType,
+        status: DrillStatus,
+        reason_code: str | None = None,
+        expected_hash: str | None = None,
+        actual_hash: str | None = None,
+        from_offset: int | None = None,
+        to_offset: int | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> RecoveryDrill:
+        drill = RecoveryDrill(
+            drill_id=uuid4(),
+            run_id=run_id,
+            drill_type=drill_type,
+            status=status,
+            from_offset=from_offset,
+            to_offset=to_offset,
+            expected_hash=expected_hash,
+            actual_hash=actual_hash,
+            reason_code=reason_code,
+            started_at=self._clock.now(),
+            completed_at=self._clock.now(),
+            metadata=metadata,
+        )
+        self._repository.record_drill(drill)
+        return drill
+
     def record_projection(
         self,
         *,

@@ -1,0 +1,135 @@
+{
+  "title": "IMMUNE pilot",
+  "uid": "immune-pilot",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Events received",
+      "targets": [{"expr": "sum(rate(immune_events_received_total[5m]))"}],
+      "gridPos": {"x": 0, "y": 0, "w": 8, "h": 8}
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Consumer lag (s)",
+      "targets": [{"expr": "max(immune_consumer_lag_seconds)"}],
+      "gridPos": {"x": 8, "y": 0, "w": 8, "h": 8}
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Watermark age (s)",
+      "targets": [{"expr": "max(immune_watermark_age_seconds)"}],
+      "gridPos": {"x": 16, "y": 0, "w": 8, "h": 8}
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Finalization lag p95 (ms)",
+      "targets": [{"expr": "max(immune_finalization_lag_p95_ms)"}],
+      "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8}
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Corrections",
+      "targets": [{"expr": "sum(increase(immune_corrections_total[15m]))"}],
+      "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8}
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Open source gaps",
+      "targets": [{"expr": "max(immune_open_gaps)"}],
+      "gridPos": {"x": 0, "y": 16, "w": 6, "h": 8}
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Approvals due",
+      "targets": [{"expr": "max(immune_approvals_due)"}],
+      "gridPos": {"x": 6, "y": 16, "w": 6, "h": 8}
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Dead-letter depth",
+      "targets": [{"expr": "max(immune_dead_letter_depth)"}],
+      "gridPos": {"x": 12, "y": 16, "w": 6, "h": 8}
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Audit chain",
+      "targets": [{"expr": "min(immune_audit_chain_ok)"}],
+      "gridPos": {"x": 18, "y": 16, "w": 6, "h": 8}
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Audit anchor",
+      "targets": [{"expr": "min(immune_audit_anchor_ok)"}],
+      "gridPos": {"x": 0, "y": 24, "w": 6, "h": 8}
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Cases opened",
+      "targets": [{"expr": "sum(rate(immune_cases_opened_total[15m]))"}],
+      "gridPos": {"x": 6, "y": 24, "w": 6, "h": 8}
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Plans",
+      "targets": [{"expr": "sum(rate(immune_triage_plans_total[15m]))"}],
+      "gridPos": {"x": 12, "y": 24, "w": 6, "h": 8}
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Learning labels",
+      "targets": [{"expr": "sum(rate(immune_learning_labels_total[15m]))"}],
+      "gridPos": {"x": 18, "y": 24, "w": 6, "h": 8}
+    },
+    {
+      "id": 14,
+      "type": "stat",
+      "title": "WMS unknown",
+      "targets": [{"expr": "sum(increase(immune_wms_unknown_total[1h]))"}],
+      "gridPos": {"x": 0, "y": 32, "w": 6, "h": 8}
+    },
+    {
+      "id": 15,
+      "type": "stat",
+      "title": "Reconciliations open",
+      "targets": [{"expr": "max(immune_wms_reconciliation_open)"}],
+      "gridPos": {"x": 6, "y": 32, "w": 6, "h": 8}
+    },
+    {
+      "id": 16,
+      "type": "stat",
+      "title": "Retention failures",
+      "targets": [{"expr": "sum(increase(immune_retention_failures_total[24h]))"}],
+      "gridPos": {"x": 12, "y": 32, "w": 6, "h": 8}
+    },
+    {
+      "id": 17,
+      "type": "stat",
+      "title": "Projection swap",
+      "targets": [{"expr": "min(immune_projection_swap_status)"}],
+      "gridPos": {"x": 18, "y": 32, "w": 6, "h": 8}
+    },
+    {
+      "id": 18,
+      "type": "stat",
+      "title": "Scenario offset",
+      "targets": [{"expr": "max(immune_scenario_offset)"}],
+      "gridPos": {"x": 0, "y": 40, "w": 6, "h": 8}
+    }
+  ]
+}

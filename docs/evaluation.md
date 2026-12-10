@@ -233,3 +233,11 @@ Phase 7 keeps this document's matcher, truth and metrics contracts and adds a ca
 
 The normative Phase 7 protocol is [`evaluation-at-scale.md`](evaluation-at-scale.md). Phase 3–6
 golden hashes and report shapes are unchanged.
+
+## 13. Phase 8 note
+
+Phase 8 does not re-run, re-score or reopen the Phase 7 detection or learning holdouts. The
+Phase 7 statistical report remains the signed evidence. The demo evaluation report
+(`make eval`) is demo evidence; it is not a new holdout result and cannot be used to revise the
+Phase 7 precision, count-efficiency, shift, learning or performance findings. The pilot
+dashboards and alerts are operational signals, not evaluation gates.

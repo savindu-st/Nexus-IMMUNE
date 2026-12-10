@@ -279,10 +279,13 @@ both runs; `replay_equal=true` is the equality contract.
 
 ## 7. Remaining work
 
-1. The completion code, evidence and this sign-off are committed on `dev`; no push was made.
-2. Deferred by owner scope decision (2026-12-09): 50×/100× load and Docker notification-loss/
+1. Phase 8 (product and pilot readiness) is planned in
+   [`phase-8-product-and-pilot-readiness.md`](phase-8-product-and-pilot-readiness.md). It
+   carries the published Phase 7 failures and findings unchanged.
+2. The completion code, evidence and this sign-off are committed on `dev`; no push was made.
+3. Deferred by owner scope decision (2026-12-09): 50×/100× load and Docker notification-loss/
    WMS-ack-loss drills. Recorded as a partial chaos finding, not a pass.
-3. GitHub branch protection for `dev` is an external setting; `gh` is not available in this
+4. GitHub branch protection for `dev` is an external setting; `gh` is not available in this
    environment, so it is not verified here.
 
 ## 8. Sign-off and decision

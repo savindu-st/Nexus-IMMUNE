@@ -23,6 +23,13 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
+from immune.adapters.api.demo import create_demo_router
+from immune.adapters.api.oidc import (
+    OidcSettings,
+    OidcVerificationError,
+    OidcVerifier,
+    Principal,
+)
 from immune.adapters.api.problems import (
     ApiProblem,
     domain_problem,
@@ -30,6 +37,10 @@ from immune.adapters.api.problems import (
 )
 from immune.adapters.api.settings import API_VERSION, Settings
 from immune.adapters.clock.system import SystemClock
+from immune.adapters.db.audit_anchor import (
+    InMemoryAuditAnchorRepository,
+    PostgresAuditAnchorRepository,
+)
 from immune.adapters.db.detection import PostgresDetectionAlarmRepository
 from immune.adapters.db.engine import create_database_engine, database_ready
 from immune.adapters.db.event_store import PostgresEventStore
@@ -40,6 +51,7 @@ from immune.adapters.db.triage import (
     PostgresTriageRepository,
 )
 from immune.adapters.db.twin import PostgresTwinRuntimeRepository
+from immune.adapters.demo_runtime import scenario_catalog
 from immune.adapters.in_memory.detection import InMemoryDetectionAlarmRepository
 from immune.adapters.in_memory.event_log import InMemoryEventLog
 from immune.adapters.in_memory.learning import InMemoryLearningRepository
@@ -52,11 +64,13 @@ from immune.adapters.in_memory.triage import (
     InMemoryAuditRepository,
     InMemoryTriageRepository,
 )
+from immune.application.audit_anchor import AuditAnchorService
 from immune.application.detection import ArtifactRegistry
 from immune.application.ingest import EventIngestionService
 from immune.application.learning import LearningService
 from immune.application.learning_config import load_learning_policy_with_mode
 from immune.application.ports import (
+    AuditAnchorRepository,
     AuditRepository,
     CaseRecord,
     CaseRepository,
@@ -68,6 +82,7 @@ from immune.application.ports import (
     TriageRepository,
     TwinRuntimeRepository,
 )
+from immune.application.scenario_player import ScenarioControlService
 from immune.application.triage import TriageService
 from immune.application.triage_config import (
     load_control_policy,
@@ -75,6 +90,7 @@ from immune.application.triage_config import (
     load_triage_policy,
     load_valuation_policy,
 )
+from immune.domain.audit import AnchorStatus
 from immune.domain.cases import EvidenceCard
 from immune.domain.detection import DetectionAlarm
 from immune.domain.errors import DomainError
@@ -109,6 +125,8 @@ from immune.domain.triage import (
 )
 from immune.observability.logging import bind_context, clear_context, configure_logging, get_logger
 from immune.observability.metrics import (
+    APPROVALS_DUE,
+    AUDIT_ANCHOR_OK,
     DATABASE_UP,
     DETECTION_ACTIVE_ARTIFACT_AGE,
     EVENT_APPEND_LATENCY,
@@ -121,7 +139,7 @@ from immune.observability.metrics import (
 
 logger = get_logger("immune.api")
 
-READ_ROLES = frozenset({"viewer", "controller", "QA", "manager", "admin"})
+READ_ROLES = frozenset({"viewer", "supervisor", "controller", "QA", "manager", "admin"})
 CASE_STATUSES = frozenset(
     {
         "OPEN",
@@ -193,7 +211,7 @@ def _decode_case_cursor(value: str) -> Cursor:
         )
     except (ValueError, KeyError, TypeError, binascii.Error, json.JSONDecodeError) as exc:
         raise ApiProblem(
-            400,
+            422,
             "INVALID_CURSOR",
             "Invalid cursor",
             "The cursor is opaque; use next_cursor from the previous page.",
@@ -213,7 +231,7 @@ def _decode_version_cursor(value: str) -> int:
         return version
     except (ValueError, KeyError, TypeError, binascii.Error, json.JSONDecodeError) as exc:
         raise ApiProblem(
-            400,
+            422,
             "INVALID_CURSOR",
             "Invalid cursor",
             "The cursor is opaque; use next_cursor from the previous page.",
@@ -233,7 +251,7 @@ def _decode_offset_cursor(value: str) -> int:
         return offset
     except (ValueError, KeyError, TypeError, binascii.Error, json.JSONDecodeError) as exc:
         raise ApiProblem(
-            400,
+            422,
             "INVALID_CURSOR",
             "Invalid cursor",
             "The cursor is opaque; use next_cursor from the previous page.",
@@ -268,6 +286,7 @@ def _case_summary(case: CaseRecord) -> dict[str, Any]:
         "action": case.action,
         "execution_mode": case.execution_mode,
         "cooldown_until": format_utc(case.cooldown_until) if case.cooldown_until else None,
+        "approval_due_at": format_utc(case.approval_due_at) if case.approval_due_at else None,
     }
 
 
@@ -711,6 +730,30 @@ class _TraceMiddleware(BaseHTTPMiddleware):
         return response
 
 
+def _validate_pilot_environment() -> None:
+    """Fail closed before serving when a pilot secret or dependency is absent."""
+    required = (
+        "IMMUNE_DATABASE_URL",
+        "IMMUNE_MAINTENANCE_DATABASE_URL",
+        "IMMUNE_AUDIT_DATABASE_URL",
+        "IMMUNE_OIDC_ISSUER",
+        "IMMUNE_OIDC_AUDIENCE",
+        "IMMUNE_WMS_BASE_URL",
+        "IMMUNE_SECRET_BACKEND",
+    )
+    missing = [name for name in required if not os.getenv(name)]
+    if missing:
+        raise ValueError("pilot configuration is incomplete: " + ", ".join(missing))
+    from immune.adapters.secrets import provider_from_env
+
+    provider = provider_from_env()
+    provider.require("wms_token")
+    if os.getenv("IMMUNE_SECRET_BACKEND", "env").lower() == "file":
+        directory = os.getenv("IMMUNE_SECRET_DIR", "/run/secrets")
+        if not os.path.isdir(directory):
+            raise ValueError("IMMUNE_SECRET_DIR does not exist")
+
+
 def create_app(
     settings: Settings | None = None,
     *,
@@ -725,9 +768,17 @@ def create_app(
     learning_mode: LearningMode | None = None,
     learning_policy: Any | None = None,
     clock: Any | None = None,
+    oidc_verifier: OidcVerifier | None = None,
+    anchor_repository: AuditAnchorRepository | None = None,
+    scenario_control: ScenarioControlService | None = None,
 ) -> FastAPI:
     resolved = settings or Settings.from_env()
     configure_logging(resolved.log_level)
+    verifier: OidcVerifier | None = oidc_verifier
+    if resolved.auth_mode == "oidc" and verifier is None:
+        verifier = OidcVerifier(OidcSettings.from_env())
+    if resolved.env == "pilot":
+        _validate_pilot_environment()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -821,6 +872,26 @@ def create_app(
             ),
             outcome_hook=learning_service.record_label,
         )
+        if anchor_repository is not None:
+            anchors = anchor_repository
+        elif engine is not None:
+            anchors = PostgresAuditAnchorRepository(engine)
+        else:
+            anchors = InMemoryAuditAnchorRepository()
+        anchor_service = AuditAnchorService(
+            audit_repository=audit,
+            anchor_repository=anchors,
+            clock=resolved_clock,
+        )
+        control = scenario_control
+        if control is None and resolved.env == "demo":
+            from immune.adapters.demo_runtime import JsonScenarioStateStore
+
+            control = ScenarioControlService(
+                store=JsonScenarioStateStore(resolved.scenario_state_dir),
+                clock=resolved_clock,
+                audit_repository=audit,
+            )
         app.state.settings = resolved
         app.state.engine = engine
         app.state.event_store = event_store
@@ -835,6 +906,10 @@ def create_app(
         app.state.learning_service = learning_service
         app.state.learning_policy = resolved_learning_policy
         app.state.clock = resolved_clock
+        app.state.oidc_verifier = verifier
+        app.state.anchor_repository = anchors
+        app.state.audit_anchor_service = anchor_service
+        app.state.scenario_control = control
         logger.info(
             "api_started",
             extra={
@@ -860,82 +935,112 @@ def create_app(
         lifespan=lifespan,
     )
     app.add_middleware(_TraceMiddleware)
+    app.add_middleware(_SecurityHeadersMiddleware, hsts=resolved.require_tls)
 
     def get_store(request: Request) -> Any:
         return request.app.state.event_store
 
-    def require_ingest(request: Request) -> str:
+    def _principal(request: Request) -> Principal:
         mode = request.app.state.settings.auth_mode
+        demo_role = request.headers.get("X-Immune-Demo-Role")
         if mode == "oidc":
-            raise ApiProblem(
-                503,
-                "AUTH_NOT_CONFIGURED",
-                "Authentication is not configured",
-                "OIDC authentication lands with the pilot; this deployment is demo-only.",
-            )
-        role = request.headers.get("X-Immune-Demo-Role")
-        if role != "ingest":
+            if demo_role:
+                raise ApiProblem(
+                    401,
+                    "AUTH_INVALID",
+                    "Authentication failed",
+                    "Demo role headers are refused in OIDC mode.",
+                )
+            authorization = request.headers.get("Authorization", "")
+            if not authorization.lower().startswith("bearer "):
+                raise ApiProblem(
+                    401,
+                    "AUTH_REQUIRED",
+                    "Authentication required",
+                    "Send an OIDC bearer token.",
+                )
+            verifier = request.app.state.oidc_verifier
+            if verifier is None:  # pragma: no cover - startup fails closed
+                raise ApiProblem(503, "AUTH_NOT_CONFIGURED", "Authentication unavailable", "")
+            try:
+                return verifier.verify(authorization.split(" ", 1)[1].strip())
+            except OidcVerificationError as exc:
+                raise ApiProblem(
+                    401,
+                    exc.code,
+                    "Authentication failed",
+                    exc.detail,
+                ) from exc
+        if not demo_role:
             raise ApiProblem(
                 401,
                 "DEMO_ROLE_REQUIRED",
                 "Demo role required",
-                "Send X-Immune-Demo-Role: ingest. Demo auth is explicit and localhost-only.",
+                "Send X-Immune-Demo-Role. Demo auth is explicit and localhost-only.",
             )
-        return role
+        return Principal(subject="demo", roles=frozenset({demo_role}))
+
+    def _primary_role(principal: Principal) -> str:
+        for role in ("admin", "manager", "QA", "controller", "viewer", "supervisor"):
+            if role in principal.roles:
+                return role
+        return sorted(principal.roles)[0]
+
+    def _require_any(request: Request, allowed: frozenset[str]) -> tuple[Principal, str]:
+        principal = _principal(request)
+        if not (principal.roles & allowed):
+            raise ApiProblem(
+                403,
+                "ROLE_REQUIRED",
+                "Role required",
+                "The authenticated principal does not hold an allowed role.",
+            )
+        return principal, _primary_role(principal)
+
+    def require_ingest(request: Request) -> str:
+        principal = _principal(request)
+        if not (principal.roles & {"ingest", "admin"}):
+            raise ApiProblem(
+                403,
+                "INGEST_ROLE_REQUIRED",
+                "Ingest role required",
+                "The principal may not submit observations.",
+            )
+        return "ingest"
 
     def require_read(request: Request) -> str:
-        mode = request.app.state.settings.auth_mode
-        if mode == "oidc":
-            raise ApiProblem(
-                503,
-                "AUTH_NOT_CONFIGURED",
-                "Authentication is not configured",
-                "OIDC authentication lands with the pilot; this deployment is demo-only.",
-            )
-        role = request.headers.get("X-Immune-Demo-Role")
-        if role not in READ_ROLES:
+        if request.app.state.settings.auth_mode == "demo" and not request.headers.get(
+            "X-Immune-Demo-Role"
+        ):
             raise ApiProblem(
                 401,
                 "DEMO_READ_ROLE_REQUIRED",
                 "Demo read role required",
                 "Send X-Immune-Demo-Role: viewer (or a triage role).",
             )
+        _principal_value, role = _require_any(request, READ_ROLES)
         return role
 
     def require_triage_role(request: Request) -> str:
-        role = require_read(request)
-        if role not in {"controller", "QA", "manager"}:
-            raise ApiProblem(
-                403,
-                "TRIAGE_ROLE_REQUIRED",
-                "Triage role required",
-                "Only controller, QA or manager may make a triage decision.",
-            )
+        _principal_value, role = _require_any(request, frozenset({"controller", "QA", "manager"}))
         return role
 
     def require_manager(request: Request) -> str:
-        role = require_read(request)
-        if role != "manager":
-            raise ApiProblem(
-                403,
-                "MANAGER_ROLE_REQUIRED",
-                "Manager role required",
-                "Only a manager may roll back a learning promotion or reinstate a family.",
-            )
+        _principal_value, role = _require_any(request, frozenset({"manager"}))
         return role
 
     def require_controller(request: Request) -> str:
-        role = require_read(request)
-        if role != "controller":
-            raise ApiProblem(
-                403,
-                "CONTROLLER_ROLE_REQUIRED",
-                "Controller role required",
-                "Only a controller may record a random-audit label.",
-            )
+        _principal_value, role = _require_any(request, frozenset({"controller"}))
+        return role
+
+    def require_admin(request: Request) -> str:
+        _principal_value, role = _require_any(request, frozenset({"admin"}))
         return role
 
     def require_approver_ref(request: Request) -> str:
+        principal = _principal(request)
+        if request.app.state.settings.auth_mode == "oidc":
+            return principal.subject
         value = request.headers.get("X-Immune-Demo-Approver-Ref")
         if not value:
             raise ApiProblem(
@@ -1227,10 +1332,7 @@ def create_app(
         _: str = Depends(require_read),
     ) -> dict[str, Any]:
         _validate_run_id(run_id)
-        try:
-            after = int(cursor) if cursor else 0
-        except ValueError as exc:
-            raise ApiProblem(422, "INVALID_CURSOR", "Invalid cursor", "Cursor is opaque.") from exc
+        after = _decode_offset_cursor(cursor) if cursor else 0
         rows = await run_in_threadpool(
             request.app.state.triage_repository.list_plans,
             run_id,
@@ -1238,7 +1340,7 @@ def create_app(
             limit=limit + 1,
         )
         page = list(rows[:limit])
-        next_cursor = str(after + limit) if len(rows) > limit else None
+        next_cursor = _encode_offset_cursor(after + len(page)) if len(rows) > limit else None
         return {"items": [_plan_json(plan) for plan in page], "next_cursor": next_cursor}
 
     @app.get("/v1/plans/{plan_id}", tags=["plans"])
@@ -1268,22 +1370,41 @@ def create_app(
     async def list_pending_approvals(
         request: Request,
         run_id: str,
+        limit: int = Query(20, ge=1, le=100),
+        cursor: str | None = None,
         _: str = Depends(require_read),
     ) -> dict[str, Any]:
         _validate_run_id(run_id)
-        cases = await run_in_threadpool(
-            request.app.state.case_repository.list_open, run_id, limit=1000
+        after = _decode_offset_cursor(cursor) if cursor else 0
+        open_cases = await run_in_threadpool(
+            request.app.state.case_repository.list_open, run_id, limit=10_000
         )
+        pending = [case for case in open_cases if case.status == "AWAITING_APPROVAL"]
+        page = pending[after : after + limit]
+        now = request.app.state.clock.now()
         items: list[dict[str, Any]] = []
-        for case in cases:
-            if case.status != "AWAITING_APPROVAL" or case.last_plan_id is None:
+        for case in page:
+            approval = None
+            if case.approval_ref is not None:
+                approval = await run_in_threadpool(
+                    request.app.state.triage_repository.get_approval, case.approval_ref
+                )
+            if approval is None:
+                rows = await run_in_threadpool(
+                    request.app.state.triage_repository.list_approvals,
+                    run_id,
+                    case_id=case.case_id,
+                    limit=1,
+                )
+                approval = rows[0] if rows else None
+            if case.last_plan_id is None:
                 continue
             plan = await run_in_threadpool(
                 request.app.state.triage_repository.get_plan, case.last_plan_id
             )
             if plan is None:
                 continue
-            item = next(
+            plan_item = next(
                 (
                     row
                     for row in plan.items
@@ -1291,27 +1412,39 @@ def create_app(
                 ),
                 None,
             )
-            if item is None:
+            if plan_item is None:
                 continue
+            due_at = case.approval_due_at or (approval.expires_at if approval else now)
             items.append(
                 {
+                    "approval_id": (str(approval.approval_id) if approval is not None else None),
                     "case_id": str(case.case_id),
                     "case_key": case.case_key,
                     "plan_id": str(plan.plan_id),
                     "plan_revision": plan.revision,
-                    "action": item.action.value,
-                    "severity": f"{item.severity:.6f}",
-                    "priority": f"{item.priority:.6f}",
-                    "probability": f"{item.probability:.6f}",
-                    "benefit_cents": item.benefit_cents,
-                    "minutes": item.minutes,
-                    "approval_due_at": (
-                        format_utc(case.approval_due_at) if case.approval_due_at else None
+                    "action": plan_item.action.value,
+                    "action_level": (approval.action_level.value if approval is not None else None),
+                    "action_type": (approval.action_type.value if approval is not None else None),
+                    "approved_by_role": (
+                        approval.approved_by_role if approval is not None else case.approver_role
+                    ),
+                    "severity": f"{plan_item.severity:.6f}",
+                    "priority": f"{plan_item.priority:.6f}",
+                    "probability": f"{plan_item.probability:.6f}",
+                    "benefit_cents": plan_item.benefit_cents,
+                    "minutes": plan_item.minutes,
+                    "approval_due_at": format_utc(due_at),
+                    "expires_at": (
+                        format_utc(approval.expires_at) if approval is not None else None
                     ),
                     "evidence_version": case.evidence_version,
                 }
             )
-        return {"items": items, "next_cursor": None}
+        APPROVALS_DUE.set(sum(1 for case in pending if (case.approval_due_at or now) < now))
+        next_cursor = (
+            _encode_offset_cursor(after + len(page)) if len(pending) > after + limit else None
+        )
+        return {"items": items, "next_cursor": next_cursor}
 
     @app.get("/v1/approvals/{approval_id}", tags=["cases"])
     async def get_approval(
@@ -1333,15 +1466,55 @@ def create_app(
         request: Request,
         run_id: str,
         limit: int = Query(20, ge=1, le=100),
+        cursor: str | None = None,
+        state: str | None = None,
         _: str = Depends(require_read),
     ) -> dict[str, Any]:
         _validate_run_id(run_id)
+        after = _decode_offset_cursor(cursor) if cursor else 0
         rows = await run_in_threadpool(
             request.app.state.triage_repository.list_commands,
             run_id,
-            limit=limit,
+            states=[state] if state else None,
+            after=after,
+            limit=limit + 1,
         )
-        return {"items": [_command_json(row) for row in rows], "next_cursor": None}
+        page = list(rows[:limit])
+        next_cursor = _encode_offset_cursor(after + len(page)) if len(rows) > limit else None
+        return {"items": [_command_json(row) for row in page], "next_cursor": next_cursor}
+
+    @app.get("/v1/runs/{run_id}/audit", tags=["metrics"])
+    async def list_audit_entries(
+        request: Request,
+        run_id: str,
+        limit: int = Query(50, ge=1, le=200),
+        cursor: str | None = None,
+        _: str = Depends(require_read),
+    ) -> dict[str, Any]:
+        _validate_run_id(run_id)
+        after = _decode_offset_cursor(cursor) if cursor else 0
+        rows = await run_in_threadpool(
+            request.app.state.audit_repository.list_entries,
+            run_id,
+            after_seq=after,
+            limit=limit + 1,
+        )
+        page = list(rows[:limit])
+        items = [
+            {
+                "seq": entry.seq,
+                "run_id": entry.run_id,
+                "event_type": entry.event_type.value,
+                "actor_role": entry.actor_role,
+                "payload": dict(entry.payload),
+                "prev_hash": entry.prev_hash,
+                "entry_hash": entry.entry_hash,
+                "occurred_at": format_utc(entry.occurred_at),
+            }
+            for entry in page
+        ]
+        next_cursor = _encode_offset_cursor(after + len(page)) if len(rows) > limit else None
+        return {"items": items, "next_cursor": next_cursor}
 
     @app.get("/v1/runs/{run_id}/audit/verify", tags=["metrics"])
     async def verify_audit(
@@ -1353,7 +1526,57 @@ def create_app(
         repository = request.app.state.audit_repository
         ok = await run_in_threadpool(repository.verify, run_id)
         head = await run_in_threadpool(repository.head_hash, run_id)
-        return {"run_id": run_id, "audit_chain_ok": bool(ok), "head_hash": head}
+        verification = await run_in_threadpool(
+            request.app.state.audit_anchor_service.verify, run_id
+        )
+        if verification.status is AnchorStatus.MISMATCH:
+            try:
+                from immune.adapters.db.recovery import PostgresRecoveryRepository
+                from immune.application.recovery import RecoveryService
+                from immune.domain.recovery import DrillStatus, DrillType
+
+                engine = request.app.state.engine
+                if engine is not None:
+                    service = RecoveryService(
+                        PostgresRecoveryRepository(engine), request.app.state.clock
+                    )
+                    service.record_drill(
+                        run_id=run_id,
+                        drill_type=DrillType.AUDIT_ANCHOR,
+                        status=DrillStatus.FAIL,
+                        reason_code=verification.reason_code,
+                        expected_hash=(
+                            verification.latest_anchor.head_hash
+                            if verification.latest_anchor is not None
+                            else None
+                        ),
+                        actual_hash=verification.current_head_hash,
+                        metadata={
+                            "anchor_seq": (
+                                verification.latest_anchor.anchor_seq
+                                if verification.latest_anchor is not None
+                                else None
+                            )
+                        },
+                    )
+            except Exception:
+                logger.exception("audit_anchor_incident_record_failed", extra={"run_id": run_id})
+        AUDIT_ANCHOR_OK.set(1 if verification.ok else 0)
+        return {
+            "run_id": run_id,
+            "audit_chain_ok": bool(ok),
+            "audit_anchor_ok": (
+                verification.ok if verification.status is not AnchorStatus.UNVERIFIED else None
+            ),
+            "anchor_status": verification.status.value,
+            "head_hash": head,
+            "latest_anchor": (
+                verification.latest_anchor.to_dict()
+                if verification.latest_anchor is not None
+                else None
+            ),
+            "anchor_reason": verification.reason_code,
+        }
 
     @app.post("/v1/cases/{case_id}/decision", tags=["cases"], status_code=202)
     async def decide_case(
@@ -1498,11 +1721,10 @@ def create_app(
             run_id,
             after=after,
             limit=limit + 1,
+            family=family,
         )
         page = list(rows[:limit])
-        if family is not None:
-            page = [row for row in page if row.result.family.value == family]
-        next_cursor = _encode_offset_cursor(after + limit) if len(rows) > limit else None
+        next_cursor = _encode_offset_cursor(after + len(page)) if len(rows) > limit else None
         return {"items": [_alarm_item(alarm) for alarm in page], "next_cursor": next_cursor}
 
     @app.get("/v1/runs/{run_id}/detectors", tags=["detection"])
@@ -1629,14 +1851,13 @@ def create_app(
         _: str = Depends(require_read),
     ) -> dict[str, Any]:
         _validate_run_id(run_id)
-        try:
-            after = int(cursor) if cursor else 0
-        except ValueError as exc:
-            raise ApiProblem(422, "INVALID_CURSOR", "Invalid cursor", "Cursor is opaque.") from exc
+        after = _decode_offset_cursor(cursor) if cursor else 0
         service = request.app.state.learning_service
         rows = await run_in_threadpool(request.app.state.learning_repository.list_fitness, run_id)
         page = list(rows[after : after + limit])
-        next_cursor = str(after + limit) if len(rows) > after + limit else None
+        next_cursor = (
+            _encode_offset_cursor(after + len(page)) if len(rows) > after + limit else None
+        )
         return {
             "items": [_fitness_json(row, service.policy.fitness) for row in page],
             "next_cursor": next_cursor,
@@ -1651,17 +1872,16 @@ def create_app(
         _: str = Depends(require_read),
     ) -> dict[str, Any]:
         _validate_run_id(run_id)
-        try:
-            after = int(cursor) if cursor else 0
-        except ValueError as exc:
-            raise ApiProblem(422, "INVALID_CURSOR", "Invalid cursor", "Cursor is opaque.") from exc
+        after = _decode_offset_cursor(cursor) if cursor else 0
         rows = await run_in_threadpool(
             request.app.state.learning_repository.list_memory,
             run_id,
             limit=after + limit + 1,
         )
         page = list(rows[after : after + limit])
-        next_cursor = str(after + limit) if len(rows) > after + limit else None
+        next_cursor = (
+            _encode_offset_cursor(after + len(page)) if len(rows) > after + limit else None
+        )
         return {"items": [_memory_json(row) for row in page], "next_cursor": next_cursor}
 
     @app.get("/v1/runs/{run_id}/learning/checkpoints", tags=["learning"])
@@ -1673,17 +1893,16 @@ def create_app(
         _: str = Depends(require_read),
     ) -> dict[str, Any]:
         _validate_run_id(run_id)
-        try:
-            after = int(cursor) if cursor else 0
-        except ValueError as exc:
-            raise ApiProblem(422, "INVALID_CURSOR", "Invalid cursor", "Cursor is opaque.") from exc
+        after = _decode_offset_cursor(cursor) if cursor else 0
         rows = await run_in_threadpool(
             request.app.state.learning_repository.list_checkpoints,
             run_id,
             limit=after + limit + 1,
         )
         page = list(rows[after : after + limit])
-        next_cursor = str(after + limit) if len(rows) > after + limit else None
+        next_cursor = (
+            _encode_offset_cursor(after + len(page)) if len(rows) > after + limit else None
+        )
         return {"items": [_checkpoint_json(row) for row in page], "next_cursor": next_cursor}
 
     @app.get("/v1/runs/{run_id}/learning/checkpoints/{checkpoint_id}", tags=["learning"])
@@ -1721,10 +1940,7 @@ def create_app(
         _: str = Depends(require_read),
     ) -> dict[str, Any]:
         _validate_run_id(run_id)
-        try:
-            after = int(cursor) if cursor else 0
-        except ValueError as exc:
-            raise ApiProblem(422, "INVALID_CURSOR", "Invalid cursor", "Cursor is opaque.") from exc
+        after = _decode_offset_cursor(cursor) if cursor else 0
         samples = await run_in_threadpool(
             request.app.state.learning_repository.list_audit_samples,
             run_id,
@@ -1745,7 +1961,9 @@ def create_app(
             label = by_sample.get(sample.sample_id)
             body["label"] = _audit_label_json(label) if label else None
             items.append(body)
-        next_cursor = str(after + limit) if len(samples) > after + limit else None
+        next_cursor = (
+            _encode_offset_cursor(after + len(page)) if len(samples) > after + limit else None
+        )
         return {"items": items, "next_cursor": next_cursor}
 
     @app.get("/v1/runs/{run_id}/learning/report", tags=["learning"])
@@ -1865,7 +2083,41 @@ def create_app(
         )
         return _audit_label_json(label)
 
+    if resolved.env == "demo":
+        app.include_router(
+            create_demo_router(
+                control_provider=lambda: getattr(app.state, "scenario_control", None),
+                catalog=lambda: scenario_catalog(resolved.scenario_dir),
+                require_admin=require_admin,
+                require_idempotency=require_idempotency_key,
+            )
+        )
     return app
+
+
+class _SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    def __init__(self, app: Any, *, hsts: bool = False) -> None:
+        super().__init__(app)
+        self._hsts = hsts
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; form-action 'self'; frame-ancestors 'none'",
+        )
+        response.headers.setdefault(
+            "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
+        )
+        if self._hsts:
+            response.headers.setdefault(
+                "Strict-Transport-Security", "max-age=63072000; includeSubDomains"
+            )
+        return response
 
 
 def _event_count(store: Any, run_id: str) -> int:

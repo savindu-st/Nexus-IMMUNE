@@ -622,6 +622,12 @@ the detection holdout remains sealed. Evidence: [`docs/phases/phase-7-report.md`
 
 # Phase 8 — Product and pilot readiness
 
+**Detailed execution plan:** [`docs/phases/phase-8-product-and-pilot-readiness.md`](phases/phase-8-product-and-pilot-readiness.md).
+**Evidence:** [`docs/phases/phase-8-report.md`](phases/phase-8-report.md).
+
+**Status:** implemented and locally verified; Docker, managed-PITR and real-site WMS drills are
+recorded separately and are not claimed.
+
 **Goal.** Deliver a demo a reviewer can run and a pilot package an operator can trust.
 
 **Depends on.** Phases 5–7.
@@ -629,9 +635,10 @@ the detection holdout remains sealed. Evidence: [`docs/phases/phase-7-report.md`
 ### Work
 
 - **UI**
-  - Streamlit queue, case detail, evidence cards, provisional/final markers and plan revisions.
-  - Capacity math, deferred/suppressed reasons and audit view.
-  - Fitness/learning panel and scenario player.
+  - Server-rendered read-only console: queue, case detail, evidence cards, provisional/final
+    markers and plan revisions.
+  - Capacity math, deferred/suppressed reasons, audit view, learning/fitness panel and
+    scenario player.
 - **API**
   - Finalize Query OpenAPI, cursor pagination and RFC 7807 errors.
   - Validate the UI against the Query contract in CI.

@@ -27,6 +27,7 @@ jobs:
           enable-cache: true
       - run: uv sync --frozen
       - run: make lint
+      - run: make test-openapi
       - run: uv run python -c "import yaml, jsonschema; from pathlib import Path; from openapi_spec_validator import validate; [validate(yaml.safe_load(p.read_text())) for p in Path('contracts/openapi').glob('*.yaml')]"
 
   typecheck:
@@ -241,6 +242,71 @@ jobs:
           enable-cache: true
       - run: uv sync --frozen
       - run: make test-learning-perf
+
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.9"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: make test-ui
+
+  wms:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.9"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: make test-wms
+
+  pilot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.9"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: make test-pilot
+      - run: make test-openapi
+
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.9"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: make test-demo
+      - run: make test-openapi
+
+  phase8:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.9"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: make test-phase8
+      - run: make runbook-drills
+      - run: make verify-replay
+      - run: make phase8-shadow
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase8-evidence
+          path: artifacts/reports/phase8/
 
   phase7:
     runs-on: ubuntu-latest

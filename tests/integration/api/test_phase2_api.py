@@ -88,5 +88,5 @@ def test_unknown_runs_and_cursors_are_rfc7807() -> None:
         assert missing.status_code == 404
         assert missing.json()["code"] == "RUN_NOT_FOUND"
         bad = client.get(f"/v1/runs/{spec.run_id}/corrections?cursor=not-a-cursor", headers=READ)
-        assert bad.status_code == 400
+        assert bad.status_code == 422
         assert bad.json()["code"] == "INVALID_CURSOR"

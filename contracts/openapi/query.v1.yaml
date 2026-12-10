@@ -228,6 +228,12 @@ paths:
           schema:
             type: string
         - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: state
+          in: query
+          schema:
+            type: string
+            enum: [pending, applied, failed, unknown, shadowed]
       responses:
         '200':
           description: Control command page.
@@ -235,6 +241,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ControlCommandPage'
+  /v1/runs/{run_id}/audit:
+    get:
+      tags: [metrics]
+      operationId: listAuditEntries
+      summary: List append-only audit entries
+      security:
+        - DemoRole: []
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RunIdPath'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Audit entry page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditPage'
   /v1/runs/{run_id}/audit/verify:
     get:
       tags: [metrics]
@@ -283,6 +308,22 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/DecisionRequest'
+            examples:
+              approve:
+                value:
+                  decision: approve
+                  plan_id: 0192f4c1-0000-7000-8000-0000000000b1
+                  action_level: L3
+                  action_type: quarantine
+                  expected_case_version: 4
+              reject:
+                value:
+                  decision: reject
+                  plan_id: 0192f4c1-0000-7000-8000-0000000000b1
+                  action_level: L3
+                  action_type: quarantine
+                  expected_case_version: 4
+                  reason_code: insufficient_evidence
       responses:
         '202':
           description: Decision accepted.
@@ -325,6 +366,12 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/OutcomeRequest'
+            examples:
+              confirmed:
+                value:
+                  outcome: confirmed
+                  source: sim_operator
+                  expected_case_version: 7
       responses:
         '202':
           description: Outcome accepted.
@@ -822,6 +869,11 @@ components:
             - type: string
               format: date-time
             - type: 'null'
+        approval_due_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
       example:
         case_id: 0192f4c1-0000-7000-8000-0000000000c1
         run_id: run-2026-01-05-a
@@ -1026,6 +1078,19 @@ components:
             - type: string
               format: date-time
             - type: 'null'
+        gtin:
+          type: string
+        location_id:
+          type: string
+        lot_id:
+          type: string
+        qty:
+          type: string
+        deadline:
+          type: string
+          format: date-time
+        provisional:
+          type: boolean
         detector:
           anyOf:
             - $ref: '#/components/schemas/DetectorEvidence'
@@ -1365,6 +1430,11 @@ components:
       type: object
       required: [case_id, plan_id, action, severity, priority, probability, benefit_cents, minutes]
       properties:
+        approval_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
         case_id:
           type: string
           format: uuid
@@ -1398,6 +1468,16 @@ components:
         evidence_version:
           type: integer
           minimum: 0
+        approved_by_role:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        action_level:
+          type: string
+          enum: [L3, L4]
+        action_type:
+          type: string
     ApprovalQueuePage:
       type: object
       required: [items, next_cursor]
@@ -1514,19 +1594,87 @@ components:
           anyOf:
             - type: string
             - type: 'null'
+    AuditEntry:
+      type: object
+      required: [seq, run_id, event_type, actor_role, payload, prev_hash, entry_hash, occurred_at]
+      properties:
+        seq:
+          type: integer
+          minimum: 1
+        run_id:
+          type: string
+        event_type:
+          type: string
+        actor_role:
+          type: string
+        payload:
+          type: object
+          additionalProperties: true
+        prev_hash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        entry_hash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        occurred_at:
+          type: string
+          format: date-time
+    AuditPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEntry'
+        next_cursor:
+          anyOf:
+            - type: string
+            - type: 'null'
     AuditVerification:
       type: object
-      required: [run_id, audit_chain_ok, head_hash]
+      required: [run_id, audit_chain_ok, head_hash, audit_anchor_ok, anchor_status, latest_anchor]
       properties:
         run_id:
           type: string
         audit_chain_ok:
           type: boolean
+        audit_anchor_ok:
+          anyOf:
+            - type: boolean
+            - type: 'null'
+        anchor_status:
+          type: string
+          enum: [ok, mismatch, unverified]
         head_hash:
           anyOf:
             - type: string
               pattern: '^[0-9a-f]{64}$'
             - type: 'null'
+        latest_anchor:
+          anyOf:
+            - type: object
+              additionalProperties: true
+            - type: 'null'
+        anchor_reason:
+          anyOf:
+            - type: string
+            - type: 'null'
+      example:
+        run_id: run-2026-01-05-a
+        audit_chain_ok: true
+        audit_anchor_ok: true
+        anchor_status: ok
+        head_hash: 5f2d1e9c6a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d
+        latest_anchor:
+          run_id: run-2026-01-05-a
+          anchor_seq: 3
+          head_hash: 5f2d1e9c6a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d
+          prev_anchor_hash: null
+          anchored_at: '2026-01-05T10:00:00Z'
+          sink: file
+          external_ref: file:artifacts/audit/anchors.jsonl
+        anchor_reason: null
     DecisionRequest:
       type: object
       required: [decision, plan_id, action_level, action_type, expected_case_version]

@@ -1,0 +1,139 @@
+# Phase 8 pilot profile. Same images as the demo; managed PostgreSQL, OIDC, TLS at the
+# proxy, file secrets and the demo services disabled. This is an overlay:
+#   docker compose -f compose.yaml -f compose.pilot.yaml --profile pilot up -d --build --wait
+name: immune
+
+services:
+  postgres:
+    profiles: ["local-db"]
+
+  migrate:
+    depends_on: !reset {}
+
+  seed:
+    profiles: ["demo"]
+
+  simulator:
+    profiles: ["demo"]
+
+  api:
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      IMMUNE_ENV: pilot
+      IMMUNE_AUTH_MODE: oidc
+      IMMUNE_LOG_LEVEL: INFO
+      IMMUNE_DATABASE_URL: ${IMMUNE_DATABASE_URL:?managed PostgreSQL URL is required}
+      IMMUNE_MAINTENANCE_DATABASE_URL: ${IMMUNE_MAINTENANCE_DATABASE_URL:?maintenance URL is required}
+      IMMUNE_AUDIT_DATABASE_URL: ${IMMUNE_AUDIT_DATABASE_URL:?audit URL is required}
+      IMMUNE_DEMO_SCENARIO: ""
+      IMMUNE_OIDC_ISSUER: ${IMMUNE_OIDC_ISSUER:?OIDC issuer is required}
+      IMMUNE_OIDC_AUDIENCE: ${IMMUNE_OIDC_AUDIENCE:?OIDC audience is required}
+      IMMUNE_OIDC_JWKS_FILE: /run/secrets/oidc_jwks.json
+      IMMUNE_OIDC_ROLE_CLAIM: ${IMMUNE_OIDC_ROLE_CLAIM:-roles}
+      IMMUNE_WMS_BASE_URL: ${IMMUNE_WMS_BASE_URL:?WMS base URL is required}
+      IMMUNE_SECRET_BACKEND: file
+      IMMUNE_SECRET_DIR: /run/secrets
+      IMMUNE_TASK_CONTEXT_FILE: /run/secrets/task_context.json
+    volumes:
+      - ./secrets:/run/secrets:ro
+    depends_on: !reset {}
+
+  worker:
+    environment:
+      IMMUNE_ENV: pilot
+      IMMUNE_AUTH_MODE: oidc
+      IMMUNE_DATABASE_URL: ${IMMUNE_DATABASE_URL:?managed PostgreSQL URL is required}
+      IMMUNE_SECRET_BACKEND: file
+      IMMUNE_SECRET_DIR: /run/secrets
+      IMMUNE_TASK_CONTEXT_FILE: /run/secrets/task_context.json
+    volumes:
+      - ./secrets:/run/secrets:ro
+    depends_on: !reset {}
+
+  control-writer:
+    environment:
+      IMMUNE_ENV: pilot
+      IMMUNE_CONTROL_MODE: ${IMMUNE_CONTROL_MODE:-shadow}
+      IMMUNE_DATABASE_URL: ${IMMUNE_DATABASE_URL:?managed PostgreSQL URL is required}
+      IMMUNE_WMS_BASE_URL: ${IMMUNE_WMS_BASE_URL:?WMS base URL is required}
+      IMMUNE_SECRET_BACKEND: file
+      IMMUNE_SECRET_DIR: /run/secrets
+    volumes:
+      - ./secrets:/run/secrets:ro
+    depends_on: !reset {}
+
+  maintenance:
+    profiles: ["ops"]
+    environment:
+      IMMUNE_ENV: pilot
+      IMMUNE_DATABASE_URL: ${IMMUNE_DATABASE_URL:?managed PostgreSQL URL is required}
+      IMMUNE_MAINTENANCE_DATABASE_URL: ${IMMUNE_MAINTENANCE_DATABASE_URL:?maintenance URL is required}
+      IMMUNE_AUDIT_DATABASE_URL: ${IMMUNE_AUDIT_DATABASE_URL:?audit URL is required}
+      IMMUNE_RETENTION_APPLY: ${IMMUNE_RETENTION_APPLY:-0}
+      IMMUNE_SECRET_BACKEND: file
+      IMMUNE_SECRET_DIR: /run/secrets
+    volumes:
+      - ./secrets:/run/secrets:ro
+      - immune-archive:/archive
+    depends_on: !reset {}
+
+  ui:
+    environment:
+      IMMUNE_ENV: pilot
+      IMMUNE_QUERY_URL: http://api:8000
+      IMMUNE_QUERY_TOKEN: ${IMMUNE_QUERY_TOKEN:-}
+      IMMUNE_QUERY_TOKEN_FILE: /run/secrets/query_token
+      IMMUNE_RUN_ID: ${IMMUNE_RUN_ID:?run id is required}
+    volumes:
+      - ./secrets:/run/secrets:ro
+    depends_on:
+      api:
+        condition: service_healthy
+
+  proxy:
+    image: caddy:2.8.4-alpine
+    profiles: ["pilot"]
+    ports:
+      - "8443:8443"
+    volumes:
+      - ./ops/pilot/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./secrets/tls:/etc/caddy/tls:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      ui:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    profiles: ["pilot"]
+    volumes:
+      - ./ops/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./ops/observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    profiles: ["pilot"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-local-pilot-only}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./ops/observability/grafana-dashboard.json:/var/lib/grafana/dashboards/immune.json:ro
+      - ./ops/observability/grafana-provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+    init: true

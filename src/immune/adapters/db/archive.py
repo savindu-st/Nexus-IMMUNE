@@ -344,6 +344,17 @@ def restore_archive(
     }
 
 
+def list_runs(engine: Engine) -> tuple[str, ...]:
+    """List runs known to the gateway, used by the maintenance scheduler."""
+    with engine.connect() as connection:
+        rows: Sequence[Any] = (
+            connection.execute(text("SELECT run_id FROM ingestion.run ORDER BY run_id"))
+            .scalars()
+            .all()
+        )
+    return tuple(str(value) for value in rows)
+
+
 def retention_plan(
     engine: Engine,
     *,
@@ -442,6 +453,7 @@ __all__ = [
     "ArchiveRecord",
     "apply_retention",
     "archive_range",
+    "list_runs",
     "read_archive",
     "restore_archive",
     "retention_plan",

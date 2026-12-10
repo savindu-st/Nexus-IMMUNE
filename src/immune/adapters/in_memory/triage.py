@@ -125,7 +125,12 @@ class InMemoryTriageRepository:
             return self._approvals.get(approval_id)
 
     def list_approvals(
-        self, run_id: str, *, case_id: UUID | None = None, limit: int = 100
+        self,
+        run_id: str,
+        *,
+        case_id: UUID | None = None,
+        after: int = 0,
+        limit: int = 100,
     ) -> Sequence[ApprovalRecord]:
         with self._lock:
             rows = [
@@ -134,7 +139,7 @@ class InMemoryTriageRepository:
                 if row.run_id == run_id and (case_id is None or row.case_id == case_id)
             ]
             rows.sort(key=lambda row: (row.created_at, str(row.approval_id)))
-            return tuple(rows[:limit])
+            return tuple(rows[after : after + limit])
 
     def save_command(self, command: ControlCommandRecord) -> ControlCommandRecord:
         with self._lock:
@@ -161,7 +166,12 @@ class InMemoryTriageRepository:
             return self._commands.get(command_id)
 
     def list_commands(
-        self, run_id: str, *, states: Sequence[str] | None = None, limit: int = 100
+        self,
+        run_id: str,
+        *,
+        states: Sequence[str] | None = None,
+        after: int = 0,
+        limit: int = 100,
     ) -> Sequence[ControlCommandRecord]:
         with self._lock:
             allowed = set(states) if states is not None else None
@@ -171,7 +181,7 @@ class InMemoryTriageRepository:
                 if row.run_id == run_id and (allowed is None or row.state.value in allowed)
             ]
             rows.sort(key=lambda row: (row.created_at, str(row.command_id)))
-            return tuple(rows[:limit])
+            return tuple(rows[after : after + limit])
 
     def reserve_approval(
         self, approval_id: UUID, command_id: UUID, *, reserved_at: datetime
