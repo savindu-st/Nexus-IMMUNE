@@ -613,7 +613,10 @@ class PostgresTriageRepository:
                         """
                         SELECT * FROM triage.control_command
                         WHERE run_id = :run_id
-                          AND (:states IS NULL OR status = ANY(:states))
+                          AND (
+                            CAST(:states AS text[]) IS NULL
+                            OR status = ANY(CAST(:states AS text[]))
+                          )
                         ORDER BY created_at, command_id
                         OFFSET :after LIMIT :limit
                         """

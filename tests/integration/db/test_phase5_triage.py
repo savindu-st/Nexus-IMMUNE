@@ -166,6 +166,25 @@ def test_control_command_state_guard(db: psycopg.Connection[tuple[object, ...]])
         )
 
 
+def test_control_command_list_filters_states(
+    db: psycopg.Connection[tuple[object, ...]], db_url: str
+) -> None:
+    fixture = create_approval(db)
+    engine = create_database_engine(db_url)
+    try:
+        repository = PostgresTriageRepository(engine)
+        assert [row.command_id for row in repository.list_commands(fixture.run_id)] == [
+            fixture.command_id
+        ]
+        assert [
+            row.command_id
+            for row in repository.list_commands(fixture.run_id, states=["pending", "unknown"])
+        ] == [fixture.command_id]
+        assert tuple(repository.list_commands(fixture.run_id, states=["applied"])) == ()
+    finally:
+        engine.dispose()
+
+
 def test_audit_repository_chain(db: psycopg.Connection[tuple[object, ...]], db_url: str) -> None:
     run_id = new_run_id()
     engine = create_database_engine(db_url)

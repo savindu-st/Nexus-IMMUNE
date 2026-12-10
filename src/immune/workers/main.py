@@ -32,6 +32,13 @@ def write_heartbeat(role: str) -> None:
     _heartbeat_path(role).write_text(str(time.time()), encoding="utf-8")
 
 
+def _heartbeat_loop(role: str, stop_event: threading.Event, interval_seconds: float = 5.0) -> None:
+    """Keep the container health file fresh while the role's blocking loop runs."""
+    while not stop_event.is_set():
+        write_heartbeat(role)
+        stop_event.wait(interval_seconds)
+
+
 def _run_simulator(logger: object, stop_event: threading.Event) -> None:
     """The Compose simulator runs the demo CLI directly; this role stays a health stub."""
     logger.info("simulator_status", extra=dict(SimulatorStub().status()))  # type: ignore[attr-defined]
@@ -84,6 +91,13 @@ def main(argv: list[str] | None = None) -> int:
     signal.signal(signal.SIGTERM, handle_signal)
     signal.signal(signal.SIGINT, handle_signal)
     logger.info("worker_started", extra={"role": args.role, "mode": "active"})
+    heartbeat_thread = threading.Thread(
+        target=_heartbeat_loop,
+        args=(args.role, stop_event),
+        name=f"{args.role}-heartbeat",
+        daemon=True,
+    )
+    heartbeat_thread.start()
     if args.role == "control-writer":
         mode = os.getenv("IMMUNE_CONTROL_MODE", "shadow").lower()
         logger.info(

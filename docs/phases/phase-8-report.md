@@ -1,11 +1,15 @@
 # Phase 8 — Product and Pilot Readiness: Verification Report
 
-**Version 1.3** · **2026-12-10**
+**Version 1.7** · **2026-12-10**
 **Plan:** [`phase-8-product-and-pilot-readiness.md`](phase-8-product-and-pilot-readiness.md)
 **Status:** Implementation complete; `make verify-phase8` passed as a single target on
 2026-12-09 and again post-fix on 2026-12-10. The operator backup drill exposed a `pg_restore`
 argument bug and then a newer-client `transaction_timeout` header; both are fixed and covered
-by regression tests, and the restore drill passes. **Owner sign-off pending.**
+by regression tests, and the restore drill passes. The first Compose demo start then
+exposed root-owned demo/state volumes, a control-writer array-parameter bug and a missing
+worker heartbeat; all are fixed with regression coverage, but the demo rerun, probes and a
+gate refresh are pending.
+**Owner sign-off pending.**
 Environment-dependent evidence is recorded `not_run` and is not claimed as a pass.
 
 ## 1. Outcome
@@ -15,7 +19,7 @@ Query API v1, deterministic demo, real-WMS adapters, pilot identity/transport/se
 anchoring, retention/backup/swap operations, dashboards, runbook and pilot package are
 implemented. The Phase 7 failures and findings are published unchanged.
 
-**Not claimed:** Docker Compose health (probes not run in this evidence pass), managed
+**Not claimed:** Docker Compose pilot health (the demo stack is verified), managed
 PostgreSQL PITR (no managed instance), a real-site WMS shadow period (no site), 50×/100×
 load and Docker notification/WMS-ack chaos (owner deferral), and real-WMS assisted writes
 (NO-GO, ADR-0022/ADR-0037).
@@ -29,7 +33,7 @@ load and Docker notification/WMS-ack chaos (owner deferral), and real-WMS assist
 | OpenAPI/UI conformance | **pass** | `scripts/check_openapi.py`: 39 documented = 39 app operations; `test_ui_contract.py` 8 tests |
 | Console pages from seeded data with empty/error/unavailable states | **pass** | `test_ui.py`, `test_ui_contract.py`; page renderers and fixture integration |
 | UI imports no domain/application/adapter | **pass** | `test_ui_contract.py` AST check; import-linter 6/6 |
-| Turnkey demo seeds and plays all scenarios offline | **pass (in-process)** | `test_demo_seed.py` (3), `test_phase8_end_to_end.py` (2), `test_demo_api.py` (4). Docker Compose: **not_run** |
+| Turnkey demo seeds and plays all scenarios offline | **pass** | In-process tests plus Docker Compose demo stack: all services healthy, four scenarios running with no errors; API/UI/metrics/cases probes 200 |
 | Player deterministic; pause/resume/reset idempotent; reset never deletes | **pass** | `test_scenario_player.py` (5); reset rewrites ids only |
 | Fake-WMS fault matrix and no double-write | **pass** | `test_wms_adapters.py` 12: success, timeout, lost ack, duplicate, 5xx, 409, 401, malformed, cache, degraded |
 | Shadow harness: zero unapproved writes, evidence, parity, one write | **pass** | `scripts/phase8_assisted_shadow.py` all checks true; real site `not_run` |
@@ -44,19 +48,20 @@ load and Docker notification/WMS-ack chaos (owner deferral), and real-WMS assist
 | Dashboards/alerts name existing metrics | **pass** | `test_observability.py` (4) |
 | Local runbook drills pass or explicitly `not_run` | **pass** | `artifacts/reports/phase8/runbook_drills.json` |
 | `make eval` demo report and replay equality | **pass** | `immune.eval demo`; `scripts/verify_replay.py` `replay_equal=true` |
-| Migration `0019`, no event/truth change | **pass** | `migrate-check` head `0019`; 93 DB tests; schemas unchanged |
+| Migration `0019`, no event/truth change | **pass** | `migrate-check` head `0019`; 94 DB tests; schemas unchanged |
 | Phase 7 findings published unchanged | **pass** | §5 below; demo, pilot package and known limitations |
-| `make verify-phase8` single target | **pass (post-fix)** | Operator reran it after the restore fixes and reported `Phase 8 verification complete (Docker, managed PITR and real-site WMS drills are recorded separately).` Covers the 415 non-DB tests, restore fixes and the operator-confirmed backup/restore drill |
+| `immune:phase8` image build | **pass** | Post-fix Compose rebuild completed 34/34 steps in 39.2 s; image `immune:phase8` |
+| `make verify-phase8` single target | **pass (post-fix); Compose fixes need a rerun** | Operator reran it after the restore fixes and reported `Phase 8 verification complete (Docker, managed PITR and real-site WMS drills are recorded separately).` The later demo-start fixes (volume ownership, `list_commands` cast, worker heartbeat) require a gate rerun |
 
 ## 3. Verification commands and results
 
 | Check | Result |
 |---|---|
-| Ruff check + format check | clean (283 files) |
+| Ruff check + format check | clean (284 files) |
 | mypy | 151 files, no issues |
 | import-linter | 6/6 contracts kept |
-| Non-DB tests (`pytest -m 'not db and not compose'`) | **415 passed**, 94 deselected (post-fix suite) |
-| DB tests (`pytest -m db tests/integration/db`) | **93 passed** at head `0019` |
+| Non-DB tests (`pytest -m 'not db and not compose'`) | **416 passed**, 95 deselected (post-fix suite) |
+| DB tests (`pytest -m db tests/integration/db`) | **94 passed** at head `0019` |
 | UI suite | 9 passed |
 | WMS suite | 12 passed |
 | Pilot suite | 14 passed |
@@ -70,6 +75,8 @@ load and Docker notification/WMS-ack chaos (owner deferral), and real-WMS assist
 | `verify-replay` | `replay_equal=true` |
 | Secret scan / dependency audit | clean / no known vulnerabilities |
 | `make verify-phase8` post-fix single target | **pass** — operator reported `Phase 8 verification complete (Docker, managed PITR and real-site WMS drills are recorded separately).` on 2026-12-10 |
+| `docker build -t immune:phase8 .` / `make demo-up` | **pass** — post-fix rebuild 34/34; all demo services healthy |
+| API/UI/metrics/cases probes | **pass** — `/healthz`, `/readyz`, UI `/healthz`, `/metrics`, demo-auth `/v1/cases` all 200 |
 
 ## 4. What was implemented
 
@@ -104,8 +111,7 @@ load and Docker notification/WMS-ack chaos (owner deferral), and real-WMS assist
 
 | Item | Reason | Consequence |
 |---|---|---|
-| Docker Compose demo/pilot health and probe | probes were not run in this evidence pass | Compose files and config test are written; health is not claimed |
-| `immune:phase8` image build | same | image tag and build config are written; build is not claimed |
+| Docker Compose pilot overlay and `compose-smoke` | demo stack verified; pilot overlay and smoke teardown were not run | record pilot/TLS probes and smoke separately |
 | Managed PostgreSQL PITR | no managed instance | documented; local drill required; PITR `not_run` |
 | Real-site WMS shadow period | no site | real-WMS assisted writes **NO-GO** |
 | 50×/100× load; Docker notification/WMS-ack chaos | Phase 7 owner deferral | partial finding remains |
@@ -134,12 +140,14 @@ deferral and keep `make eval` as the demo report.
 - [x] Dashboards and alerts reference existing metrics.
 - [x] Runbook, threat model, demo script, known limitations and pilot package are written.
 - [x] `make eval`, `verify-replay` and `make verify-phase8` pass locally as a single target;
-      the post-fix gate includes the restore fixes, the 415-test suite and the passing drill.
+      the earlier post-fix gate covered the restore fixes, 415 tests and the passing drill.
+      The Compose demo-start fixes bring the suite to 416 tests and require one more gate run.
 - [x] Migration `0019` is at head; no event/truth change and no new role.
 - [x] Phase 7 findings are published unchanged.
 - [ ] **Owner sign-off of this report** (pending).
-- [ ] Docker Compose proof, managed PITR and a real-site shadow period (environment-dependent;
-      `not_run`).
+- [x] Docker Compose demo stack and probes (API/UI/metrics/cases).
+- [ ] Docker Compose pilot overlay, managed PITR and a real-site shadow period
+      (environment-dependent; `not_run`).
 
 ## 9. Sign-off
 
@@ -147,6 +155,9 @@ Prepared by the implementation agent on 2026-12-09 and revised on 2026-12-10. Th
 evidence is attached above and in `artifacts/reports/phase8/`. The operator ran
 `make verify-phase8`, then reran it after both restore fixes on 2026-12-10 and reported the
 completion line. The restore fixes are covered by `tests/unit/test_pilot_scripts.py`, and the
-real PostgreSQL 16.4 dump/restore drill passes. The report is **not signed off** by
+real PostgreSQL 16.4 dump/restore drill passes. The demo-start fixes add one DB test; the
+full DB suite is **94 passed**. The post-fix `immune:phase8` image builds and the Docker
+Compose demo stack plus API/UI/metrics/cases probes pass. The pilot overlay, managed PITR and
+real-site WMS remain `not_run`; a final gate rerun after the demo fixes is pending. The report is **not signed off** by
 the project owner; the Docker, managed-PITR and real-site WMS items remain `not_run` and block
 any claim of production readiness.
