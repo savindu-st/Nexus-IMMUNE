@@ -1,33 +1,27 @@
-"""Compatibility shim: the Phase 5 placeholder became the Phase 8 console.
+"""Compatibility shim: the console moved to a React SPA served by the BFF.
 
-New code imports :mod:`immune.ui.app`. This module keeps the historical imports used by
-older tests and deployments working without duplicating page code.
+New code imports :mod:`immune.ui.server` or :mod:`immune.ui.app`. This module keeps the
+historical Handler/main imports working for deployments and scripts.
 """
 
 from __future__ import annotations
 
 from immune.ui.app import (
-    STYLE,
+    API_CALLS,
+    SCHEMA_FIELDS,
+    ApiError,
+    ApiUnavailable,
     Handler,
     QueryClient,
     main,
-    render_audit,
-    render_case,
-    render_index,
-    render_learning,
-    render_plan,
-    render_scenarios,
 )
 
 __all__ = [
-    "STYLE",
+    "API_CALLS",
+    "SCHEMA_FIELDS",
+    "ApiError",
+    "ApiUnavailable",
     "Handler",
     "QueryClient",
     "main",
-    "render_audit",
-    "render_case",
-    "render_index",
-    "render_learning",
-    "render_plan",
-    "render_scenarios",
 ]

@@ -17,7 +17,8 @@ Expected:
 - postgres, migrate, seed, api, worker, control-writer, simulator, maintenance and ui settle;
   migrate exits at `0019 (head)`.
 - API `/healthz` and `/readyz` return 200; `/metrics` exposes `immune_*`.
-- UI `http://127.0.0.1:8501/` shows a populated queue.
+- The React UI at `http://127.0.0.1:8501/` shows a populated queue; the BFF `/healthz`
+  returns 200 and the console assets are self-hosted.
 
 If the queue is empty, wait for the seed/player and the worker; do not run SQL.
 

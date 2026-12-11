@@ -191,7 +191,7 @@ action; audit and learning consume the result.
 | `worker` | long-running | Event-time processing, detection, case promotion, planning and metrics |
 | `control-writer` | long-running | Consumes approved commands; the only WMS write path; **shadow mode by default** |
 | `simulator` | long-running | Deterministic scenario player; submits seeded events through the real gateway |
-| `ui` | long-running | Read-only operator console; calls the API only, never the database |
+| `ui` | long-running | Read-only React console served by a Python BFF; calls the API only, never the database |
 | `maintenance` | `ops` profile | Retention scheduling, audit anchors and recovery drills; not started by default |
 
 The boundaries buy something specific:
@@ -204,8 +204,9 @@ The boundaries buy something specific:
   `sim_truth`.
 - The **evaluation runner** is headless, in-memory and read-only against truth; it never touches
   live latency.
-- The **UI** calls the API only (Query, plus demo-only scenario control in demo mode); it never
-  reads the database. PostgreSQL is the durable event log and projection store, not a UI
+- The **UI** is a React SPA served by a Python BFF. The browser calls only the BFF, which
+  proxies an allowlisted subset of Query/demo calls; it never reads the database and never
+  receives the API token. PostgreSQL is the durable event log and projection store, not a UI
   contract.
 
 ### Ports, adapters and dependency direction
@@ -537,13 +538,14 @@ documentation:
   access-controlled audit table.
 - **Replay is deterministic and testable.** In-memory and PostgreSQL paths must agree; golden
   hashes and `make verify-replay` guard changes.
-- **The console is read-only.** It renders the queue, cases, evidence, plans, learning, audit and
-  scenarios; approvals remain explicit API or CLI actions.
+- **The console is read-only.** The React console renders the queue, cases, evidence, plans,
+  learning, audit and scenarios; approvals remain explicit API or CLI actions. The BFF holds
+  the API token and the browser never sees approver identity.
 
 ## Quickstart: run the demo
 
-The fastest path needs **only Docker with Compose v2**. The image builds Python 3.12 and all
-dependencies, so Python and `uv` are not required on the host.
+The fastest path needs **only Docker with Compose v2**. The image builds Python 3.12, the
+React bundle and all dependencies, so Python, Node and `uv` are not required on the host.
 
 ### Prerequisites
 
@@ -631,8 +633,8 @@ worker; do not run SQL against the database.
 
 ### 5. Open the console and API
 
-- **Console:** <http://localhost:8501> — queue, case detail, evidence cards, plans and capacity
-  math, learning/fitness, audit verification and scenario control.
+- **Console:** <http://localhost:8501> — a React 19 console with a queue, case detail, evidence
+  cards, plans and capacity math, learning/fitness, audit verification and scenario control.
 - **API:** <http://localhost:8000> — gateway, Query API v1 and demo endpoints.
 - **Interactive API schema:** <http://localhost:8000/docs>.
 
@@ -654,6 +656,32 @@ Common roles:
 
 Demo authentication is intended for localhost and is refused in OIDC mode. In the pilot profile,
 use an OIDC bearer token instead.
+
+### Frontend development
+
+The console source is in `frontend/` (React 19, Vite, TypeScript, Tailwind). Node is a
+build/test-time tool only; the deployed image contains the built assets and no Node runtime.
+Use Node 22.24 or newer.
+
+```bash
+cd frontend
+npm ci
+npm run dev        # Vite on :5173, proxying /ui-api to the BFF on :8501
+npm run test       # Vitest + Testing Library
+npm run typecheck
+npm run lint
+npm run build      # production bundle in frontend/dist
+```
+
+Run the Python BFF alongside Vite (with the demo API already running on `:8000`):
+
+```bash
+uv run python -m immune.ui.app
+```
+
+The BFF serves `frontend/dist` when present, or `src/immune/ui/static` in the Docker image.
+`make ui-install` installs the lockfile; `make test-ui` runs lint, typecheck, frontend tests,
+the production build and the BFF/contract tests.
 
 ### 6. Control the demo
 
@@ -848,6 +876,7 @@ configs/                scenarios, noise profiles, detector, evaluation and poli
 migrations/             Alembic migrations, one branch per module
 ops/                    pilot proxy, Prometheus rules and Grafana dashboards
 scripts/                generators, guards, demo control and drill utilities
+frontend/               React 19 + Vite + TypeScript operator console
 src/immune/
   domain/               pure types: events, quantities, aggregates, cases, audit
   application/          use cases, canonical hashing, ports and the scenario player
@@ -858,7 +887,7 @@ src/immune/
   workers/              worker, control-writer, maintenance and heartbeat processes
   eval/                 simulator, sealed truth, matcher, metrics, tournaments and campaigns
   demo/                 seed/player orchestration for the turnkey demo
-  ui/                   read-only operator console; calls the API only
+  ui/                   Python BFF and static host for the React console; calls the API only
   observability/        structured JSON logging and Prometheus metrics
 tests/                  unit, property, contract, golden, API, DB, recovery, perf and security
 ```
@@ -887,7 +916,7 @@ Use the smallest relevant suite during development, then the phase gate for phas
 | Database invariants | `make test-db-invariants` | Requires a migrated PostgreSQL via `IMMUNE_TEST_DATABASE_URL` (or `IMMUNE_DATABASE_URL`) |
 | Empty-database migration | `make migrate-check` | Creates and drops a scratch database; needs `IMMUNE_DATABASE_URL` |
 | OpenAPI conformance | `make test-openapi` | Documented operations must match the FastAPI app |
-| Console and contracts | `make test-ui` | Page rendering, accessibility and Query contract |
+| Console and contracts | `make test-ui` | React lint/typecheck/tests/build plus BFF, CSRF and Query contract tests; installs npm dependencies if needed (Node 22+) |
 | WMS fault matrix | `make test-wms` | Fake-WMS success, timeout, lost ack, duplicate, 5xx, 409, 401, malformed |
 | Pilot security | `make test-pilot` | OIDC, RBAC, secret providers and audit anchor |
 | Demo and player | `make test-demo` | Seed, play, reset and demo API |
@@ -910,11 +939,12 @@ make verify-phase8   # current full product/pilot gate
 ```
 
 `make verify-phase8` covers lint, formatting, typing, the dependency rule, unit/property/contract/
-golden/API/UI/WMS/pilot/demo/Phase 8 tests, detection/triage/learning/evaluation/recovery/
+golden/API/frontend/BFF/WMS/pilot/demo/Phase 8 tests, detection/triage/learning/evaluation/recovery/
 performance suites, DB invariants, security, OpenAPI conformance, runbook drills, the demo
-evaluation and replay verification. It needs a migrated PostgreSQL and permission to create a
-scratch database for `migrate-check`. Docker is not required by the gate itself; Docker-dependent
-evidence is recorded separately.
+evaluation and replay verification. It needs a migrated PostgreSQL, permission to create a
+scratch database for `migrate-check` and Node 22+ for the console tests/build (`make test-ui`
+installs npm dependencies if needed). Docker is not required by the gate itself; Docker-dependent evidence is recorded
+separately.
 
 Last recorded single-target Phase 8 gate (2026-12-09): Ruff/format clean (282 files), mypy 151
 files, import-linter 6/6, **412 non-DB tests**, **93 DB tests** at head `0019`, OpenAPI 39

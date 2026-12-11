@@ -1,6 +1,7 @@
 # ADR-0031 — Operator console and Query API contract (Phase 8)
 
-- **Status:** Accepted
+- **Status:** Accepted; **runtime decision superseded by ADR-0038** (React SPA + BFF).
+  The read-only, API-only, no-decision-form and no-approver-identity decisions remain in force.
 - **Date:** 2026-12-09
 - **Scope:** Phase 8 console, Query v1 finalization, OpenAPI conformance
 - **References:** architecture §3.2, §10; ADR-0007; `contracts/openapi/query.v1.yaml`;
@@ -17,7 +18,9 @@ without reading Python.
 ## Decision
 
 1. Keep the dependency-free, server-rendered, API-driven console. Do not add a browser build
-   or Streamlit. The UI imports only the standard library and `immune.ui`.
+   or Streamlit. The UI imports only the standard library and `immune.ui`. *(Runtime superseded
+   by ADR-0038: a React SPA served by a Python BFF; the API-only and read-only constraints
+   remain.)*
 2. The Query API v1 remains additive. Cursor pagination is opaque, has a stable total order and
    returns `next_cursor: null` at the end. Malformed, stale or cross-run cursors return a 422
    RFC 7807 problem.

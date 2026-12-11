@@ -115,7 +115,7 @@ A single Python process at 1 ms/event would spend about 15 minutes of CPU on the
 flowchart LR
   SIM[Simulator<br/>owns sim_truth] -->|events| CORE
   WMS[WMS adapter<br/>read-only] --> CORE
-  OPS[Operator console / audits] --> CORE
+  OPS[React console + BFF<br/>read-only audits] --> CORE
 
   subgraph CORE[Core app: modular monolith, ports and adapters]
     GW[Gateway module<br/>auth, validation, idempotency]
@@ -882,9 +882,13 @@ Docker Compose for the demo (localhost binding, seeded runs, one command). CI ru
 
 ### 11.6 Phase 8 product and pilot surface
 
-- **Console.** A dependency-free, server-rendered, API-only read model for the queue, case,
-  evidence, plan/capacity, learning/fitness, audit and demo scenarios. It never imports the
-  domain, application or adapters and never approves a stock-changing decision. See ADR-0031.
+- **Console.** A React 19 SPA served by a Python BFF. The SPA renders the queue, case,
+  evidence, plan/capacity, learning/fitness, audit and demo scenarios; the BFF proxies an
+  explicit allowlist of Query/demo calls with a server-side role or bearer token. The browser
+  never holds the API token, an approver identity or a database connection, and the console
+  never approves a stock-changing decision. The frontend build is a Docker stage; the runtime
+  image contains only static assets and Python. See ADR-0031 (read-only contract) and
+  ADR-0038 (runtime).
 - **Query API.** Cursor pagination on every collection, RFC 7807 everywhere, named schemas,
   examples and an executable OpenAPI/UI conformance check. Query v1 remains additive.
 - **Demo.** A seed job writes deterministic 7-day datasets; a player replays them through the
@@ -1034,7 +1038,7 @@ The decisions below are resolved. “No open decisions” means no undecided arc
 | D24 | Simulator fidelity | **Calibrate noise profiles against pilot/WMS data; publish a fidelity test and sensitivity** | CIs do not cover simulator misspecification | No pilot data is available; report the limitation |
 | D25 | API contracts | **Versioned OpenAPI for gateway and Query; cursor pagination; RFC 7807 errors** | The UI must integrate against a contract, not the database | A different API style is mandated |
 | D26 | Gate defaults | **Pre-register exact thresholds before the holdout; the defaults in §13 are starting points** | Avoids post-hoc goalpost movement | A gate proves unmeasurable |
-| D27 | Console scope | **Read-only API-driven stdlib console; no decision form** | No approver identity in the browser, no CSRF/auth bypass; the Phase 5 safety chain is unchanged | A post-pilot decision form is designed with the same approval binding |
+| D27 | Console scope | **Read-only API-driven React console served by a Python BFF; no decision form** | No approver identity or API token in the browser, no CSRF/auth bypass; the Phase 5 safety chain is unchanged | A post-pilot decision form is designed with the same approval binding |
 | D28 | WMS adapter | **HTTP read/write adapters with external idempotency and query-before-retry; fake-WMS evidence; real-site NO-GO** | The control path is verified without a real site and real writes stay disabled | A real-site shadow period and a superseding ADR |
 | D29 | Pilot identity and transport | **Generic OIDC, RBAC claim mapping, TLS at the proxy, env/file secrets, fail-closed startup** | No vendor client; the app stays localhost-only and the demo stays explicit | A site mandates an identity/mesh architecture |
 | D30 | Audit anchor | **Append-only `audit.anchor` ledger plus file/stdout/webhook sink; mismatch is an incident** | Tamper evidence without a blockchain or managed audit service | A managed immutable audit service is adopted |

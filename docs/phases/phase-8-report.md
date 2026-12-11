@@ -12,6 +12,10 @@ gate refresh are pending.
 **Owner sign-off pending.**
 Environment-dependent evidence is recorded `not_run` and is not claimed as a pass.
 
+> **Post-gate runtime change (2026-12-10):** ADR-0038 replaced the stdlib console runtime with
+a React SPA served by a Python BFF. This report records the Phase 8 gate as it was run; the
+console runtime change is verified separately in `progress.md` and `docs/ui-react-plan.md`.
+
 ## 1. Outcome
 
 Phase 8 makes IMMUNE runnable by a reviewer and trustworthy to an operator. The console,
