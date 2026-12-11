@@ -5,6 +5,9 @@ PYTEST ?= $(UV) run pytest
 ALEMBIC ?= $(UV) run alembic
 COMPOSE ?= docker compose
 P7_WORKERS ?= 1
+UI_NPM ?= npm
+FRONTEND_DIR ?= frontend
+NODE_MODULES := $(FRONTEND_DIR)/node_modules
 export PYTHONHASHSEED := 0
 export OMP_NUM_THREADS := 1
 export OPENBLAS_NUM_THREADS := 1
@@ -100,8 +103,27 @@ test-phase7-chaos: ## Phase 7 in-process stress and chaos tests
 test-openapi: ## Validate Query/gateway/demo OpenAPI against the FastAPI app
 	$(UV) run python scripts/check_openapi.py
 
-test-ui: ## Phase 8 console pages, accessibility and UI contract
+$(NODE_MODULES): $(FRONTEND_DIR)/package.json $(FRONTEND_DIR)/package-lock.json
+	cd $(FRONTEND_DIR) && $(UI_NPM) ci
+
+ui-install: $(NODE_MODULES) ## Install the React console dependencies
+
+ui-lint: $(NODE_MODULES) ## React console lint
+	cd $(FRONTEND_DIR) && $(UI_NPM) run lint
+
+ui-typecheck: $(NODE_MODULES) ## React console TypeScript check
+	cd $(FRONTEND_DIR) && $(UI_NPM) run typecheck
+
+ui-test-frontend: $(NODE_MODULES) ## React console unit and DOM tests
+	cd $(FRONTEND_DIR) && $(UI_NPM) run test
+
+ui-build: $(NODE_MODULES) ## Build the React console static assets
+	cd $(FRONTEND_DIR) && $(UI_NPM) run build
+
+test-ui-python: ## Console BFF, allowlist, CSRF and contract tests
 	$(PYTEST) tests/unit/test_ui.py tests/integration/contract/test_ui_contract.py
+
+test-ui: ui-lint ui-typecheck ui-test-frontend ui-build test-ui-python ## React console lint, tests, build and BFF contract
 
 test-wms: ## Phase 8 fake-WMS fault matrix and read adapter
 	$(PYTEST) -m wms
