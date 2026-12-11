@@ -3,9 +3,9 @@
 > Living project state, maintained by agents. **Every codebase change must update this
 > file in the same turn** (see `AGENTS.md`). Add newest change-log entries at the top.
 
-**Last updated:** 2026-12-10
-**Current phase:** Phase 8 implemented and `make verify-phase8` passed as a single target on 2026-12-09 and again post-fix on 2026-12-10; owner sign-off, Docker Compose/pilot probes, managed PITR and a real-site WMS shadow period remain separate; primary precision and count-efficiency failures plus shift/learning/performance findings remain published; load and Docker notification/WMS-ack chaos deferred by the project owner
-**Working tree:** Phase 8 code, migration `0019`, contracts, tests, docs and report committed on `dev` (no push)
+**Last updated:** 2026-12-11
+**Current phase:** Phase 8 implemented and `make verify-phase8` passed as a single target on 2026-12-09 and again post-fix on 2026-12-10; the post-gate React console (ADR-0038) is implemented and locally verified, with Docker/Compose verification pending; owner sign-off, Docker Compose/pilot probes, managed PITR and a real-site WMS shadow period remain separate; primary precision and count-efficiency failures plus shift/learning/performance findings remain published; load and Docker notification/WMS-ack chaos deferred by the project owner
+**Working tree:** Phase 8 code, migration `0019`, contracts, tests, docs and report committed on `dev` (no push); uncommitted React console (`frontend/`), BFF, tests, Docker/CI/Makefile changes, ADR-0038, both UI plans and this progress entry
 
 ## Current status
 
@@ -18,7 +18,8 @@
 | CI workflow | ✅ Defined | GitHub-hosted run pending; `eval`, `eval-perf`, `detection`, `detection-perf`, `triage`, `triage-perf`, `learning`, `learning-perf`, `recovery` and `perf` jobs added; Phase 7 adds `phase7` and `replay` jobs and Make targets; branch protection still to enable |
 | Compose skeleton | ✅ Verified | `immune:phase6` built in 138.8 s; postgres, api, worker, control-writer, simulator and ui healthy; migrate exits at `0017 (head)`. API/UI health, learning status/fitness/memory/checkpoints/audits/report, metrics counters and `audit_chain_ok=true` probes pass. |
 | Database invariants | ✅ Verified | **87 DB tests** pass at head `0018`, including the three Phase 7 recovery tests; migration `0017 -> 0018` applied in the Compose PostgreSQL and `make test-db-invariants` passed 87/87; `make migrate-check` passes when `IMMUNE_DATABASE_URL` is set |
-| Documentation | ✅ Phase 8 set complete | ADR-0031..0037, full runbook, threat model, demo script, known limitations, API error catalogue, pilot package, architecture D27–D33, Phase 8 report. Phase 4–7 sets were signed off 2026-12-08/09; the Phase 8 report awaits owner sign-off. |
+| Documentation | ✅ Phase 8 set complete; ADR-0038 added | ADR-0031..0038, full runbook, threat model, demo script, known limitations, API error catalogue, pilot package, architecture D27–D33, Phase 8 report, `docs/ui-react-plan.md`. Phase 4–7 sets were signed off 2026-12-08/09; the Phase 8 report awaits owner sign-off. |
+| Console redesign | ✅ Implemented — local verification; Docker gate pending | React 19 + Vite + TypeScript SPA in `frontend/` with a Python BFF/static host, allowlisted API proxy, server-side roles/token, CSRF, strict CSP (no `unsafe-inline`), URL-driven filters/run, responsive queue/cards, case evidence, `/plans`, learning, audit and scenarios; ADR-0038. Frontend **28 tests / 9 files**; Python BFF/contract **18**; non-DB **425**; Docker build and `make verify-phase8` not run |
 | Phase 4–7 sign-off | ✅ Signed off | Project owner signed the Phase 4, 5 and 6 report/ADR/protocol sets on 2026-12-08 and the Phase 7 report on 2026-12-09; primary precision and count-efficiency failures are published unchanged; the learning holdout remains sealed |
 | Phase 3 evaluation spine | ✅ Implemented | SimPy world, sealed `sim_truth`, datasets/manifests, matcher, metrics, ABC baseline, reports, splits and holdout; `docs/phases/phase-3-report.md` |
 | Phase 3 verification | ✅ Verified | 205 non-DB tests, 43 eval tests, 63 DB tests, head `0013`, in-memory/PostgreSQL parity, seven-day perf slice; Compose not run |
@@ -192,6 +193,11 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
    injection truth parameters and observable corrected-expiry event; ADR-0037 defers it.
 8. Re-run `make verify-phase4` after the final four changes if a single-target record is
    required (the affected suites currently pass directly).
+9. Review the implemented React console (ADR-0038,
+   [`docs/ui-react-plan.md`](docs/ui-react-plan.md)); the earlier stdlib plan
+   [`docs/ui-redesign-plan.md`](docs/ui-redesign-plan.md) is superseded in runtime. Run the
+   Docker build/Compose demo and `make verify-phase8` where Docker/Node are available; those
+   were not run in this agent shell.
 
 ## Known limitations
 
@@ -291,6 +297,77 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
   `--database-url`.
 
 ## Change log
+
+### 2026-12-11 — React console browser smoke and responsive hardening
+
+- Ran the production bundle in Chromium through the Python BFF with intercepted Query
+  responses. The queue, case, audit and mobile queue rendered without console or page errors,
+  made no external requests, and the 390 px queue had no page-level horizontal overflow.
+- Browser smoke exposed a CSP gap: Vite inlines a small font subset as a `data:font/woff2`
+  URI, which `font-src 'self'` blocked. The BFF policy now allows `font-src 'self' data:`;
+  no external origin is permitted.
+- Responsive fixes: `Card` gains `min-w-0` so secondary panels cannot force the page wider
+  than the viewport; mobile navigation wraps instead of clipping Scenarios; data tables enforce
+  a minimum width inside their scroll region and show a visible “Scroll horizontally” hint;
+  source count grammar is singular/plural-correct.
+- The queue watermark KPI now falls back to the maximum source lag when run metrics are
+  degraded.
+- Checks: frontend lint/typecheck clean; **28 tests in 9 files** pass; production build
+  succeeds; Python BFF/contract **18** pass; Ruff/format clean (**287 files**); mypy
+  **154 files**; import-linter **6/6**; OpenAPI **39=39**; secret scan clean. Full non-DB
+  suite after the browser fixes: **425 passed, 95 deselected**.
+- **Not run:** Docker build/Compose and `make verify-phase8` (no Docker); `make` itself is not
+  installed in this shell. No commit made.
+
+### 2026-12-10 — React operator console (ADR-0038)
+
+- Replaced the stdlib rendered console with a React 19 + Vite + TypeScript + Tailwind SPA in
+  `frontend/`. Pages: queue (KPIs, URL filters, responsive table/cards, approvals, source
+  health, plans, alarms), case detail with evidence disclosures, `/plans` index and
+  plan/capacity, learning, audit, scenarios, NotFound and route errors. TanStack Query handles
+  loading/retry/invalidation and per-section degradation; run and filter state are URL-driven;
+  theme toggle and copy controls are client-side.
+- Added the Python BFF/static host (`src/immune/ui/server.py`, `contract.py`, `client.py`):
+  regex-allowlisted Query/demo proxy, server-side viewer/admin role and bearer token, CSRF
+  header on demo mutations, idempotency forwarding, SPA deep-link fallback, hashed asset
+  caching and `no-store` HTML/API. CSP is `default-src 'none'; script-src 'self';
+  style-src 'self'; font-src 'self' data:; connect-src 'self'; ...` with no `unsafe-inline`. The
+  browser still receives no API token or approver identity, and no decision form was added.
+- `app.py`/`placeholder.py` are compatibility entry points; `API_CALLS`/`SCHEMA_FIELDS` moved
+  to `contract.py` and expanded to lock every field the React pages read.
+- Build/CI: the Docker multi-stage build uses Node 22.24 and copies only `dist` into the
+  runtime image; the CI `ui` job installs Node and runs `npm ci`; the Makefile gains
+  `ui-install`, `ui-lint`, `ui-typecheck`, `ui-test-frontend`, `ui-build` and
+  `test-ui-python`, and `test-ui` runs the full frontend + BFF suite. The secret scan skips
+  `node_modules`.
+- Docs: ADR-0038; ADR-0031 marked runtime-superseded; architecture D27/§11.6, README, threat
+  model T19, pilot security, demo script and both UI plans updated.
+- Verified: frontend **28 tests in 9 files**; lint/typecheck clean; production build (initial
+  **515 KB / 152 KB gzip** plus route chunks); Python BFF/contract **18 passed**; phase-8 e2e
+  **2 passed**; non-DB suite **425 passed, 95 deselected**; Ruff/format clean (**287 files**);
+  mypy **154 files**; import-linter **6/6**; OpenAPI **39=39**; secret scan clean; live BFF
+  probes for `/healthz`, `/`, SPA fallback, `/ui-api/session`, CSP/no-store and upstream 503.
+- **Not run:** Docker build/Compose and `make verify-phase8` (no Docker in this shell); `make`
+  itself is not installed, so the equivalent npm/pytest commands were run directly. No commit
+  made.
+
+### 2026-12-10 — Operator console redesign implementation plan
+
+- Added [`docs/ui-redesign-plan.md`](docs/ui-redesign-plan.md): current-state audit, design
+  direction and tokens (with measured WCAG contrast), application shell and information
+  architecture, page specifications for the queue, case, plans, learning, audit, scenarios and
+  error states, component inventory, module/CSP/loader architecture, accessibility and test
+  strategy, U0–U5 work breakdown, risks and definition of done.
+- The plan preserves ADR-0031: stdlib server-rendered, API-only, read-only, no JavaScript and
+  no external assets. It proposes an additive `/plans` index, a versioned
+  `/static/console.css` with `style-src 'self'` (no `unsafe-inline`), concurrent page loaders
+  with explicit degraded sections, and expanded `SCHEMA_FIELDS`.
+- Baseline before the docs change: the `test-ui` file set
+  (`tests/unit/test_ui.py` + `tests/integration/contract/test_ui_contract.py`) passed **9
+  tests** via `uv run pytest`. `make` is not installed in this agent shell, so `make test-ui`
+  itself was not run. No source, test, contract, migration, Compose or CI file changed; no
+  commit made.
+- **Not run:** implementation checks. This turn adds a plan only; U0–U5 remain unimplemented.
 
 ### 2026-12-10 — Compose config test enables the ops profile
 
