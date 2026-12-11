@@ -17,3 +17,7 @@ docs
 .env
 .env.*
 !.env.example
+frontend/node_modules
+frontend/dist
+src/immune/ui/static
+node_modules
