@@ -49,7 +49,7 @@
 - The demo control router is absent in pilot mode and returns 404, not 403.
 - In pilot mode the console reads its API bearer from `IMMUNE_QUERY_TOKEN_FILE`; the browser
   never receives the token.
-- HTML is escaped; no JavaScript, external fonts or CDNs are required.
+- React escapes dynamic text; the bundle and fonts are self-hosted. No external fonts, CDNs or remote assets are required. The BFF sets a strict CSP with no inline script or style.
 
 ## Checklist
 

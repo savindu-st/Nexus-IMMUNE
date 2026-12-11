@@ -1,3 +1,11 @@
+FROM node:22.24.0-alpine AS web
+
+WORKDIR /web
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend ./
+RUN npm run build
+
 FROM python:3.12.7-slim-bookworm AS builder
 
 RUN python -m pip install --no-cache-dir uv==0.13.9
@@ -31,6 +39,7 @@ RUN groupadd --gid 10001 immune \
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 COPY --from=builder /app/src /app/src
+COPY --from=web /web/dist /app/src/immune/ui/static
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY contracts ./contracts

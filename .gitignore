@@ -30,6 +30,12 @@ artifacts/
 *.db
 *.sqlite
 
+# React console
+frontend/node_modules/
+frontend/dist/
+src/immune/ui/static/
+*.tsbuildinfo
+
 # Editors
 .idea/
 .vscode/

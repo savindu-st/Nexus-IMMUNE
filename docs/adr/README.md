@@ -37,13 +37,14 @@ syntax.
 | [ADR-0028](0028-archive-retention-and-recovery.md) | Archive, retention, dead-letter replay and projection rebuild | Accepted |
 | [ADR-0029](0029-scale-statistics-and-multiplicity.md) | Scale statistics, design effect and multiplicity | Accepted |
 | [ADR-0030](0030-learning-scale-worker.md) | Learning scale-worker decision | Accepted |
-| [ADR-0031](0031-console-and-query-contract.md) | Operator console and Query API contract | Accepted |
+| [ADR-0031](0031-console-and-query-contract.md) | Operator console and Query API contract | Accepted (runtime superseded by ADR-0038) |
 | [ADR-0032](0032-real-wms-adapters.md) | Real-WMS read/write adapters and fake-WMS evidence | Accepted |
 | [ADR-0033](0033-pilot-identity-transport-secrets.md) | Pilot OIDC, RBAC, TLS, secrets and audit anchoring | Accepted |
 | [ADR-0034](0034-audit-anchor-backup-retention.md) | Audit anchor, retention scheduling and backup/restore | Accepted |
 | [ADR-0035](0035-projection-swap.md) | Maintenance-window projection swap | Accepted |
 | [ADR-0036](0036-scenario-player.md) | Deterministic demo scenario player | Accepted |
 | [ADR-0037](0037-assisted-mode-and-lot-expiry.md) | Final assisted-mode GO/NO-GO and lot-expiry deferral | Accepted |
+| [ADR-0038](0038-react-operator-console.md) | React operator console with a Python BFF | Accepted |
 
 New decisions are added as ADR-0031 onward and linked from this index. A superseded ADR keeps
 its file and gains a supersession note; it is never rewritten.
