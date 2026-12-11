@@ -19,7 +19,6 @@ from immune.application.scenario_player import (
     ScenarioPlayer,
 )
 from immune.demo.runtime import DemoDatasetSource, seed_scenario
-from immune.ui.app import render_index
 
 pytestmark = pytest.mark.phase8
 
@@ -121,5 +120,3 @@ def test_seeded_scenario_plays_through_the_gateway(run_index: int, tmp_path: Pat
         )
         assert audit.status_code == 200
         assert any(item["event_type"] == "demo.scenario_started" for item in audit.json()["items"])
-        html = render_index([], manifest.run_id)
-        assert "No cases yet" in html

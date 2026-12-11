@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="IMMUNE">
+  <rect width="32" height="32" rx="8" fill="#0B1220"/>
+  <path d="M16 5.5 25 9v7.2c0 5-3.6 8.6-9 10.3-5.4-1.7-9-5.3-9-10.3V9l9-3.5Z" fill="none" stroke="#7DD3FC" stroke-width="1.8"/>
+  <path d="M12 16.2l2.7 2.7 5.3-5.6" fill="none" stroke="#7DD3FC" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
