@@ -1,0 +1,45 @@
+# Improvement holdout readiness configuration (A6).
+#
+# This file is a readiness manifest, not an execution command. It does not generate or
+# evaluate a dataset. Decision 2 authorizes generation only after Stage A exits and the signed
+# access record exists; the CLI still requires the explicit `--authorize-holdout` flag. Do not
+# bind or unseal this identity before those conditions are met.
+version: improvement-holdout.v1
+status: authorized-pending-stage-a-and-signatures
+protocol: docs/improvement-protocol.md
+protocol_version: improvement-protocol.v1
+protocol_hash: pending-owner-signature
+scenario: configs/scenarios/improvement_holdout_candidate.yaml
+split: detection_holdout
+code_version: "bound-at-preparation"
+power:
+  target_eligible_episodes: 320
+  min_injection_episodes_per_archetype: 40
+  primary_seed: 2029
+  replication_seeds: [2033]
+  noise_profiles: [profile-a.v1, profile-b.v1]
+  precision_target: "0.80"
+  recall_floor: "0.75"
+  max_unresolved_rate: "0.20"
+  precision_test: "one-proportion, H0=0.70, two-sided alpha=0.05, power>=0.95"
+  shift_gate:
+    max_precision_drop_points: 10
+    max_recall_drop_points: 15
+access:
+  required_roles: [evaluation_owner, project_owner]
+  template: docs/improvement-holdout-access-template.md
+  seal_file: SEAL.json
+  unseal_file: DETECTION_UNSEAL.json
+  access_log: HOLDOUT_ACCESS.log
+  allowed_evaluations: 1
+  post_unseal_tuning: 0
+analysis:
+  primary_metric: case_precision_injection_only
+  case_probability: max
+  multiple_comparisons: holm-within-registry
+  unresolved_in_denominator: true
+  report_template: artifacts/reports/improvements/B5/
+notes:
+  - The opened Phase 7 holdout is not reused.
+  - The learning holdout remains sealed.
+  - Do not create a metrics file before the signed access record exists.

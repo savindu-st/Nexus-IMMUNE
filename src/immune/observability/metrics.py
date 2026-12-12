@@ -405,6 +405,51 @@ UI_RENDER_SECONDS = Histogram(
     registry=REGISTRY,
 )
 
+UNRESOLVED_CASE_AGE_SECONDS = Gauge(
+    "immune_unresolved_case_age_seconds",
+    "Age of the oldest unresolved case in the run.",
+    ["run_id"],
+    registry=REGISTRY,
+)
+
+EVIDENCE_COMPLETENESS_RATIO = Gauge(
+    "immune_evidence_completeness_ratio",
+    "Fraction of alarms with complete evidence cards.",
+    registry=REGISTRY,
+)
+
+FAMILY_ALARM_RATE = Gauge(
+    "immune_detection_family_alarm_rate",
+    "Alarms per 1,000 events by detector family.",
+    ["family"],
+    registry=REGISTRY,
+)
+
+SOURCE_LAG_SECONDS = Gauge(
+    "immune_source_lag_seconds",
+    "Observed lag between the newest event and now by source.",
+    ["source"],
+    registry=REGISTRY,
+)
+
+TRIAGE_VALUE_PER_MINUTE = Gauge(
+    "immune_triage_value_per_minute",
+    "Last equal-budget triage value per minute.",
+    registry=REGISTRY,
+)
+
+DR_RPO_SECONDS = Gauge(
+    "immune_dr_rpo_seconds",
+    "Documented recovery point objective for PostgreSQL and the archive.",
+    registry=REGISTRY,
+)
+
+DR_RTO_SECONDS = Gauge(
+    "immune_dr_rto_seconds",
+    "Documented recovery time objective for PostgreSQL and the archive.",
+    registry=REGISTRY,
+)
+
 
 def render_metrics() -> bytes:
     return generate_latest(REGISTRY)

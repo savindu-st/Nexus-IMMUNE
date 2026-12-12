@@ -4,8 +4,8 @@
 > file in the same turn** (see `AGENTS.md`). Add newest change-log entries at the top.
 
 **Last updated:** 2026-12-12
-**Current phase:** Phase 8 implemented and `make verify-phase8` passed as a single target on 2026-12-09 and again post-fix on 2026-12-10; React console (ADR-0038) merged on `main`; AWS deployment infrastructure, Compose AWS overlay, operational deploy/backup scripts and GitHub Actions CD pipeline committed and pushed on `devops/rumesh`; owner sign-off, Docker Compose/pilot probes, managed PITR, live AWS apply and a real-site WMS shadow period remain separate; primary precision and count-efficiency failures plus shift/learning/performance findings remain published; load and Docker notification/WMS-ack chaos deferred by the project owner
-**Working tree:** Committed on `devops/rumesh` (`compose.aws.yaml`, `ops/aws/`, `ops/pilot/Caddyfile`, `Dockerfile`, `.dockerignore`, `.gitignore`, `.env.aws.example`, `infra/terraform/`, `scripts/aws_*.sh`, `.github/workflows/cd.yml`, `docs/aws-deployment.md`, `progress.md`)
+**Current phase:** Phase 8 implemented and `make verify-phase8` passed as a single target on 2026-12-09 and again post-fix on 2026-12-10; React console (ADR-0038) merged on `main`; AWS deployment infrastructure, Compose AWS overlay, operational deploy/backup scripts and GitHub Actions CD pipeline committed and pushed on `devops/rumesh`; the post-Phase 8 improvement program is locally complete across Stage 0/A/B/D and the local E/F/G deliverables, with B5/E3/E7 blocked, F1/F2/F4/F5 and external evidence `not_run`, and the primary 412/274/138 cell and 46 FN episodes **not** reclassified because the holdout artifacts are absent and the opened holdout must not be reopened; owner sign-off, Docker Compose/pilot probes, managed PITR, live AWS apply and a real-site WMS shadow period remain separate; primary precision and count-efficiency failures plus shift/learning/performance findings remain published; load and Docker notification/WMS-ack chaos deferred by the project owner
+**Working tree:** Clean after the improvement-program commit on `dev`; includes the pulled AWS/IaC/CD work, the React console/BFF and the full Stage 0/A/B/D + local E/F/G improvement changes. No push.
 
 ## Current status
 
@@ -34,8 +34,17 @@
 | Phase 7 verification | ✅ Verified | `make verify-phase7` passes as a single target; **355** non-DB, **87** DB, **195** unit, **29** Phase 7 and **2** chaos tests; mypy **134 files**; `replay_equal=true`; `immune:phase7` healthy at `0018` with API/UI/metrics probes; signed off 2026-12-09 |
 | Phase 8 product and pilot readiness | ✅ Implemented — single-target gate passed, owner sign-off pending | Console, Query v1 conformance, deterministic demo player/seed, WMS HTTP adapters + fake WMS, OIDC/RBAC/TLS/secrets, audit anchor, retention/backup/swap, dashboards, ADR-0031..0037, pilot package; migration `0019`; **94 DB**, **416 non-DB**, 12 WMS, 14 pilot, 13 demo, 3 Phase 8 tests; post-fix `make verify-phase8` passed before the Compose demo fixes (rerun pending); the real backup/restore drill passes; post-fix `immune:phase8` builds; Docker Compose demo stack healthy with API/UI/metrics/cases probes; pilot probes, managed PITR and real-site drills `not_run` |
 | Phase 8 verification | ✅ Verified — post-fix single target; Compose demo fixes pending gate rerun | Operator reran `make verify-phase8` after the restore fixes; final line `Phase 8 verification complete (Docker, managed PITR and real-site WMS drills are recorded separately).` The earlier `pg_restore` argument bug and newer-client `transaction_timeout` header are fixed, covered by regression tests, and the operator-confirmed `backup_restore` drill passes. The first Compose demo start then exposed root-owned volumes, a control-writer array query bug and a missing worker heartbeat; all are fixed and need a demo/gate rerun. |
+| Improvement program Stage 0/A/C | ✅ Implemented locally — primary-cell classification blocked | Governance/decision log, frozen protocol (`5318a2df…`), baseline snapshot, diagnostics CLI (A1/A2/A5), precision bounds + invariants (A3), case-level calibration (A4), holdout readiness + authorization guard (A6), profile script (C1), event-log cursor (C2), obligation deadline heap (C3), 14-day budget (C7). Non-DB **470 passed**; replay equal; evidence under `artifacts/reports/improvements/`. The published 412/274/138 and 46 FN episodes were **not** reclassified: the holdout artifacts are absent and the opened holdout was not reopened. The 120-day reference re-run completed at **2,013.796 s** (600 s target missed → **finding**); external evidence remains `not_run`; decisions 2–10 were recorded on 2026-12-12. |
+| Improvement program Stage B/D | ✅ Implemented — B4/D5 negative, B5 blocked | B1 versioned duplicate-family suppression (audit-preserving), B2 gap/recovery test, B3 JSON/HTTP task-context parity, B4 calibration iteration (dedup no effect; task context worsens precision/recall), B5 blocked on the new holdout, D1 faithful triage inputs, D2 equal-minute budgets + ABC-only control, D3 oracle/cost-sensitive portfolio, D4 ABC hybrid, D5 count-efficiency re-run (**−74.11%** vs ABC, 95% CI −80.49% to −66.67%; production policy unchanged). Non-DB **470 passed**; evidence under `artifacts/reports/improvements/`. |
+| Improvement program Stage E/F/G | ✅ Local deliverables complete — external `not_run` | E1 powered false-alarm finding; E2 robust-floor note; E3 blocked; E4/E5 learning arms explicitly invalid; E6 eligible-location IPW; E7 deferred. F1/F2/F4/F5 `not_run`; F3 local sinks pass/external WORM `not_run`; F6 post-pilot; F7 metrics/alerts/DR pass; F8 decisions recorded. G1 local checks pass/full gate `not_run`; G2 sign-off pending; G3 report published; G4 release/rollback recorded, no commit. Evidence under `artifacts/reports/improvements/`; report `docs/improvement-report.md`. |
 
-**Verification:** Phase 8: Ruff/format clean (284 files); mypy **151 files**; import-linter
+**Verification:** Improvement Stage 0/A/C (2026-12-12): Ruff/format clean (**304 files**);
+mypy **157 files**; import-linter **6/6**; non-DB **470 passed, 96 deselected**; OpenAPI
+**39=39**; secret scan clean; `replay_equal=true`; 14-day/100-SKU median **18.067 s** against
+a 60 s budget; diagnostics/invariants/case-calibration and event/perf tests pass. DB, UI,
+Docker, managed PITR, real-site WMS, external anchor and load/chaos are **not run**; the
+120-day reference is **2,013.796 s** (target missed, `finding`); the primary 412/274/138 and 46 FN
+classification is **blocked** by missing holdout artifacts, not inferred. Phase 8: Ruff/format clean (284 files); mypy **151 files**; import-linter
 **6/6**; non-DB **416 passed**; DB **94 passed** at head `0019`; UI 9, WMS 12, pilot 14,
 demo 13, Phase 8 3; OpenAPI **39=39**; `migrate-check` head `0019`; the operator ran
 **`make verify-phase8` as a single target** before the restore fixes and **reran it post-fix on
@@ -175,33 +184,92 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
 
 ## Next
 
-1. Sign off [`docs/phases/phase-8-report.md`](docs/phases/phase-8-report.md). The local
+**Decision state:** decisions 2–10 were recorded on 2026-12-12 with the recommended
+conservative options in [`docs/improvement-governance.md`](docs/improvement-governance.md).
+Stage 0, Stage A and the C2/C3/C7 performance lane are implemented locally (C7 is a published
+**finding** at 2,013.796 s); the primary 412/274/138 cell and 46 FN episodes still need the
+published campaign artifacts (or a new authorized holdout after Stage A exits) before their
+classification can be completed. Do not reopen the opened detection holdout and do not start
+B/D/E tuning until the protocol signatures and the relevant gates are complete.
+
+1. Execute the recorded decisions: keep the console read-only, keep the maintenance-window
+   swap and the ADR-0037 lot-expiry limitation, record the external environments as `not_run`
+   until the owner supplies them, and keep the `>+10%` ABC gate. B1 is implemented behind its
+   disabled-by-default policy; no production enablement is claimed.
+2. Complete the A1/A5 classification from the published campaign artifacts if they are made
+   available; otherwise record them as `blocked` and do not re-score the holdout. The current
+   evidence classifies the demo cell only.
+3. Sign the pending protocol and Stage A reviews. A6 generation remains blocked until A1–A5 are classified and the signatures exist, per decision 2.
+4. C7 is complete: the 120-day reference is **2,013.796 s** (600 s target missed →
+   **finding**), and the 14-day budget is in CI. No further C7 run is scheduled. D5 is a
+   published **fail** (−74.11% vs ABC); keep the production policy and do not rerun it as a
+   fishing exercise.
+5. Sign off [`docs/phases/phase-8-report.md`](docs/phases/phase-8-report.md). The local
    evidence is attached; owner sign-off is pending.
-2. Rerun `make verify-phase8` after the volume/query/heartbeat fixes. The demo stack is
+6. Rerun `make verify-phase8` after the volume/query/heartbeat fixes. The demo stack is
    healthy; still to run are the pilot overlay, `make compose-smoke`, the Docker notification/
    WMS-ack drills, managed PITR and the real-site WMS shadow. Record `pass` or `not_run`; do
    not infer a pass.
-3. Run the managed PITR drill when an instance exists. The local backup/restore drill and the
+7. Run the managed PITR drill when an instance exists. The local backup/restore drill and the
    post-fix `make verify-phase8` single target pass.
-4. Run a real-site WMS shadow period before any real-WMS assisted write; until then ADR-0037
+8. Run a real-site WMS shadow period before any real-WMS assisted write; until then ADR-0037
    keeps real-WMS writes **NO-GO**.
-5. Phase 7 residual: enable branch protection for the required checks; the deferred load and
-   Docker notification/WMS-ack drills remain partial; the reference-workload performance
-   finding remains published.
-6. Decide whether to open the pre-registered learning holdout. The protocol is signed off, but
-   opening it still requires a separate decision and a signed access record.
-7. Decide whether to add an all-truth physical/observed lot-expiry ledger beyond the current
-   injection truth parameters and observable corrected-expiry event; ADR-0037 defers it.
-8. Re-run `make verify-phase4` after the final four changes if a single-target record is
-   required (the affected suites currently pass directly).
-9. Review the implemented React console (ADR-0038,
-   [`docs/ui-react-plan.md`](docs/ui-react-plan.md)); the earlier stdlib plan
-   [`docs/ui-redesign-plan.md`](docs/ui-redesign-plan.md) is superseded in runtime. Run the
-   Docker build/Compose demo and `make verify-phase8` where Docker/Node are available; those
-   were not run in this agent shell.
+9. Phase 7 residual: enable branch protection for the required checks (decision 9 approves the
+   checks; the external setting is the owner's action); the deferred load and Docker
+   notification/WMS-ack drills remain partial; the reference-workload performance finding
+   remains published.
+12. E1/E4/E5/E6 are published; E1 is a finding, E4/E5 are explicitly invalid, and E6 uses the
+    eligible-location frame. E3 and B5 remain blocked on a new authorized holdout; E7 is
+    deferred until a valid learning comparison exists.
+13. F3 local sinks and F7 metrics/alerts pass; F1/F2/F4/F5 remain `not_run` pending Docker,
+    managed PostgreSQL and a real WMS site. G1 local checks pass; run the full
+    `make verify-improvements` where DB/Docker/Node exist, then complete G2 sign-off and G4
+    release.
+10. The learning holdout remains sealed. Decision 2 covers a later learning holdout in
+    principle, but opening it still requires a separate decision, protocol and signed access
+    record.
+11. Decision 5 is NO-GO for the full lot-expiry ledger now. Keep the injection truth and the
+    observable corrected-expiry event; a future ledger needs its own ADR, migration, grants,
+    invariant tests and gate.
+12. Review the implemented React console (ADR-0038,
+    [`docs/ui-react-plan.md`](docs/ui-react-plan.md)); the earlier stdlib plan
+    [`docs/ui-redesign-plan.md`](docs/ui-redesign-plan.md) is superseded in runtime. Run the
+    Docker build/Compose demo and `make verify-phase8` where Docker/Node are available; those
+    were not run in this agent shell.
 
 ## Known limitations
 
+- **Improvement Stage A is partial by data availability:** A1/A2/A3/A4/A5 code and tests are
+  implemented, but the published primary 412/274/138 cell and 46 FN episodes were not
+  reclassified because the holdout artifacts are absent and the opened holdout must not be
+  reopened. Evidence reports the demo calibration cell only. A6 is readiness-only and
+  **blocked** on Stage A exit and the signed protocol/access record (decision 2 authorizes it
+  in principle); no new holdout was generated or evaluated.
+- The 120-day reference performance re-run completed at **2,013.796 s** evaluation plus
+  **252.033 s** generation (122,893 events + 172,801 ticks), a **2.17x** improvement over the
+  Phase 7 4,378.983 s but still **3.36x** above the 600 s target: published as a **finding**.
+  The 14-day/100-SKU median is **18.067 s** against a 60 s budget; action-log/state hashes and
+  `replay_equal=true` are unchanged. Phase 7 did not publish the reference action-log hash, so
+  a direct Phase 7 hash match is not possible.
+- The new diagnostics/calibration reports are additive; no detector, matcher, calibrator,
+  triage policy or case-identity behavior was enabled in production. B1 duplicate-family
+  suppression is implemented behind a disabled-by-default versioned policy; the demo cell has
+  no duplicate-family cases, so B4 shows no precision delta. Full task context is a negative
+  finding on the demo (precision 0.636364, recall 0.875).
+- **D5 count efficiency is a published failure:** the faithful equal-minute triage arm is
+  **−74.11%** vs ABC (95% CI −80.49% to −66.67%) on seeds 42/43/101; the production policy is
+  unchanged. Oracle/hybrid results are diagnostics, not claims.
+- **B5 is blocked:** no new holdout was generated, bound, unsealed or evaluated. A1/A5
+  classification and the signed access record are prerequisites; the opened Phase 7 holdout
+  was not read.
+- B2's powered phantom-receipt recall and B3's real-site substitution quality are not
+  reproduced here; the gap-safety and adapter-parity tests pass.
+- **E1:** 7 false alarms / 5,541 legitimate events (1.263 per 1,000; 7 unique keys).
+- **E4/E5:** the learning arms are identical by construction and the report is explicitly
+  invalid; 8 labels, 1 censored case, 0 duplicate label IDs. No lift is claimed.
+- **E6:** eligible-location audit frame is 47 locations vs 9 detected-case locations.
+- **F3:** local anchor sinks pass; external WORM is `not_run`. **F7** metrics/alerts and DR
+  targets are added; managed PITR is `not_run`. F1/F2/F4/F5 and F6/F8 remain `not_run`/deferred.
 - Phase 5 is **fully verified**: migration `0016`, 75 DB tests, `make verify-phase5`, the
   5,000-case perf slice, the equal-budget curve, the `immune:phase5` Compose stack and the
   ADR-0022 assisted-mode go/no-go (GO stub, NO-GO real WMS) all pass.
@@ -298,6 +366,176 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
   `--database-url`.
 
 ## Change log
+
+### 2026-12-12 — Stage E/F/G, observability and final report
+
+- **E1:** added `scripts/improvement_e1_false_alarms.py` and ran the legitimate scenario across
+  seeds 42/43/101 and profile A/B. **7 false alarms / 5,541 events** (1.263 per 1,000; 7 unique
+  keys, not one duplicated case). Published as a finding.
+- **E4/E5:** the learning report now computes arm signatures, marks identical arms
+  `degenerate=true` and `result_valid=false`, and publishes label diagnostics (8 labels, 7
+  confirmed, 1 rejected, 1 censored, 0 duplicate IDs, delay 390–1397 min). No lift is claimed.
+- **E6:** the audit frame uses **47 eligible physical locations** instead of the 9 detected-case
+  locations; the detected-case frame is retained as a comparison and IPW diagnostics remain.
+- **E2/E3/E7:** E2 notes the existing MAD variance floor and defers powered comparison; E3 is
+  blocked on a new profile-B holdout; E7 is deferred because E4/E5 are invalid. No holdout was
+  opened.
+- **F1/F2/F4/F5:** recorded `not_run` because Docker/Compose, managed PostgreSQL and a real WMS
+  site are unavailable. **F3:** local file/stdout/webhook anchor sinks and chain verification
+  pass; an external WORM/S3 Object Lock sink is `not_run`. **F7:** added unresolved-case age,
+  evidence completeness, family alarm rate, source lag, triage value/minute and DR gauges,
+  plus alert rules and documented RPO/RTO targets. **F6/F8:** console decision form post-pilot;
+  zero-downtime swap deferred; lot-expiry ledger NO-GO now.
+- **G1/G3/G4:** added `make verify-improvements` (local checks pass; full DB/Docker/UI matrix
+  `not_run`), published [`docs/improvement-report.md`](docs/improvement-report.md), and recorded
+  release/rollback notes. G2 owner sign-off remains pending. No commit/push/tag.
+- Checks: Ruff/format clean (**304 files**); mypy **157 files**; import-linter **6/6**;
+  non-DB **470 passed, 96 deselected**; OpenAPI **39=39**; secret scan clean;
+  `replay_equal=true`; observability/alert contract tests pass; `git diff --check` clean.
+  Evidence for E1–E7, F1–F8 and G1–G4 is under `artifacts/reports/improvements/`.
+- **Follow-up:** G2 owner review/sign-off; B5/E3/E7 holdout authorization; F1/F2/F4/F5 external
+  environments; A1/A5 primary-cell artifacts. Do not infer a pass for any `not_run` item.
+
+### 2026-12-12 — Stage B (precision) and Stage D (triage value)
+
+- **B1 duplicate-family suppression:** added `CaseIdentityPolicy` and
+  `configs/policy/case_identity.v1.yaml` (disabled by default), lifecycle merge into one
+  primary case with a `DUPLICATE` suppression record and secondary alarm evidence, no history
+  deletion. Demo calibration has no duplicate-family cases, so the result is a zero delta.
+- **B2 source-outage safety:** added a real `Phase2CaseService` gap/recovery test proving no
+  case during a source gap and exactly one case/evidence card after recovery. The powered
+  10/30 phantom recall is not reproduced without the campaign artifacts.
+- **B3 task-context fidelity:** added JSON/HTTP `TaskContext` parity and explicit degradation
+  tests. Full task context lowers demo substitution recall (negative finding); no
+  event-contract change.
+- **B4 calibration iteration:** added `scripts/improvement_b4_calibration.py` comparing
+  baseline, dedup, task context and both. Demo: dedup 0.888889/1.000 (no change), task context
+  0.636364/0.875; decision `publish_negative_or_finding`; B5 not authorized by the result.
+- **B5:** **blocked**. No new holdout was generated, bound, unsealed or evaluated; A1/A5
+  classification and the signed access record are prerequisites. The opened Phase 7 holdout
+  was not read.
+- **D1 faithful inputs:** `EvaluationCase` now carries optional qty, calibrated probability,
+  action minutes and value at risk; `triage_curve` uses them, with `legacy_inputs=True` only
+  for the old comparison arm.
+- **D2 equal budget:** all arms debit minutes, report spent/unspent and respect the same
+  budget; `abc_only` is the explicit control and D5 uses a paired bootstrap over seeds.
+- **D3 oracles / D4 hybrid:** added oracle probability/value/duration arms, a deterministic
+  cost-sensitive greedy portfolio, and a separately labelled `abc_hybrid` arm with
+  `value_from_abc_cents` and episode de-duplication.
+- **D5 count efficiency:** seeds 42/43/101 give **−74.11%** vs ABC (95% CI −80.49% to
+  −66.67%); gate **fail**, production policy unchanged. Oracle gaps and hybrid values are
+  reported as diagnostics. `scripts/improvement_d5_count_efficiency.py` and `make
+  improvement-b4`/`improvement-d5` added; `triage-eval` now uses the faithful curve.
+- Checks: Ruff/format clean (**304 files**); mypy **157 files**; import-linter **6/6**;
+  non-DB **470 passed, 96 deselected**; OpenAPI **39=39**; secret scan clean;
+  `replay_equal=true`; `git diff --check` clean. B1/B2/B3/B4/B5/D1–D5 evidence is under
+  `artifacts/reports/improvements/`. **Not run:** DB/migrations, UI, Docker/Compose, managed
+  PITR, real-site WMS, external anchor, load/chaos. No commit made.
+- **Follow-up:** B5 remains blocked on the new holdout and signatures; D5 keeps the current
+  policy and publishes the negative result. Do not call this a precision or count-efficiency
+  pass.
+
+### 2026-12-12 — Improvement decisions 2–10 recorded; pull `main`
+
+- Recorded decisions 2–10 in [`docs/improvement-governance.md`](docs/improvement-governance.md)
+  with the recommended conservative options: new holdout authorized in principle only after
+  Stage A exits; console decision form post-pilot; maintenance-window swap and ADR-0037
+  lot-expiry limitation retained; external evidence owners assigned with environments pending;
+  the `>+10%` ABC gate kept primary with cost-sensitive/oracle results secondary; B1
+  deduplication approved behind a versioned, audit-preserving policy; new CI checks and branch
+  protection approved; single-engineer sequence with C parallel to A.
+- Updated the A6 readiness config (`authorized-pending-stage-a-and-signatures`), the access
+  template, the plan status/decision record, known limitations, status report and the
+  holdout-readiness test. A6 still generates nothing: it is blocked on A1–A5 classification
+  and the signed protocol/access record.
+- Pulled `origin/main` by fast-forward (dev was an ancestor). The pull brought the AWS
+  deployment/IaC and CD work from `devops/rumesh` (26 files, including
+  `infra/terraform/`, `compose.aws.yaml`, `scripts/aws_*.sh`, `.github/workflows/cd.yml` and
+  `docs/aws-deployment.md`). The only overlap with local work was `progress.md`; the conflict
+  was resolved by keeping both the improvement and AWS entries. Two broken relative
+  `.github/workflows/*` links in `docs/aws-deployment.md` were corrected. No merge commit and
+  no push.
+- Checks: `docs/improvement-governance.md` and the plan Markdown links checked; holdout test
+  updated; Ruff/format, mypy, import-linter, non-DB **454 passed**, OpenAPI 39=39, secret scan
+  clean and `replay_equal=true` remain the current evidence. No commit made.
+
+### 2026-12-12 — Improvement Stage 0/A + performance lane
+
+- Added the program governance and frozen protocol:
+  [`docs/improvement-governance.md`](docs/improvement-governance.md) (role owners, 10-decision
+  log, review cadence, no-go rules, branch-protection list) and
+  [`docs/improvement-protocol.md`](docs/improvement-protocol.md) (primary denominator,
+  unresolved bounds, duplicate policy, new-holdout power analysis, two-iteration limit,
+  multiplicity, missing data, stop/go). Protocol SHA-256
+  `5318a2df8ccb26ef9b4487587d11d98df0b9b0d0fd99631b09f074bfd8217e59`.
+- Added the diagnostic layer (`src/immune/eval/diagnostics.py`,
+  `immune-eval diagnostics`): nine-bucket case classification, exact reconciliation,
+  duplicate distribution/ceiling, precision sensitivity bounds, FN coverage and per-family
+  contribution. Added `src/immune/eval/case_calibration.py` and case-level calibration /
+  decision-curve fields in the detection report. Both are evaluation-only and do not tune the
+  detector or matcher.
+- Added metric invariants and CI: `precision_if_unresolved_fp`, `precision_if_unresolved_tp`,
+  `unresolved_rate` (scope, arm and pooled), `tests/unit/test_eval_invariants.py`,
+  `tests/unit/test_eval_diagnostics.py`, `tests/unit/test_case_calibration.py`, and
+  `make test-eval-diagnostics` / `make test-eval-invariants` + the `eval-diagnostics` CI job.
+  The run-end disposition audit reports open/closed and anomalies and auto-closes nothing.
+- Added A6 readiness: `configs/eval/improvement_holdout.v1.yaml`,
+  `configs/scenarios/improvement_holdout_candidate.yaml`,
+  `docs/improvement-holdout-access-template.md`, and an explicit `--authorize-holdout` gate on
+  `prepare_holdout`/the CLI. `tests/unit/test_improvement_holdout.py` verifies the readiness
+  config and the sealed split. No holdout was generated, opened or scored.
+- Performance: `read_events` now slices by append offset (`C2`), and ticks use a lazy
+  deadline heap for open obligations (`C3`) with data-gap re-queue, deterministic ties and
+  restore rebuilds. Added `scripts/profile_eval.py` (`C1`), a 14-day/100-SKU median-of-three
+  budget (`tests/perf/test_improvement_perf_budget.py`, `perf_budget` marker, 60 s budget,
+  measured 18.067 s), `make eval-perf-14d`, `make test-perf-budget` and the CI `perf-budget`
+  job. Added [`docs/performance.md`](docs/performance.md) with the recipe, target and hash
+  rule. Golden/recovery/replay hashes are unchanged (`replay_equal=true`). The 120-day
+  reference completed at **2,013.796 s** evaluation + 252.033 s generation (2.17× faster than
+  Phase 7, still above 600 s), published as a `finding` in `artifacts/reports/improvements/C7/`.
+- Evidence: `artifacts/reports/improvements/` for P0.1–P0.3, A1–A6, C1–C3 and C7, plus the demo
+  diagnostics reports. A1/A5 are `finding` because the primary cell is not reproducible from
+  this workspace; A6 is `blocked`; C7 is a `finding` (2,013.796 s, target missed).
+- Checks: Ruff/format clean (**304 files**); mypy **157 files**; import-linter **6/6**;
+  non-DB **470 passed, 96 deselected**; target diagnostics **12 passed**; invariants
+  **5 passed**; event/perf code **17 passed**; phase7 campaign/holdout **15 passed**;
+  OpenAPI **39=39**; secret scan clean; `replay_equal=true`; `git diff --check` clean.
+  **Not run:** DB/migrations (no PostgreSQL), UI (no Node), Docker/Compose, managed PITR,
+  real-site WMS, external anchor and load/chaos. `make` is not
+  installed, so equivalent `uv` commands were run directly. No commit made.
+- **Follow-up:** decisions 2–10 were recorded on 2026-12-12; complete A1/A5 from published
+  campaign artifacts or a new authorized holdout after Stage A exits; sign the protocol and
+  Stage A reviews. C7 is a published finding. Do not tune on the opened detection holdout.
+
+### 2026-12-12 — Post-Phase 8 improvement implementation plan
+
+- Added [`docs/improvement-implementation-plan.md`](docs/improvement-implementation-plan.md):
+  a stage-gated execution plan for the post-Phase 8 program. It contains
+  **45 work packages** across program setup (P0), measurement integrity (A), precision
+  remediation (B), performance (C), triage value (D), shift/learning (E), operations/product
+  (F) and verification/release (G).
+- Each work package records priority, relative effort, dependencies, owner role, tasks, areas,
+  verification commands, acceptance criteria and an evidence path. The plan adds:
+  - a frozen remediation protocol before tuning;
+  - a new pre-registered holdout requirement for precision/shift claims;
+  - metric invariants that keep unresolved cases in the denominator and prevent closure from
+    creating true positives;
+  - a performance lane that fixes the identified quadratic paths (event-log cursor, deadline
+    heap, pending/promotion indexes, state-hash cache, incremental features) and a 14-day CI
+    budget;
+  - faithful triage inputs, equal-budget accounting, ABC-only and oracle controls;
+  - non-degenerate learning arms and eligible-location IPW;
+  - load/chaos, external anchor, managed PITR, real-site WMS shadow, console decision-form
+    safety, observability/DR and the lot-expiry/zero-downtime decision gates;
+  - a full verification matrix, owner decisions, risks and a deferred backlog.
+- Linked the implementation plan from the README documentation index; it is the single source of
+  execution sequencing.
+- **Checks:** documentation-only; no source, test, contract, migration or Compose file changed.
+  `git diff --check` clean; docs contract tests **2 passed**; Markdown links and final newlines
+  checked. No commit made.
+- **Follow-up:** owner decision 1 (approve the plan and assign owners) and decisions 2–10 in the
+  implementation plan §10. Start with P0.1–P0.3, then Stage A; do not tune on the opened
+  detection holdout.
 
 ### 2026-12-12 — AWS deployment readiness and GitHub Actions CD pipeline
 

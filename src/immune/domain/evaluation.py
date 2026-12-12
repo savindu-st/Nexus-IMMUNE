@@ -933,6 +933,11 @@ class EvaluationCase:
     first_seen: datetime | None
     finalized_at: datetime | None
     lot_id: str | None = None
+    close_reason: str | None = None
+    qty: Decimal | None = None
+    calibrated_probability: Decimal | None = None
+    action_minutes: int | None = None
+    value_at_risk_cents: int | None = None
 
     @property
     def unresolved(self) -> bool:

@@ -85,6 +85,16 @@ class ArmEvaluation:
     def recall(self) -> float:
         return self.true_positives / self.total_episodes if self.total_episodes else 0.0
 
+    @property
+    def precision_if_unresolved_tp(self) -> float:
+        denominator = self.true_positives + self.false_positives + self.unresolved_cases
+        return (self.true_positives + self.unresolved_cases) / denominator if denominator else 0.0
+
+    @property
+    def unresolved_rate(self) -> float:
+        denominator = self.true_positives + self.false_positives + self.unresolved_cases
+        return self.unresolved_cases / denominator if denominator else 0.0
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "section": self.section,
@@ -103,6 +113,9 @@ class ArmEvaluation:
             "cases": self.cases,
             "precision": _rounded(self.precision),
             "precision_excluding_unresolved": _rounded(self.precision_excluding_unresolved),
+            "precision_if_unresolved_fp": _rounded(self.precision),
+            "precision_if_unresolved_tp": _rounded(self.precision_if_unresolved_tp),
+            "unresolved_rate": _rounded(self.unresolved_rate),
             "recall": _rounded(self.recall),
             "brier": _rounded(self.brier),
             "ece": _rounded(self.ece),
@@ -170,6 +183,21 @@ class PooledMetrics:
             "data_gap_cases": self.data_gap_cases,
             "precision": _rounded(self.precision),
             "precision_excluding_unresolved": _rounded(self.precision_excluding_unresolved),
+            "precision_if_unresolved_fp": _rounded(self.precision),
+            "precision_if_unresolved_tp": _rounded(
+                (self.true_positives + self.unresolved_cases)
+                / max(
+                    1,
+                    self.true_positives + self.false_positives + self.unresolved_cases,
+                )
+            ),
+            "unresolved_rate": _rounded(
+                self.unresolved_cases
+                / max(
+                    1,
+                    self.true_positives + self.false_positives + self.unresolved_cases,
+                )
+            ),
             "recall": _rounded(self.recall),
             "precision_wilson": {
                 "low": _rounded(self.precision_wilson.low),

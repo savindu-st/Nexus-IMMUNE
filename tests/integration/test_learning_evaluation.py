@@ -133,6 +133,10 @@ def test_learning_evaluation_arms_negative_control_and_audits(evaluation) -> Non
     assert payload["censoring"]["censored"] >= 0
     assert payload["detection_holdout_read"] is False
     assert payload["holdout_opened"] is False
+    assert payload["non_degeneracy"]["degenerate"] is True
+    assert payload["non_degeneracy"]["valid"] is False
+    assert payload["audits"]["frame_source"] == "eligible_location"
+    assert payload["audits"]["frame_size"] >= payload["audits"]["detected_frame_size"]
 
 
 def test_sim_operator_labels_are_deterministic(evaluation) -> None:

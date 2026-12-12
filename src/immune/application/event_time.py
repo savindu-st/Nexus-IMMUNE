@@ -8,6 +8,8 @@ every decision is derived from the event log and the injected policy; no wall cl
 from __future__ import annotations
 
 import hashlib
+import heapq
+import itertools
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
@@ -98,6 +100,12 @@ class EventTimeEngine:
         self._force_window_entities: set[str] = set()
         self.classifications: dict[UUID, EventClassification] = {}
         self.finalization_lags_ms: list[float] = []
+        # Deadline heap for open putaway obligations. Entries are lazily validated on
+        # pop, so a closed or rebuilt obligation costs no scan. Ties preserve the
+        # previous (deadline, obligation_id) order.
+        self._deadline_heap: list[tuple[datetime, str, UUID]] = []
+        self._deadline_state: TwinStateV2 | None = None
+        self._deadline_synced = 0
         self._register_sources()
 
     # -- lifecycle ----------------------------------------------------------------
@@ -476,21 +484,61 @@ class EventTimeEngine:
         )
 
     # -- alarms, promotion and supersession --------------------------------------
+    def _sync_deadline_heap(self, state: TwinStateV2) -> None:
+        """Add newly opened putaway obligations to the deadline heap.
+
+        The heap is rebuilt only when the observed state object changes (restore or a
+        correction replay), otherwise new obligations are appended by insertion order.
+        """
+        if self._deadline_state is not state:
+            self._deadline_heap = [
+                (obligation.deadline, str(obligation.obligation_id), obligation.obligation_id)
+                for obligation in state.obligations.values()
+                if obligation.kind is ObligationKind.PUTAWAY
+                and obligation.status is ObligationStatus.OPEN
+            ]
+            heapq.heapify(self._deadline_heap)
+            self._deadline_state = state
+            self._deadline_synced = len(state.obligations)
+            return
+        total = len(state.obligations)
+        if total < self._deadline_synced:
+            self._deadline_synced = total
+            return
+        if total == self._deadline_synced:
+            return
+        for obligation_id in itertools.islice(state.obligations, self._deadline_synced, None):
+            obligation = state.obligations[obligation_id]
+            if (
+                obligation.kind is ObligationKind.PUTAWAY
+                and obligation.status is ObligationStatus.OPEN
+            ):
+                heapq.heappush(
+                    self._deadline_heap,
+                    (obligation.deadline, str(obligation.obligation_id), obligation.obligation_id),
+                )
+        self._deadline_synced = total
+
     def _check_alarms_and_cases(self, tick: TickEvent) -> None:
         if self._case_service is None:
             return
         state = self._state if self._canonical_order else self._live.state
-        for obligation in sorted(
-            state.obligations.values(), key=lambda row: (row.deadline, str(row.obligation_id))
-        ):
+        self._sync_deadline_heap(state)
+        blocked: list[tuple[datetime, str, UUID]] = []
+        while self._deadline_heap and self._deadline_heap[0][0] <= tick.occurred_at:
+            deadline, obligation_key, obligation_id = heapq.heappop(self._deadline_heap)
+            obligation = state.obligations.get(obligation_id)
             if (
-                obligation.kind is not ObligationKind.PUTAWAY
+                obligation is None
+                or obligation.kind is not ObligationKind.PUTAWAY
                 or obligation.status is not ObligationStatus.OPEN
-                or tick.occurred_at < obligation.deadline
+                or obligation.deadline != deadline
             ):
                 continue
             source = state.sources.get(obligation.source_id)
             if source is None or source.status is SourceStatus.DATA_GAP:
+                # Keep the obligation due; a later tick after recovery must still alarm.
+                blocked.append((deadline, obligation_key, obligation_id))
                 continue
             alarm_id = alarm_id_for(
                 self._run_id, obligation.obligation_id, EvidenceReason.PHANTOM_RECEIPT.value
@@ -513,6 +561,8 @@ class EventTimeEngine:
             )
             self._case_service.handle(alarm, state)
             self._raised.add(alarm_id)
+        for entry in blocked:
+            heapq.heappush(self._deadline_heap, entry)
 
     def _maybe_promote(self, at: datetime) -> None:
         if self._case_service is None:

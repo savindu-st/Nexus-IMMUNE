@@ -12,6 +12,7 @@ from typing import Any
 
 import yaml
 
+from immune.application.case_identity import CaseIdentityPolicy
 from immune.domain.triage import (
     ControlPolicy,
     CostPolicy,
@@ -25,6 +26,7 @@ DEFAULT_TRIAGE = ROOT / "configs" / "policy" / "triage.v1.yaml"
 DEFAULT_COSTS = ROOT / "configs" / "policy" / "costs.v1.yaml"
 DEFAULT_CONTROL = ROOT / "configs" / "policy" / "control.v1.yaml"
 DEFAULT_VALUATION = ROOT / "configs" / "eval" / "valuation.v1.yaml"
+DEFAULT_CASE_IDENTITY = ROOT / "configs" / "policy" / "case_identity.v1.yaml"
 
 
 def _load_mapping(path: Path) -> dict[str, Any]:
@@ -54,6 +56,10 @@ def load_valuation_policy(path: Path | None = None) -> ValuationPolicy:
     return replace(policy, config_hash=canonical_hash(policy.canonical_dict()))
 
 
+def load_case_identity_policy(path: Path | None = None) -> CaseIdentityPolicy:
+    return CaseIdentityPolicy.from_mapping(_load_mapping(path or DEFAULT_CASE_IDENTITY))
+
+
 def combined_policy_hash(
     triage: TriagePolicy, costs: CostPolicy, control: ControlPolicy | None = None
 ) -> str:
@@ -67,12 +73,14 @@ def combined_policy_hash(
 
 
 __all__ = [
+    "DEFAULT_CASE_IDENTITY",
     "DEFAULT_CONTROL",
     "DEFAULT_COSTS",
     "DEFAULT_TRIAGE",
     "DEFAULT_VALUATION",
     "ROOT",
     "combined_policy_hash",
+    "load_case_identity_policy",
     "load_control_policy",
     "load_cost_policy",
     "load_triage_policy",

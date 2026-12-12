@@ -235,6 +235,8 @@ class LearningEvaluation:
     audits: Mapping[str, Any]
     censoring: Mapping[str, Any]
     holdout_opened: bool
+    arms_degenerate: bool = False
+    result_valid: bool = True
     detection_holdout_read: bool = False
 
     def to_dict(self) -> dict[str, Any]:
@@ -256,6 +258,20 @@ class LearningEvaluation:
                 ),
             },
             "arms": [arm.to_dict() for arm in self.arms],
+            "non_degeneracy": {
+                "degenerate": self.arms_degenerate,
+                "valid": self.result_valid,
+                "arm_signatures": {
+                    arm.name: {
+                        "precision": f"{arm.precision:f}",
+                        "recall": f"{arm.recall:f}",
+                        "fitness": f"{arm.fitness:f}",
+                        "brier": f"{arm.brier:f}",
+                        "labels": arm.labels,
+                    }
+                    for arm in self.arms
+                },
+            },
             "negative_control": dict(self.negative_control),
             "audits": dict(self.audits),
             "censoring": dict(self.censoring),
@@ -406,7 +422,13 @@ def evaluate_learning(
         controller_minutes=controller_minutes,
         detected_true_positives=scope.true_positives,
         calibrated=calibrated,
+        eligible_frame=_eligible_audit_frame(evaluation),
     )
+    signatures = {
+        arm.name: (arm.precision, arm.recall, arm.fitness, arm.cost_fitness, arm.brier, arm.labels)
+        for arm in arms
+    }
+    degenerate = len(set(signatures.values())) == 1
     return LearningEvaluation(
         dataset_id=evaluation.dataset.dataset_id,
         run_id=evaluation.dataset.run_id,
@@ -426,6 +448,8 @@ def evaluate_learning(
             ],
         },
         holdout_opened=split == protocol.split and open_holdout,
+        arms_degenerate=degenerate,
+        result_valid=not degenerate,
     )
 
 
@@ -469,6 +493,36 @@ def _shuffled_control(labels: Sequence[SimulatedLabel], truth_positive: set[str]
     }
 
 
+def _eligible_audit_frame(evaluation: DetectionEvaluation) -> tuple[AuditFrameLocation, ...]:
+    """Build the eligible-location frame from the dataset's physical inventory.
+
+    The detected-case frame is retained only as a comparison. Production IPW must sample the
+    eligible locations, not the cases that happened to be detected.
+    """
+    zones = evaluation.dataset.zones
+    seen: set[tuple[str, str]] = set()
+    frame: list[AuditFrameLocation] = []
+    for row in evaluation.dataset.physical_balances:
+        key = (row.gtin, row.location_id)
+        if key in seen:
+            continue
+        seen.add(key)
+        location = row.location_id
+        frame.append(
+            AuditFrameLocation(
+                gtin=row.gtin,
+                location_key=location,
+                zone_key=zones.get(location, ""),
+                value_bucket="standard",
+                zone_risk="cold" if location.upper().startswith("COLD") else "normal",
+                confidence_bucket="low",
+                archetype_family="unflagged",
+            )
+        )
+    frame.sort(key=lambda item: (item.gtin, item.location_key))
+    return tuple(frame)
+
+
 def _audit_slice(
     *,
     rows: Sequence[Mapping[str, Any]],
@@ -479,10 +533,11 @@ def _audit_slice(
     controller_minutes: int,
     detected_true_positives: int,
     calibrated: Mapping[tuple[str, str], Decimal] | None = None,
+    eligible_frame: Sequence[AuditFrameLocation] | None = None,
 ) -> dict[str, Any]:
-    frame: list[AuditFrameLocation] = []
+    detected_frame: list[AuditFrameLocation] = []
     for row in rows:
-        frame.append(
+        detected_frame.append(
             AuditFrameLocation(
                 gtin=str(row["gtin"]),
                 location_key=str(row["location_key"]),
@@ -493,6 +548,8 @@ def _audit_slice(
                 archetype_family="unflagged",
             )
         )
+    source = "eligible_location" if eligible_frame is not None else "detected_case"
+    frame = list(eligible_frame) if eligible_frame is not None else detected_frame
     budget = audit_budget_samples(
         controller_minutes=controller_minutes,
         audit_reserve_share=audit_reserve_share,
@@ -543,7 +600,9 @@ def _audit_slice(
         frame_size=len(frame),
     )
     return {
+        "frame_source": source,
         "frame_size": len(frame),
+        "detected_frame_size": len(detected_frame),
         "budget_samples": budget,
         "planned": len(planned),
         "sweep": [f"{value:f}" for value in protocol.audit_budget_sweep],

@@ -22,6 +22,9 @@ from uuid import uuid5
 from immune.adapters.clock.system import FixedClock
 from immune.adapters.in_memory.detection import InMemoryDetectionAlarmRepository
 from immune.adapters.in_memory.repositories import InMemoryCaseRepository
+from immune.adapters.in_memory.triage import InMemoryTriageRepository
+from immune.application.case_identity import CaseIdentityPolicy
+from immune.application.case_lifecycle import CaseLifecycleService
 from immune.application.detection import DetectionAlarmService
 from immune.application.detection_config import (
     baseline_config_hash,
@@ -33,6 +36,7 @@ from immune.application.detection_config import (
     load_tournament_config,
     tournament_config_hash,
 )
+from immune.application.triage_config import load_triage_policy
 from immune.detectors.baseline import BaselineArtifact, fit_baseline
 from immune.detectors.calibration import (
     brier_score,
@@ -139,6 +143,7 @@ class DetectionEvaluation:
     evidence_complete: int
     evidence_total: int
     storage: str = "memory"
+    case_identity_policy: Any = None
 
     def summary(self) -> dict[str, Any]:
         return {
@@ -235,6 +240,7 @@ def evaluate_arm_results(
     tournament: TournamentConfig,
     dataset: DatasetBundle,
     calibrators: Mapping[Any, Any] | None = None,
+    case_identity_policy: CaseIdentityPolicy | None = None,
 ) -> tuple[ArmResult, tuple[EvaluationCase, ...], tuple[Any, ...]]:
     allowed = set(families)
     filtered = [result for result in results if result.family.value in allowed]
@@ -257,7 +263,21 @@ def evaluate_arm_results(
     alarm_repository = InMemoryDetectionAlarmRepository()
     case_repository = InMemoryCaseRepository()
     clock = FixedClock(dataset.scenario.run_end)
-    service = DetectionAlarmService(alarm_repository, case_repository, clock)
+    lifecycle = None
+    if case_identity_policy is not None and case_identity_policy.enabled:
+        lifecycle = CaseLifecycleService(
+            case_repository=case_repository,
+            triage_repository=InMemoryTriageRepository(),
+            policy=load_triage_policy(),
+            clock=clock,
+            identity_policy=case_identity_policy,
+        )
+    service = DetectionAlarmService(
+        alarm_repository,
+        case_repository,
+        clock,
+        case_lifecycle=lifecycle,
+    )
     alarms = []
     for result in sorted(
         calibrated,
@@ -463,6 +483,7 @@ def evaluate_detection(
     baseline_override: BaselineArtifact | None = None,
     allow_holdout: bool = False,
     holdout_protocol_hash: str | None = None,
+    case_identity_policy: CaseIdentityPolicy | None = None,
 ) -> DetectionEvaluation:
     baseline_config, families_config, calibration_config, tournament_config = _load_configs()
     scoring = score_detection(
@@ -521,6 +542,7 @@ def evaluate_detection(
             seed=seed,
             tournament=tournament_config,
             dataset=dataset,
+            case_identity_policy=case_identity_policy,
         )
         arm_result = replace(arm_result, name=name)
         arms.append(arm_result)
@@ -596,6 +618,7 @@ def evaluate_detection(
         metrics=metrics,
         evidence_complete=evidence_complete,
         evidence_total=evidence_total,
+        case_identity_policy=case_identity_policy,
         baseline_config=baseline_config,
         families_config=families_config,
         calibration_config=calibration_config,

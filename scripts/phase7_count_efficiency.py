@@ -31,7 +31,8 @@ def build_report(root: Path, *, budget_fraction: str = "1.00", seed: int = 7) ->
             continue
         arms = {str(arm["arm"]): arm for arm in point["arms"]}
         triage = int(arms["triage"]["value_found_cents"])
-        abc = int(arms["abc"]["value_found_cents"])
+        abc_arm = arms.get("abc_only", arms["abc"])
+        abc = int(abc_arm["value_found_cents"])
         gain = (triage - abc) / abc if abc else 0.0
         seed_part = path.parents[3].name if len(path.parents) >= 4 else path.stem
         rows.append(
@@ -43,6 +44,12 @@ def build_report(root: Path, *, budget_fraction: str = "1.00", seed: int = 7) ->
                 "triage_value_cents": triage,
                 "abc_value_cents": abc,
                 "relative_value_gain": round(gain, 6),
+                "triage_spent_minutes": arms["triage"].get("spent_minutes"),
+                "abc_spent_minutes": abc_arm.get("spent_minutes"),
+                "oracle_gap_cents": point.get("oracle_gap_cents"),
+                "hybrid_value_cents": (
+                    arms["abc_hybrid"]["value_found_cents"] if "abc_hybrid" in arms else None
+                ),
             }
         )
     values = [row["relative_value_gain"] for row in rows]

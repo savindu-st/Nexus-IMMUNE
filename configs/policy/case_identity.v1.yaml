@@ -1,0 +1,16 @@
+# Case-identity and duplicate-family suppression policy (B1).
+#
+# The default is disabled. B4 evaluates the enabled arm on calibration before any
+# production change. A merge never deletes a case or alarm: the secondary alarm is attached
+# to the primary case as evidence and a DUPLICATE suppression record is written.
+version: case-identity.v1
+policy_version: policy.case-identity.v1
+enabled: false
+merge_window_minutes: 60
+family_groups:
+  quantity:
+    - missing_scan
+    - quantity_mismatch
+  expiry:
+    - expiry_drift
+    - expiry_fefo

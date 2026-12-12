@@ -74,8 +74,22 @@ class InMemoryEventLog:
     def read_events(
         self, run_id: str, *, after_offset: int = 0, limit: int = 500
     ) -> Sequence[EventRecord]:
+        """Read events after ``after_offset`` in append order.
+
+        Offsets are dense (``offset == index + 1``) for a normal log, so the common path
+        slices directly instead of scanning from the beginning. A log mutated out of
+        order (for example a restored fixture with gaps) falls back to the filtering
+        contract rather than returning a wrong slice.
+        """
+        if limit <= 0:
+            return ()
         with self._lock:
             records = self._records.get(run_id, [])
+            if not records:
+                return ()
+            start = max(0, after_offset)
+            if start < len(records) and records[start].offset == after_offset + 1:
+                return tuple(records[start : start + limit])
             return tuple(record for record in records if record.offset > after_offset)[:limit]
 
     def head(self, run_id: str) -> int:

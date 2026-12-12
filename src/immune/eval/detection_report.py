@@ -20,7 +20,10 @@ from immune.application.detection_config import (
     families_config_hash,
     tournament_config_hash,
 )
+from immune.application.triage_config import load_cost_policy, load_valuation_policy
 from immune.domain.detection import feature_schema_hash
+from immune.eval.case_calibration import case_calibration_report
+from immune.eval.config import load_budget
 from immune.eval.detection import DetectionEvaluation
 from immune.eval.parquet import Column, write_parquet
 
@@ -58,6 +61,22 @@ def build_metrics(evaluation: DetectionEvaluation) -> dict[str, Any]:
         key: value.to_dict() for key, value in sorted(evaluation.metrics.by_archetype.items())
     }
     labels = evaluation.labels
+    valuation = load_valuation_policy()
+    costs = load_cost_policy()
+    budget = load_budget()
+    case_calibration = case_calibration_report(
+        evaluation.calibrated_results,
+        labels,
+        bins=evaluation.calibration_config.bins,
+        value_at_risk_cents=lambda gtin, family: valuation.value_at_risk_cents(
+            gtin=gtin,
+            family=family,
+            qty=None,
+        ),
+        minutes=budget.count_minutes,
+        false_alarm_cents=costs.false_alarm_cents,
+        labour_cost_cents_per_minute=budget.labour_cost_cents_per_minute,
+    )
     return {
         "dataset_id": evaluation.dataset.dataset_id,
         "run_id": evaluation.dataset.run_id,
@@ -82,7 +101,23 @@ def build_metrics(evaluation: DetectionEvaluation) -> dict[str, Any]:
             "positive": sum(1 for value in labels.values() if value),
             "negative": sum(1 for value in labels.values() if not value),
         },
+        "case_identity": {
+            "enabled": bool(
+                evaluation.case_identity_policy and evaluation.case_identity_policy.enabled
+            ),
+            "policy_hash": (
+                sha256_hex(canonical_json(evaluation.case_identity_policy.canonical_dict()))
+                if evaluation.case_identity_policy is not None
+                else None
+            ),
+            "policy": (
+                evaluation.case_identity_policy.canonical_dict()
+                if evaluation.case_identity_policy is not None
+                else None
+            ),
+        },
         "calibration_gate": evaluation.calibration.get("gate", {}),
+        "case_calibration": case_calibration,
         "evidence": {
             "complete": evaluation.evidence_complete,
             "total": evaluation.evidence_total,
@@ -180,6 +215,32 @@ def _markdown(evaluation: DetectionEvaluation, metrics: Mapping[str, Any]) -> st
         lines.append(
             f"| {family} | {row['positives']} | {row['negatives']} "
             f"| {row['brier']:.3f} | {row['ece']:.3f} |"
+        )
+    case_calibration = metrics["case_calibration"]
+    lines.extend(
+        [
+            "",
+            "## Case-level calibration",
+            "",
+            f"- Method: `{case_calibration['method']}` (max alarm probability per case)",
+            f"- Cases: {case_calibration['overall']['cases']} "
+            f"({case_calibration['overall']['positives']} positive)",
+            f"- Brier: {case_calibration['overall']['brier']:.6f}",
+            f"- ECE: {case_calibration['overall']['ece']:.6f}",
+            f"- Best decision-curve threshold: "
+            f"{case_calibration['decision_curve']['best_threshold']} "
+            f"({case_calibration['decision_curve']['best_expected_net_cents']:.2f} cents)",
+            "",
+            "| Threshold | Selected | Expected TP | Expected FP | Net cents/case |",
+            "|---|---:|---:|---:|---:|",
+        ]
+    )
+    for point in case_calibration["decision_curve"]["points"]:
+        lines.append(
+            f"| {point['threshold']} | {point['selected_cases']} "
+            f"| {point['expected_true_positives']:.3f} "
+            f"| {point['expected_false_positives']:.3f} "
+            f"| {point['expected_net_cents_per_case']:.3f} |"
         )
     lines.extend(
         [
