@@ -3,9 +3,9 @@
 > Living project state, maintained by agents. **Every codebase change must update this
 > file in the same turn** (see `AGENTS.md`). Add newest change-log entries at the top.
 
-**Last updated:** 2026-12-11
-**Current phase:** Phase 8 implemented and `make verify-phase8` passed as a single target on 2026-12-09 and again post-fix on 2026-12-10; the post-gate React console (ADR-0038) is implemented and locally verified, with Docker/Compose verification pending; owner sign-off, Docker Compose/pilot probes, managed PITR and a real-site WMS shadow period remain separate; primary precision and count-efficiency failures plus shift/learning/performance findings remain published; load and Docker notification/WMS-ack chaos deferred by the project owner
-**Working tree:** Phase 8 code, migration `0019`, contracts, tests, docs and report committed on `dev` (no push); uncommitted React console (`frontend/`), BFF, tests, Docker/CI/Makefile changes, ADR-0038, both UI plans and this progress entry
+**Last updated:** 2026-12-12
+**Current phase:** Phase 8 implemented and `make verify-phase8` passed as a single target on 2026-12-09 and again post-fix on 2026-12-10; React console (ADR-0038) merged on `main`; AWS deployment infrastructure, Compose AWS overlay, operational deploy/backup scripts and GitHub Actions CD pipeline committed and pushed on `devops/rumesh`; owner sign-off, Docker Compose/pilot probes, managed PITR, live AWS apply and a real-site WMS shadow period remain separate; primary precision and count-efficiency failures plus shift/learning/performance findings remain published; load and Docker notification/WMS-ack chaos deferred by the project owner
+**Working tree:** Committed on `devops/rumesh` (`compose.aws.yaml`, `ops/aws/`, `ops/pilot/Caddyfile`, `Dockerfile`, `.dockerignore`, `.gitignore`, `.env.aws.example`, `infra/terraform/`, `scripts/aws_*.sh`, `.github/workflows/cd.yml`, `docs/aws-deployment.md`, `progress.md`)
 
 ## Current status
 
@@ -16,6 +16,7 @@
 | Phase 2 event-time twin | ✅ Implemented | Clocks/ticks, watermarks, source health, normalized twin, obligations, corrections, feature windows, recovery store, Query/UI fields; `docs/phases/phase-2-report.md` |
 | Phase 2 verification | ✅ Verified | In-memory and PostgreSQL hashes agree; 55 DB tests and empty-database migration check pass; Compose stack healthy; kill fault injection remains follow-up |
 | CI workflow | ✅ Defined | GitHub-hosted run pending; `eval`, `eval-perf`, `detection`, `detection-perf`, `triage`, `triage-perf`, `learning`, `learning-perf`, `recovery` and `perf` jobs added; Phase 7 adds `phase7` and `replay` jobs and Make targets; branch protection still to enable |
+| AWS CD & IaC | ✅ Ready locally (deploy pending) | Single-EC2 (`t3.medium`/`t3.small`) + Caddy TLS + ECR + S3 backups + SSM Parameter Store + AWS Budgets in `infra/terraform/`, `compose.aws.yaml`, `scripts/aws_*.sh`, `.github/workflows/cd.yml` (OIDC -> ECR -> SSM deploy), `docs/aws-deployment.md` |
 | Compose skeleton | ✅ Verified | `immune:phase6` built in 138.8 s; postgres, api, worker, control-writer, simulator and ui healthy; migrate exits at `0017 (head)`. API/UI health, learning status/fitness/memory/checkpoints/audits/report, metrics counters and `audit_chain_ok=true` probes pass. |
 | Database invariants | ✅ Verified | **87 DB tests** pass at head `0018`, including the three Phase 7 recovery tests; migration `0017 -> 0018` applied in the Compose PostgreSQL and `make test-db-invariants` passed 87/87; `make migrate-check` passes when `IMMUNE_DATABASE_URL` is set |
 | Documentation | ✅ Phase 8 set complete; ADR-0038 added | ADR-0031..0038, full runbook, threat model, demo script, known limitations, API error catalogue, pilot package, architecture D27–D33, Phase 8 report, `docs/ui-react-plan.md`. Phase 4–7 sets were signed off 2026-12-08/09; the Phase 8 report awaits owner sign-off. |
@@ -297,6 +298,17 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
   `--database-url`.
 
 ## Change log
+
+### 2026-12-12 — AWS deployment readiness and GitHub Actions CD pipeline
+
+- Fixed `ops/pilot/Caddyfile` CSP header to match the React SPA BFF (`font-src 'self' data:` and no `'unsafe-inline'`), added OCI metadata labels to `Dockerfile`, excluded `infra/` from `.dockerignore`, and ignored Terraform local state/cache and generated edge auth Caddy snippets in `.gitignore`.
+- Added AWS single-instance Compose overlay (`compose.aws.yaml`), edge reverse proxy config (`ops/aws/Caddyfile`, `ops/aws/conf.d/00-default.caddy`), and `.env.aws.example`. The edge config secures public demo deployments with optional Caddy Basic Auth and blocks direct public `/v1/*` and `/metrics` access when `IMMUNE_AUTH_MODE=demo`.
+- Added Terraform Infrastructure as Code (`infra/terraform/`) sized for 1 month inside $100 AWS credits (~$33–$36/mo on `t3.medium`, ~$18–$20/mo on `t3.small`): VPC with public subnet (no NAT gateway), security group (`80`/`443` only, keyless SSM Session Manager), encrypted 30 GB `gp3` EBS + swap, ECR repository with lifecycle pruning, versioned/encrypted S3 backup bucket, SSM Parameter Store generated secrets, EC2 + GitHub Actions OIDC IAM roles, and AWS Budgets alerts.
+- Added `scripts/aws_deploy.sh`, `scripts/aws_backup.sh`, and `scripts/aws_restore.sh` for SSM config sync, ECR pull, pre-deploy S3 `pg_dump`, Alembic migration, post-deploy health probes (`/healthz`, `/readyz`, `/metrics`), and S3 restore.
+- Added `.github/workflows/cd.yml` (triggered after `CI` succeeds on `main` push, plus `workflow_dispatch` rollback support) and `docs/aws-deployment.md` (with `t3.medium` vs `t3.small` sizing analysis and full step-by-step AWS deployment guide).
+- Added `explain.md` to `.gitignore` and allowed `ref:refs/heads/devops/*` in `infra/terraform/iam.tf` OIDC trust policy so manual `workflow_dispatch` deploys can be tested from `devops/rumesh` before merging to `main`.
+- Checks: `python3 scripts/check_secrets.py` clean; `bash -n scripts/aws_deploy.sh scripts/aws_backup.sh scripts/aws_restore.sh` pass; YAML parse of `compose.aws.yaml` and `.github/workflows/cd.yml` pass; `terraform -chdir=infra/terraform fmt -check -recursive` pass.
+- **Not run:** `terraform init`/`validate` (sandbox has no network for provider registry), Docker build/`compose config` (Docker daemon is not running locally), and Python/Node test suites (`uv`/`.venv`/`node_modules` not installed in local shell). Committed and pushed to `devops/rumesh`.
 
 ### 2026-12-11 — React console browser smoke and responsive hardening
 

@@ -1,0 +1,175 @@
+# AWS single-instance deployment overlay (EC2 + ECR + Caddy TLS + S3 backups).
+# Usage:
+#   docker compose -f compose.yaml -f compose.aws.yaml --profile ops up -d --no-build --wait
+name: immune
+
+x-aws-logging: &aws-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-aws-common-env: &aws-common-env
+  IMMUNE_ENV: ${IMMUNE_ENV:-demo}
+  IMMUNE_LOG_LEVEL: ${IMMUNE_LOG_LEVEL:-INFO}
+  IMMUNE_AUTH_MODE: ${IMMUNE_AUTH_MODE:-demo}
+  IMMUNE_HEARTBEAT_DIR: /tmp/immune
+  IMMUNE_STATE_DIR: /tmp/immune
+  IMMUNE_RUN_ID: ${IMMUNE_RUN_ID:-demo-7day-a}
+  IMMUNE_LIVE_RUNS: ${IMMUNE_LIVE_RUNS:-demo-7day-a,demo-7day-b,demo-7day-chaos,demo-legitimate}
+  IMMUNE_CONTROL_MODE: ${IMMUNE_CONTROL_MODE:-shadow}
+  IMMUNE_DATABASE_URL: ${IMMUNE_DATABASE_URL:-postgresql+psycopg://immune:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/immune}
+
+services:
+  postgres:
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-immune}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-immune}
+    logging: *aws-logging
+
+  migrate:
+    image: ${IMMUNE_IMAGE:?IMMUNE_IMAGE is required}
+    pull_policy: if_not_present
+    environment: *aws-common-env
+    logging: *aws-logging
+
+  seed:
+    image: ${IMMUNE_IMAGE:?IMMUNE_IMAGE is required}
+    pull_policy: if_not_present
+    environment:
+      IMMUNE_ENV: ${IMMUNE_ENV:-demo}
+    logging: *aws-logging
+
+  api:
+    image: ${IMMUNE_IMAGE:?IMMUNE_IMAGE is required}
+    pull_policy: if_not_present
+    command:
+      [
+        "uvicorn",
+        "immune.adapters.api.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--proxy-headers",
+        "--forwarded-allow-ips=*",
+        "--no-access-log",
+        "--log-level",
+        "warning",
+      ]
+    environment:
+      <<: *aws-common-env
+      IMMUNE_SERVICE_NAME: immune-api
+      IMMUNE_SCENARIO_DIR: /app/configs/scenarios
+    logging: *aws-logging
+
+  worker:
+    image: ${IMMUNE_IMAGE:?IMMUNE_IMAGE is required}
+    pull_policy: if_not_present
+    environment: *aws-common-env
+    logging: *aws-logging
+
+  control-writer:
+    image: ${IMMUNE_IMAGE:?IMMUNE_IMAGE is required}
+    pull_policy: if_not_present
+    environment: *aws-common-env
+    logging: *aws-logging
+
+  simulator:
+    image: ${IMMUNE_IMAGE:?IMMUNE_IMAGE is required}
+    pull_policy: if_not_present
+    environment:
+      <<: *aws-common-env
+      IMMUNE_DEMO_SCENARIO: ${IMMUNE_DEMO_SCENARIO:-}
+      IMMUNE_DEMO_DATA_DIR: /demo-data
+      IMMUNE_QUERY_URL: http://api:8000
+      IMMUNE_ANCHOR_ON_COMPLETE: "1"
+      IMMUNE_ANCHOR_FILE: /demo-data/audit-anchors.jsonl
+    logging: *aws-logging
+
+  maintenance:
+    image: ${IMMUNE_IMAGE:?IMMUNE_IMAGE is required}
+    pull_policy: if_not_present
+    environment:
+      <<: *aws-common-env
+      IMMUNE_MAINTENANCE_DATABASE_URL: ${IMMUNE_MAINTENANCE_DATABASE_URL:-postgresql+psycopg://immune:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/immune}
+      IMMUNE_MAINTENANCE_INTERVAL_SECONDS: ${IMMUNE_MAINTENANCE_INTERVAL_SECONDS:-900}
+      IMMUNE_RETENTION_DAYS: ${IMMUNE_RETENTION_DAYS:-90}
+      IMMUNE_RETENTION_APPLY: ${IMMUNE_RETENTION_APPLY:-0}
+      IMMUNE_ARCHIVE_ROOT: /archive
+    logging: *aws-logging
+
+  ui:
+    image: ${IMMUNE_IMAGE:?IMMUNE_IMAGE is required}
+    pull_policy: if_not_present
+    environment:
+      IMMUNE_ENV: ${IMMUNE_ENV:-demo}
+      IMMUNE_UI_PORT: "8501"
+      IMMUNE_QUERY_URL: http://api:8000
+      IMMUNE_RUN_ID: ${IMMUNE_RUN_ID:-demo-7day-a}
+      IMMUNE_SCENARIO_DIR: /app/configs/scenarios
+      IMMUNE_UI_CSRF_SECRET: ${IMMUNE_UI_CSRF_SECRET:?IMMUNE_UI_CSRF_SECRET is required}
+      IMMUNE_QUERY_TOKEN: ${IMMUNE_QUERY_TOKEN:-}
+    logging: *aws-logging
+
+  proxy:
+    image: caddy:2.8.4-alpine
+    environment:
+      IMMUNE_SITE_ADDRESS: ${IMMUNE_SITE_ADDRESS:-:80}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./ops/aws/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./ops/aws/conf.d:/etc/caddy/conf.d:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      ui:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+    logging: *aws-logging
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    profiles: ["observability"]
+    volumes:
+      - ./ops/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./ops/observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+    logging: *aws-logging
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    profiles: ["observability"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD is required when observability profile is enabled}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./ops/observability/grafana-dashboard.json:/var/lib/grafana/dashboards/immune.json:ro
+      - ./ops/observability/grafana-provisioning:/etc/grafana/provisioning:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+    init: true
+    logging: *aws-logging
+
+volumes:
+  caddy-data:
+  caddy-config:
+  prometheus-data:
+  grafana-data:

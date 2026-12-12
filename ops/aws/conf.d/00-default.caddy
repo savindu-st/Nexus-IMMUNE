@@ -1,0 +1,3 @@
+# Default AWS edge snippet.
+# During deployment, scripts/aws_deploy.sh can write 10-auth.caddy here to enable
+# edge basic_auth on @protected routes or disable public /v1/* in demo mode.
