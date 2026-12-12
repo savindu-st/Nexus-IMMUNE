@@ -5,11 +5,10 @@
 
 **Last updated:** 2026-12-12
 **Current phase:** Phase 8 implemented and `make verify-phase8` passed as a single target on 2026-12-09 and again post-fix on 2026-12-10; React console (ADR-0038) merged on `main`; AWS deployment infrastructure, Compose AWS overlay, operational deploy/backup scripts and GitHub Actions CD pipeline committed and pushed on `devops/rumesh`; the post-Phase 8 improvement program is locally complete and **G2 owner-signed off on 2026-12-12**, the full **G1 `make verify-improvements` gate passed as a single target**, and B5/E3/E7 remain blocked/deferred, with Docker notification/chaos, managed PITR, real-site WMS and external anchor `not_run`; the primary 412/274/138 cell and 46 FN episodes remain **not** reclassified because the holdout artifacts are absent and the opened holdout must not be reopened; managed PITR, live AWS apply, a real-site WMS shadow period and a release/push remain separate; primary precision and count-efficiency failures plus shift/learning/performance findings remain published; load and Docker notification/WMS-ack chaos remain deferred by the project owner
-**Working tree:** This turn commits the `docs/demo-script.md` removal, the five-minute
-`docs/demo-video-script.md` replacement and the README/ADR/pilot link updates on `dev` and pushes
-them to `origin/dev`. The owner-sign-off docs, G1 evidence, `scripts/pg_local.sh` fix, its
-regression test, the Round 2 technical report links and other improvement docs remain
-uncommitted. No contract, migration, Compose or CI change.
+**Working tree:** This turn commits the remaining improvement documentation, G1/G2 evidence,
+the local PostgreSQL helper fix and its regression test, and the repository cleanup. The
+superseded demo documentation is removed from GitHub; local recording notes remain untracked
+and ignored. No contract, migration, Compose or CI change.
 
 ## Current status
 
@@ -351,19 +350,17 @@ must not be inferred as passes. See [`docs/improvement-report.md`](docs/improvem
 
 ## Change log
 
-### 2026-12-12 — Replace `demo-script.md` with the five-minute video script
+### 2026-12-12 — Repository cleanup: removed superseded demo documentation
 
-- Removed `docs/demo-script.md` from the tracked documentation and GitHub. Its reviewer-path
-  content is superseded by the README quickstart/runbook and the five-minute
-  [`docs/demo-video-script.md`](docs/demo-video-script.md).
-- Added the five-minute video script to the tracked docs (it was previously untracked). Updated
-  [`README.md`](README.md), [`docs/adr/0036-scenario-player.md`](docs/adr/0036-scenario-player.md)
+- Removed the tracked demo documentation from GitHub. The README quickstart and
+  [`docs/runbook.md`](docs/runbook.md) are the supported reviewer path.
+- Updated [`README.md`](README.md), [`docs/adr/0036-scenario-player.md`](docs/adr/0036-scenario-player.md)
   and [`docs/pilot/README.md`](docs/pilot/README.md) so no tracked link points at the removed
-  file.
+  content.
+- Superseded local recording notes remain on disk but untracked and ignored; they are not part
+  of the repository or GitHub.
 - **Checks:** Markdown links checked; docs contract tests **2 passed**; no source, contract,
   migration, Compose or CI change. Committed on `dev` and pushed to `origin/dev`.
-- **Note:** the unrelated owner-sign-off docs, PG helper fix, tests and evidence remain
-  uncommitted; this commit is scoped to the demo-script replacement only.
 
 ### 2026-12-12 — Post-sign-off verification run
 

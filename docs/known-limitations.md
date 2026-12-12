@@ -21,6 +21,11 @@ report is demo evidence only.
 
 ## Improvement program (Stage 0/A/C)
 
+- **Owner sign-off (G2) recorded 2026-12-12.** The sign-off covers the local implementation,
+  tests, diagnostics, full G1 gate, published negative findings and the local release/rollback
+  record. B5/E3/E7 remain blocked or deferred; Docker notification/chaos, managed PITR, real-site
+  WMS and external anchor evidence remain `not_run`; no holdout was reopened and no push, tag or
+  release was made.
 - The unmatched-case, duplicate, FN-coverage and family-contribution diagnostics are
   implemented and tested. They were run on the demo calibration dataset because the primary
   holdout artifacts are not available in this workspace. The published `412/274/138` primary
@@ -31,7 +36,7 @@ report is demo evidence only.
 - Duplicate suppression (B1) is **not** enabled. A2 only measures the duplicate ceiling.
 - A new detection holdout is **not generated**. Decision 2 authorizes one for a precision
   claim only after Stage A exits; the readiness config and access template exist, but A1–A5
-  are not classified and the protocol signatures are pending.
+  are not classified. The protocol is frozen and owner-signed; generation remains blocked.
 - `read_events` now slices by append offset and the tick path uses a deadline heap for
   obligations. Golden, replay and recovery hashes are unchanged. The 14-day budget runs in
   CI. The 120-day reference re-run is **2,013.796 s** evaluation (plus 252.033 s generation),
@@ -61,6 +66,12 @@ report is demo evidence only.
   fake-WMS and in-process chaos tests pass separately.
 - **F6/F8:** the console decision form is deferred to post-pilot; zero-downtime swap is
   deferred and the full lot-expiry ledger is NO-GO now.
+- **C4–C6 remain performance backlog.** C7 improved the reference workload but still misses
+  600 s; further optimization needs a fresh profile of the current build and is a separate
+  initiative. The sign-off publishes the finding rather than claiming the target.
+- **G1 full gate passed** as a single `make verify-improvements` target on the host with the
+  Compose PostgreSQL URL. Docker notification/chaos, managed PITR, real-site WMS and external
+  anchor remain separate `not_run` evidence and are not inferred from the gate.
 - External Stage F evidence (Docker drills, managed PITR, real-site WMS, external anchor)
   remains `not_run`; the program does not claim it.
 

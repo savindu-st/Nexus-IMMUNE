@@ -1017,7 +1017,7 @@ See [known limitations](docs/known-limitations.md) and the
 | Contracts | [Event contract guide](docs/event-contract.md) · [Determinism and hashing](docs/determinism.md) · [API error catalogue](docs/api-errors.md) · [Threat model](docs/threat-model.md) |
 | Evaluation | [Evaluation protocol](docs/evaluation.md) · [Evaluation at scale](docs/evaluation-at-scale.md) · [Power analysis](docs/power-analysis.md) · [Performance](docs/performance.md) · [Simulator fidelity](docs/simulator-fidelity.md) · [Detection](docs/detection.md) · [Triage](docs/triage.md) · [Learning](docs/learning.md) |
 | Improvement program | [Implementation plan](docs/improvement-implementation-plan.md) · [Report](docs/improvement-report.md) · [Governance](docs/improvement-governance.md) · [Frozen protocol](docs/improvement-protocol.md) · [Holdout access template](docs/improvement-holdout-access-template.md) |
-| Operations and pilot | [Runbook](docs/runbook.md) · [5-minute video script](docs/demo-video-script.md) · [Pilot package](docs/pilot/README.md) · [Known limitations](docs/known-limitations.md) · [Agent rules](AGENTS.md) · [Contributing](CONTRIBUTING.md) |
+| Operations and pilot | [Runbook](docs/runbook.md) · [Pilot package](docs/pilot/README.md) · [Known limitations](docs/known-limitations.md) · [Agent rules](AGENTS.md) · [Contributing](CONTRIBUTING.md) |
 
 Phase plans and verification reports:
 
