@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
+from immune.application.case_identity import CaseIdentityPolicy
 from immune.application.ports import CaseRecord, CaseRepository, Clock, TriageRepository
 from immune.domain.cases import ArchetypeFamily, CaseStatus, case_key
 from immune.domain.ids import case_id_for, case_link_id_for, suppression_id_for
@@ -28,11 +29,13 @@ class CaseLifecycleService:
         triage_repository: TriageRepository,
         policy: TriagePolicy,
         clock: Clock,
+        identity_policy: CaseIdentityPolicy | None = None,
     ) -> None:
         self._cases = case_repository
         self._triage = triage_repository
         self._policy = policy
         self._clock = clock
+        self._identity = identity_policy or CaseIdentityPolicy()
 
     def attach_alarm(
         self,
@@ -52,6 +55,29 @@ class CaseLifecycleService:
         """
         family_value = ArchetypeFamily(str(family))
         key = case_key(run_id, gtin, location_key, family_value)
+        if self._identity.enabled:
+            primary = self._compatible_primary(
+                run_id=run_id,
+                gtin=gtin,
+                location_key=location_key,
+                family=family_value,
+                at=at,
+                current_key=key,
+            )
+            if primary is not None:
+                self._record_duplicate(
+                    primary=primary,
+                    run_id=run_id,
+                    key=key,
+                    alarm_id=alarm_id,
+                    at=at,
+                )
+                return (
+                    self._cases.update(
+                        replace(primary, last_seen=at), expected_version=primary.version
+                    ),
+                    False,
+                )
         current = self._cases.get_by_key(run_id, key)
         if current is not None and current.status in {
             "OPEN",
@@ -114,6 +140,68 @@ class CaseLifecycleService:
                 )
             )
         return created, True
+
+    def _compatible_primary(
+        self,
+        *,
+        run_id: str,
+        gtin: str,
+        location_key: str,
+        family: ArchetypeFamily,
+        at: datetime,
+        current_key: str,
+    ) -> CaseRecord | None:
+        window = timedelta(minutes=self._identity.merge_window_minutes)
+        candidates: list[CaseRecord] = []
+        for case in self._cases.list_open(run_id, limit=100_000):
+            parts = case.case_key.split("|")
+            if len(parts) != 4 or parts[0] != run_id:
+                continue
+            case_gtin, case_location, key_family = parts[1], parts[2], parts[3]
+            if case_gtin != gtin or case_location != location_key:
+                continue
+            if case.case_key == current_key:
+                continue
+            case_family = case.primary_archetype or key_family
+            if not self._identity.compatible(case_family, family.value):
+                continue
+            stamp = case.last_seen or case.created_at
+            if stamp is None or abs((at - stamp).total_seconds()) > window.total_seconds():
+                continue
+            candidates.append(case)
+        if not candidates:
+            return None
+        return min(
+            candidates,
+            key=lambda case: (
+                -(case.severity if case.severity is not None else 0),
+                case.created_at or at,
+                str(case.case_id),
+            ),
+        )
+
+    def _record_duplicate(
+        self,
+        *,
+        primary: CaseRecord,
+        run_id: str,
+        key: str,
+        alarm_id: UUID | None,
+        at: datetime,
+    ) -> None:
+        expires = at + timedelta(minutes=self._identity.merge_window_minutes)
+        self._triage.save_suppression(
+            SuppressionRecord(
+                suppression_id=suppression_id_for(run_id, key, at.isoformat()),
+                run_id=run_id,
+                case_key=key,
+                case_id=primary.case_id,
+                alarm_id=alarm_id,
+                reason=TriageReason.DUPLICATE,
+                starts_at=at,
+                expires_at=expires,
+            )
+        )
 
     def transition(
         self,

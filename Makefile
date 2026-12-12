@@ -14,7 +14,7 @@ export OPENBLAS_NUM_THREADS := 1
 export MKL_NUM_THREADS := 1
 export NUMEXPR_NUM_THREADS := 1
 
-.PHONY: help setup lock schemas freeze-events lint format typecheck test-imports test-unit test-property test-contract test-golden test-api test-security test-recovery test-perf test-compose-config test-eval test-eval-perf test-detection test-detection-perf test-triage test-triage-perf test-learning test-learning-perf test-phase7 test-phase7-chaos test-openapi test-ui test-wms test-pilot test-demo test-phase8 test security migrate migrate-check test-db-invariants demo demo-db demo-phase2 demo-db-phase2 eval-dataset eval-demo eval-demo-db eval eval-report eval-perf eval-perf-120 eval-perf-reference eval-scale eval-scale-smoke eval-holdout verify-replay detect-eval detect-eval-powered detect-eval-shifted triage-eval learning-eval learning-perf demo-phase5 demo-phase6 verify-phase0 verify-phase1 verify-phase2 verify-phase3 verify-phase4 verify-phase5 verify-phase6 verify-phase7 verify-phase8 phase7-chaos phase8-shadow runbook-drills demo-up demo-down demo-reset demo-status pilot-up pilot-down db-local-up db-local-down compose-up compose-down compose-smoke clean
+.PHONY: help setup lock schemas freeze-events lint format typecheck test-imports test-unit test-property test-contract test-golden test-api test-security test-recovery test-perf test-compose-config test-eval test-eval-perf test-eval-diagnostics test-eval-invariants test-detection test-detection-perf test-triage test-triage-perf test-learning test-learning-perf test-phase7 test-phase7-chaos test-openapi test-ui test-wms test-pilot test-demo test-phase8 test test-perf-budget security migrate migrate-check test-db-invariants demo demo-db demo-phase2 demo-db-phase2 eval-dataset eval-demo eval-demo-db eval eval-report eval-perf eval-perf-14d eval-perf-120 eval-perf-reference eval-profile eval-diagnostics improvement-b4 improvement-d5 improvement-e1 eval-scale eval-scale-smoke eval-holdout verify-replay detect-eval detect-eval-powered detect-eval-shifted triage-eval learning-eval learning-perf demo-phase5 demo-phase6 verify-phase0 verify-phase1 verify-phase2 verify-phase3 verify-phase4 verify-phase5 verify-phase6 verify-phase7 verify-improvements verify-phase8 phase7-chaos phase8-shadow runbook-drills demo-up demo-down demo-reset demo-status pilot-up pilot-down db-local-up db-local-down compose-up compose-down compose-smoke clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"; printf "\nIMMUNE targets\n\n"} /^[a-zA-Z0-9_-]+:.*##/ {printf "  \033[36m%-24s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -73,6 +73,15 @@ test-perf: ## Phase 2 reference workload p95 gate
 test-eval: ## Phase 3 evaluation spine tests
 	$(PYTEST) -m eval
 
+test-eval-diagnostics: ## A1/A2/A4/A5 diagnostics and case calibration tests
+	$(PYTEST) tests/unit/test_eval_diagnostics.py tests/unit/test_case_calibration.py
+
+test-eval-invariants: ## A3 unresolved-denominator and disposition invariants
+	$(PYTEST) tests/unit/test_eval_invariants.py
+
+test-perf-budget: ## C7 14-day/100-SKU median-of-three performance budget
+	$(PYTEST) -m perf_budget -q -s
+
 test-eval-perf: ## Phase 3 seven-day evaluation slice
 	$(PYTEST) -m eval_perf -q -s
 
@@ -83,7 +92,7 @@ test-detection-perf: ## Phase 4 detection slice with candidate rate and latency
 	$(PYTEST) -m detection_perf -q -s
 
 test-triage: ## Phase 5 lifecycle, cost, planner, approval, control and API tests
-	$(PYTEST) tests/unit/test_case_lifecycle.py tests/unit/test_triage_policy.py tests/unit/test_triage_planner.py tests/unit/test_triage_approval.py tests/unit/test_triage_curve.py tests/integration/api/test_triage_api.py
+	$(PYTEST) tests/unit/test_case_lifecycle.py tests/unit/test_case_identity.py tests/unit/test_triage_policy.py tests/unit/test_triage_planner.py tests/unit/test_triage_approval.py tests/unit/test_triage_curve.py tests/unit/test_triage_portfolio.py tests/integration/api/test_triage_api.py
 
 test-triage-perf: ## Phase 5 5,000-case plan performance slice
 	$(PYTEST) -m perf tests/perf/test_phase5_triage_perf.py -q -s
@@ -184,6 +193,15 @@ eval-report: ## Re-run the Phase 3 demo and write JSON/Markdown reports
 eval-perf: ## Seven-day Phase 3 evaluation slice with timings
 	$(UV) run python -m immune.eval perf --days 7 --sku-count 100
 
+eval-perf-14d: ## C7 14-day/100-SKU evaluation slice with timings
+	$(UV) run python -m immune.eval perf --scenario configs/scenarios/eval_calibration_powered.yaml --days 14 --sku-count 100 --tick-minutes 1
+
+eval-profile: ## C1 committed 7/14-day profile with top cumulative functions
+	$(UV) run python scripts/profile_eval.py --days 7 --days 14 --sku-count 100 --tick-minutes 1
+
+eval-diagnostics: ## A1/A2/A5 unmatched, duplicate and FN diagnostics on the demo cell
+	$(UV) run python -m immune.eval diagnostics --out artifacts --no-cache --strict
+
 eval-perf-120: ## 120-day calibration workload with one-minute ticks
 	$(UV) run python -m immune.eval perf --days 120 --tick-minutes 1 --sku-count 400
 
@@ -199,8 +217,17 @@ detect-eval-powered: ## Phase 4 detection tournament with 30 injections per arch
 detect-eval-shifted: ## Phase 4 detection on the profile-B shifted calibration seed
 	$(UV) run python -m immune.eval detect --scenario configs/scenarios/eval_calibration_shifted.yaml --noise configs/noise/profile-b.v1.yaml --training-scenario configs/scenarios/eval_legitimate.yaml --out artifacts
 
-triage-eval: ## Phase 5 capacity-constrained equal-budget curve
+triage-eval: ## D1-D4 faithful equal-budget curve with ABC-only, oracle and hybrid arms
 	$(UV) run python -m immune.eval triage-curve --out artifacts
+
+improvement-b4: ## B4 calibration precision iteration (no holdout)
+	$(UV) run python scripts/improvement_b4_calibration.py --out artifacts/reports/improvements/B4
+
+improvement-d5: ## D5 count-efficiency re-run and production decision
+	$(UV) run python scripts/improvement_d5_count_efficiency.py --out artifacts/reports/improvements/D5
+
+improvement-e1: ## E1 powered false-alarm study on the legitimate scenario
+	$(UV) run python scripts/improvement_e1_false_alarms.py --out artifacts/reports/improvements/E1
 
 learning-eval: ## Phase 6 learning report (demo split; holdout stays sealed)
 	$(UV) run python -m immune.eval learning-eval --out artifacts
@@ -274,6 +301,9 @@ verify-phase6: lint typecheck test-imports test test-learning test-learning-perf
 
 verify-phase7: lint typecheck test-imports test test-phase7 test-phase7-chaos test-detection test-triage test-learning test-eval test-recovery test-perf migrate-check test-db-invariants security eval-scale-smoke verify-replay ## Phase 7 gate (holdout and Docker drills are separate)
 	@echo "Phase 7 verification complete (detection holdout and Docker-only chaos are recorded separately)."
+
+verify-improvements: lint typecheck test-imports test test-eval-diagnostics test-eval-invariants test-triage test-learning test-detection test-eval test-phase7 test-phase8 test-openapi test-wms test-security test-pilot test-demo migrate-check test-db-invariants security eval-diagnostics improvement-b4 improvement-d5 test-perf-budget verify-replay ## G1 local improvement gate (Docker/pilot/managed/WMS are separate)
+	@echo "Improvement verification complete (Docker, managed PITR, real-site WMS and external anchor are separate)."
 
 verify-phase8: lint typecheck test-imports test test-openapi test-ui test-wms test-pilot test-demo test-phase8 test-detection test-triage test-learning test-eval test-recovery test-perf migrate-check test-db-invariants security runbook-drills eval-demo verify-replay ## Phase 8 gate
 	@echo "Phase 8 verification complete (Docker, managed PITR and real-site WMS drills are recorded separately)."

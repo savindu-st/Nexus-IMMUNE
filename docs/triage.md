@@ -105,6 +105,25 @@ Plan items carry the chosen action, alternatives, severity, probability, value a
 expected costs, benefit, minutes, priority, near-tie and overrun flags. The UI shows the
 capacity math and all three dispositions.
 
+### 4.1 Evaluation portfolio (D1–D5)
+
+`immune.eval.triage` is the evaluation harness, not the production planner. Since D1 it uses
+the case's evidence-derived quantity, calibrated probability, action minutes and value at
+risk; the old hardcoded `0.8`/`1` path is available only through `legacy_inputs=True`.
+
+- **D2 equal budget.** Every arm is debited in minutes and reports `spent_minutes` and
+  `unspent_minutes`; no arm may exceed the budget. `abc` and `abc_only` are the same
+  control. D5 reports a paired bootstrap over per-seed relative gains.
+- **D3 oracles.** `oracle_probability`, `oracle_value` and `oracle_duration` use matched truth
+  only inside the harness. The portfolio is a deterministic greedy by benefit/minute; travel
+  data is unavailable, so configured count minutes document the cost proxy.
+- **D4 hybrid.** `abc_hybrid` selects high-confidence anomaly cases first, fills the
+  remaining minutes with ABC items, reports `value_from_abc_cents` and de-duplicates
+  episodes. It is never used to claim pure triage beats ABC.
+- **D5 result.** On seeds 42/43/101 the faithful triage arm is **−74.11%** versus ABC
+  (95% −80.49% to −66.67%). The gate fails; the production policy is unchanged and the
+  negative result is published. The demo cell is underpowered and not a production estimate.
+
 ## 5. Approvals and RBAC
 
 An approval is immutable and bound to:
@@ -202,6 +221,8 @@ returns `audit_chain_ok` and the head hash; a break is an alert.
 make test-triage
 make test-triage-perf
 make triage-eval
+make improvement-b4
+make improvement-d5
 make verify-phase5
 ```
 

@@ -146,6 +146,13 @@ Config: [`configs/detectors/calibration.v1.yaml`](../configs/detectors/calibrati
   online input. `label_provenance` is recorded as `harness_join_after_scoring`.
 - `belief_confidence` reliability is measured and documented as not a posterior.
 
+The report also includes a **case-level** calibration audit using `pi_case = max(pi_i)`:
+Brier, ECE, reliability bins and a probability-threshold decision curve, overall and by
+detector family and archetype. The decision curve uses the configured value/cost model
+(`false_alarm_cents`, count minutes and labour cents per minute). It is diagnostic: the
+calibrator, thresholds and policy are not changed by this audit, and no case-level result is a
+gate by itself.
+
 ## 7. Tournament
 
 Config: [`configs/detectors/tournament.v1.yaml`](../configs/detectors/tournament.v1.yaml).
@@ -168,6 +175,41 @@ results. Multiplicity is Holm–Bonferroni with `alpha=0.05`. Negative controls 
 alarms, shuffled labels and detector ablation. Profile A tunes, profile B is evaluated
 separately; neither reads the detection holdout. Per-archetype claims are exploratory below
 30 injected episodes per archetype.
+
+### 7.1 Case identity and duplicate-family suppression (B1)
+
+`configs/policy/case_identity.v1.yaml` is a versioned policy, disabled by default. When
+enabled, an alarm whose family can describe the same physical episode as an existing open
+case (`missing_scan`/`quantity_mismatch`, `expiry_drift`/`expiry_fefo`, or the same family)
+within `merge_window_minutes` is attached to the primary case as evidence. A `DUPLICATE`
+suppression record keeps the secondary case key and alarm ID for audit. No case, alarm or
+evidence is deleted. The primary is chosen by severity (when set), earliest creation and
+stable case ID. The demo calibration cell has no duplicate-family cases, so B4 publishes a
+zero delta rather than claiming an improvement.
+
+### 7.2 Source-outage recall (B2)
+
+A putaway obligation whose deadline falls inside a source `DATA_GAP` is not alarmed during
+the gap. The deadline entry is re-queued and fires exactly once after recovery; a closed
+obligation is skipped. The real `Phase2CaseService` test shows zero cases during the gap and
+one case with one evidence card after recovery. The powered 10/30 phantom-recall figure
+cannot be reproduced without the campaign artifacts.
+
+### 7.3 Task-context fidelity (B3)
+
+`JsonTaskContext` and `HttpTaskContext` are tested for parity: the same `(run_id, task_id)`
+returns the same expected GTIN, and a missing/failed task degrades explicitly. On the demo
+cell the full task context lowers substitution recall (the added alarms do not match the
+injected episode), so the adapter parity is a pass and the detection-quality result is a
+negative finding. Real-site shadow evidence remains `not_run`.
+
+### 7.4 B4 calibration result
+
+The B4 iteration compares baseline, duplicate suppression, full task context and both on the
+demo calibration cell. Duplicate suppression has no effect (no duplicate-family cases); full
+task context lowers precision to 0.636364 and recall to 0.875. The decision is
+`publish_negative_or_finding`, not a B5 go-ahead. B5 remains blocked on a new pre-registered
+holdout and the signed access record.
 
 ## 8. Alarm and evidence contract
 
@@ -258,7 +300,14 @@ Reports land in `artifacts/reports/detection/<run_id>/`:
 | DB-01…DB-04 | `tests/integration/db/test_phase4_detection.py` |
 | O-01 API/UI | `tests/integration/api/test_detection_api.py` |
 | T-01…T-06 tournament/holdout | `tests/integration/test_detection_evaluation.py` |
+| A-04 case-level calibration/decision curve | `tests/unit/test_case_calibration.py` |
+| A-01/A-02/A-05 unmatched/duplicate/FN diagnostics | `tests/unit/test_eval_diagnostics.py` |
+| A-03 metric invariants | `tests/unit/test_eval_invariants.py` |
+| B-01 duplicate-family suppression | `tests/unit/test_case_identity.py` |
+| B-02 source-gap recall | `tests/unit/test_event_time_deadlines.py` |
+| B-03 task-context parity | `tests/unit/test_wms_adapters.py` |
 | P-01/P-02 performance | `tests/perf/test_phase4_detection_perf.py` |
+| P-03 14-day budget | `tests/perf/test_improvement_perf_budget.py` |
 
 ## 13. Known limitations
 

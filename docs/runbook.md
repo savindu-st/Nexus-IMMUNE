@@ -54,6 +54,23 @@ seed service completed and the simulator has a state file.
 If ingest is stopped: verify the source clock, the `POST /v1/events` path, and the migration
 head. Do not bypass the gateway.
 
+### 2.1 Improvement metrics and DR targets
+
+New operational signals (all on `/metrics`):
+
+- `immune_unresolved_case_age_seconds{run_id}` — age of the oldest unresolved case.
+- `immune_evidence_completeness_ratio` — complete evidence cards / alarms.
+- `immune_detection_family_alarm_rate{family}` — alarms per 1,000 events by family.
+- `immune_source_lag_seconds{source}` — observed source lag.
+- `immune_triage_value_per_minute` — last equal-budget value per minute.
+- `immune_approval_sla_breaches_total` and `immune_dead_letter_depth` — existing SLA/DLQ signals.
+- `immune_dr_rpo_seconds` / `immune_dr_rto_seconds` — documented targets below.
+
+DR targets (targets, not verified external evidence): PostgreSQL RPO **15 minutes**, RTO
+**60 minutes**; archive RPO **24 hours**, RTO **4 hours**. The local backup/restore drill
+verifies the procedure; managed PITR and a live failover remain `not_run` until the owner
+supplies an instance. A missing target is `not_run`, never a pass.
+
 ## 3. Cases, plans and corrections
 
 - Queue: `GET /v1/cases?run_id=...`; case detail: `/v1/cases/{id}`; evidence:

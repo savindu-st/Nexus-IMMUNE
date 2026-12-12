@@ -35,6 +35,7 @@ from immune.eval.dataset import (
 )
 from immune.eval.detection import evaluate_detection
 from immune.eval.detection_report import write_detection_report
+from immune.eval.diagnostics import diagnose, write_diagnostics
 from immune.eval.harness import EvaluationResult, run_in_memory, run_postgres
 from immune.eval.learning import evaluate_learning, load_learning_protocol
 from immune.eval.learning_report import write_learning_report
@@ -225,6 +226,101 @@ def _cmd_perf(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_diagnostics(args: argparse.Namespace) -> int:
+    tolerances = load_tolerances(args.tolerances)
+    budget = load_budget(args.budget)
+    splits = load_splits(args.splits)
+    if args.dataset is not None:
+        dataset = load_dataset(args.dataset)
+    else:
+        scenario = load_scenario(args.scenario)
+        if args.run_id:
+            scenario = replace(scenario, run_id=args.run_id)
+        dataset = generate_dataset(
+            scenario=scenario,
+            noise=load_noise(args.noise),
+            tolerances=tolerances,
+            budget=budget,
+            splits=splits,
+            out_root=args.out / "datasets",
+            cache=not args.no_cache,
+        )
+    training_dataset = generate_dataset(
+        scenario=load_scenario(args.training_scenario),
+        noise=load_noise(args.training_noise),
+        tolerances=tolerances,
+        budget=budget,
+        splits=splits,
+        out_root=args.out / "datasets",
+        cache=not args.no_cache,
+    )
+    task_context = None
+    if args.task_context:
+        from immune.adapters.wms.task_context import JsonTaskContext
+
+        task_context = JsonTaskContext.from_path(args.task_context)
+    case_identity_policy = None
+    if getattr(args, "case_identity_config", None):
+        from immune.application.triage_config import load_case_identity_policy
+
+        case_identity_policy = load_case_identity_policy(args.case_identity_config)
+    evaluation = evaluate_detection(
+        dataset,
+        training_dataset=training_dataset,
+        tolerances=tolerances,
+        budget=budget,
+        seed=args.seed,
+        task_context=task_context,
+        case_identity_policy=case_identity_policy,
+    )
+    injection_episodes = tuple(
+        episode for episode in dataset.episodes if episode.injection_id is not None
+    )
+    report = diagnose(
+        cases=evaluation.cases,
+        episodes=injection_episodes,
+        metrics=evaluation.metrics.injection_only.metrics,
+        tolerances=tolerances,
+        zones=dataset.zones,
+        results=evaluation.calibrated_results,
+        labels=evaluation.labels,
+        disabled_families=evaluation.tournament.get("disabled_families", ()),
+        events=evaluation.phase3.events,
+        run_end=dataset.scenario.run_end,
+    )
+    report["dataset_id"] = dataset.dataset_id
+    report["run_id"] = dataset.run_id
+    report["split"] = dataset.scenario.split
+    report["seed"] = dataset.scenario.seed
+    report["scope"] = "injection_only"
+    report["holdout_read"] = False
+    report_dir = (
+        args.out
+        / "reports"
+        / "improvements"
+        / "diagnostics"
+        / f"{dataset.run_id}-{dataset.dataset_id}"
+    )
+    paths = write_diagnostics(report, out_dir=report_dir)
+    payload = {
+        "dataset_id": dataset.dataset_id,
+        "run_id": dataset.run_id,
+        "split": dataset.scenario.split,
+        "scope": "injection_only",
+        "buckets": report["buckets"],
+        "reconciliation": report["reconciliation"],
+        "duplicates": report["duplicates"]["duplicate_cases"],
+        "fn_causes": report["fn_coverage"]["causes"],
+        "reports": {name: str(path) for name, path in paths.items()},
+    }
+    print(json.dumps(payload, indent=2, sort_keys=True))
+    if args.strict and not (
+        report["reconciliation"]["counts_match"] and report["reconciliation"]["metric_counts_match"]
+    ):
+        return 1
+    return 0
+
+
 def _cmd_query(args: argparse.Namespace) -> int:
     rows = query(args.dataset, args.sql, matches=args.matches)
     print(json.dumps(rows, indent=2, default=str))
@@ -245,6 +341,11 @@ def _cmd_detect(args: argparse.Namespace) -> int:
         from immune.adapters.wms.task_context import JsonTaskContext
 
         task_context = JsonTaskContext.from_path(args.task_context)
+    case_identity_policy = None
+    if getattr(args, "case_identity_config", None):
+        from immune.application.triage_config import load_case_identity_policy
+
+        case_identity_policy = load_case_identity_policy(args.case_identity_config)
     dataset = generate_dataset(
         scenario=scenario,
         noise=load_noise(args.noise),
@@ -271,6 +372,7 @@ def _cmd_detect(args: argparse.Namespace) -> int:
         budget=budget,
         seed=args.seed,
         task_context=task_context,
+        case_identity_policy=case_identity_policy,
     )
     from immune.adapters.artifacts import LocalArtifactStore
     from immune.detectors.innate import innate_artifact_bytes
@@ -387,6 +489,9 @@ def _cmd_triage_curve(args: argparse.Namespace) -> int:
         costs=load_cost_policy(),
         budget_minutes=evaluation.phase3.baseline.budget_minutes,
         seed=args.seed,
+        tolerances=tolerances,
+        zones=dataset.zones,
+        legacy_inputs=args.legacy_inputs,
     )
     paths = write_curve(
         curve,
@@ -449,6 +554,7 @@ def _cmd_holdout_prepare(args: argparse.Namespace) -> int:
         out_root=args.out,
         code_version_value=args.code_version,
         injections_per_archetype=args.injections_per_archetype,
+        authorized=args.authorize_holdout,
     )
     print(json.dumps(power, indent=2, sort_keys=True, default=str))
     return 0
@@ -650,9 +756,35 @@ def _parser() -> argparse.ArgumentParser:
     detect.add_argument("--run-id", default=None)
     detect.add_argument("--seed", type=int, default=17)
     detect.add_argument("--task-context", type=Path, default=None)
+    detect.add_argument("--case-identity-config", type=Path, default=None)
     detect.add_argument("--no-cache", action="store_true")
     detect.add_argument("--database-url", default=None)
     detect.set_defaults(handler=_cmd_detect)
+    diagnostics = sub.add_parser("diagnostics")
+    diagnostics.add_argument(
+        "--scenario", type=Path, default=Path("configs/scenarios/eval_demo.yaml")
+    )
+    diagnostics.add_argument(
+        "--training-scenario",
+        type=Path,
+        default=Path("configs/scenarios/eval_legitimate.yaml"),
+    )
+    diagnostics.add_argument("--noise", type=Path, default=common["noise"])
+    diagnostics.add_argument(
+        "--training-noise", type=Path, default=Path("configs/noise/profile-clean.v1.yaml")
+    )
+    diagnostics.add_argument("--tolerances", type=Path, default=common["tolerances"])
+    diagnostics.add_argument("--splits", type=Path, default=common["splits"])
+    diagnostics.add_argument("--budget", type=Path, default=common["budget"])
+    diagnostics.add_argument("--out", type=Path, default=Path("artifacts"))
+    diagnostics.add_argument("--dataset", type=Path, default=None)
+    diagnostics.add_argument("--run-id", default=None)
+    diagnostics.add_argument("--seed", type=int, default=17)
+    diagnostics.add_argument("--task-context", type=Path, default=None)
+    diagnostics.add_argument("--case-identity-config", type=Path, default=None)
+    diagnostics.add_argument("--no-cache", action="store_true")
+    diagnostics.add_argument("--strict", action="store_true")
+    diagnostics.set_defaults(handler=_cmd_diagnostics)
     triage = sub.add_parser("triage-curve")
     triage.add_argument("--scenario", type=Path, default=Path("configs/scenarios/eval_demo.yaml"))
     triage.add_argument(
@@ -672,6 +804,7 @@ def _parser() -> argparse.ArgumentParser:
     triage.add_argument("--run-id", default=None)
     triage.add_argument("--seed", type=int, default=17)
     triage.add_argument("--scenario-seed", type=int, default=None)
+    triage.add_argument("--legacy-inputs", action="store_true")
     triage.add_argument("--no-cache", action="store_true")
     triage.set_defaults(handler=_cmd_triage_curve)
     learning = sub.add_parser("learning-eval")
@@ -734,6 +867,7 @@ def _parser() -> argparse.ArgumentParser:
     holdout_prepare.add_argument("--out", type=Path, default=Path("artifacts"))
     holdout_prepare.add_argument("--code-version", default=None)
     holdout_prepare.add_argument("--injections-per-archetype", type=int, default=None)
+    holdout_prepare.add_argument("--authorize-holdout", action="store_true")
     holdout_prepare.set_defaults(handler=_cmd_holdout_prepare)
     holdout_bind = sub.add_parser("holdout-bind")
     holdout_bind.add_argument("--protocol", type=Path, required=True)

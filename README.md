@@ -767,7 +767,9 @@ make demo               # Phase 1 phantom-receipt vertical slice
 make demo-phase2        # Phase 2 disorder, correction and source-gap scenario
 make eval-demo          # Phase 3 dataset, evaluation and JSON/Markdown reports
 make detect-eval        # Phase 4 calibrated detection tournament
-make triage-eval        # Phase 5 equal-budget triage curve
+make triage-eval        # D1-D4 faithful equal-budget triage curve
+make improvement-b4     # B4 calibration iteration (no holdout)
+make improvement-d5     # D5 count-efficiency re-run and production decision
 make learning-eval      # Phase 6 learning report (demo split; holdout remains sealed)
 make verify-replay      # two replays must produce identical action-log and state hashes
 ```
@@ -1013,7 +1015,8 @@ See [known limitations](docs/known-limitations.md) and the
 |---|---|
 | Start here | [Architecture (normative)](docs/architecture.md) · [Implementation plan](docs/implementation-plan.md) · [Status report](docs/status-report.md) · [Living progress log](progress.md) · [ADR index](docs/adr/README.md) |
 | Contracts | [Event contract guide](docs/event-contract.md) · [Determinism and hashing](docs/determinism.md) · [API error catalogue](docs/api-errors.md) · [Threat model](docs/threat-model.md) |
-| Evaluation | [Evaluation protocol](docs/evaluation.md) · [Evaluation at scale](docs/evaluation-at-scale.md) · [Power analysis](docs/power-analysis.md) · [Simulator fidelity](docs/simulator-fidelity.md) · [Detection](docs/detection.md) · [Triage](docs/triage.md) · [Learning](docs/learning.md) |
+| Evaluation | [Evaluation protocol](docs/evaluation.md) · [Evaluation at scale](docs/evaluation-at-scale.md) · [Power analysis](docs/power-analysis.md) · [Performance](docs/performance.md) · [Simulator fidelity](docs/simulator-fidelity.md) · [Detection](docs/detection.md) · [Triage](docs/triage.md) · [Learning](docs/learning.md) |
+| Improvement program | [Implementation plan](docs/improvement-implementation-plan.md) · [Report](docs/improvement-report.md) · [Governance](docs/improvement-governance.md) · [Frozen protocol](docs/improvement-protocol.md) · [Holdout access template](docs/improvement-holdout-access-template.md) |
 | Operations and pilot | [Runbook](docs/runbook.md) · [Demo script](docs/demo-script.md) · [Pilot package](docs/pilot/README.md) · [Known limitations](docs/known-limitations.md) · [Agent rules](AGENTS.md) · [Contributing](CONTRIBUTING.md) |
 
 Phase plans and verification reports:

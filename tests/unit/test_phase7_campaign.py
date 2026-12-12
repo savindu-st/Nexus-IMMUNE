@@ -176,7 +176,24 @@ def test_holdout_prepare_refuses_a_short_power_check(tmp_path: Path) -> None:
         }
     )
     with pytest.raises(ValueError, match="below the pre-registered power target"):
-        prepare_holdout(protocol=protocol, matrix=matrix, out_root=tmp_path / "artifacts")
+        prepare_holdout(
+            protocol=protocol,
+            matrix=matrix,
+            out_root=tmp_path / "artifacts",
+            authorized=True,
+        )
+
+
+def test_holdout_prepare_refuses_without_owner_authorization(tmp_path: Path) -> None:
+    from immune.eval.campaign import prepare_holdout
+    from immune.eval.protocol import load_campaign_matrix, load_protocol
+
+    with pytest.raises(ValueError, match="explicit owner authorization"):
+        prepare_holdout(
+            protocol=load_protocol(),
+            matrix=load_campaign_matrix(),
+            out_root=tmp_path / "artifacts",
+        )
 
 
 def test_campaign_spec_requires_explicit_holdout_mode(tmp_path: Path) -> None:

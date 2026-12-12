@@ -69,7 +69,25 @@ def test_curve_has_all_arms_and_writes_reports(tmp_path: Path) -> None:
         fractions=("0.50", "1.00"),
     )
     assert len(curve.points) == 2
-    assert all(len(point.arms) == 4 for point in curve.points)
+    required = {
+        "triage",
+        "detection_only",
+        "random",
+        "abc",
+        "abc_only",
+        "oracle_probability",
+        "oracle_value",
+        "oracle_duration",
+    }
+    for point in curve.points:
+        names = {arm.arm for arm in point.arms}
+        assert required <= names
+        assert all(arm.spent_minutes <= point.budget_minutes for arm in point.arms)
+        assert all(arm.unspent_minutes >= 0 for arm in point.arms)
+    full = next(point for point in curve.points if point.budget_fraction == "1.00")
+    assert "abc_hybrid" in {arm.arm for arm in full.arms}
+    by_arm = {arm.arm: arm for arm in full.arms}
+    assert by_arm["oracle_value"].value_found_cents >= by_arm["triage"].value_found_cents
     assert curve.valuation_hash
     assert curve.cost_policy_hash
     paths = write_curve(curve, tmp_path)

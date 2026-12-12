@@ -21,6 +21,20 @@ def _case_key_parts(case_key: str, run_id: str) -> tuple[str, str, str]:
     return "", "", ""
 
 
+def _metadata_int(metadata: Mapping[str, object], key: str) -> int | None:
+    value = metadata.get(key)
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        try:
+            return int(value)
+        except ValueError:
+            return None
+    return None
+
+
 def extract_cases(
     repository: CaseRepository,
     run_id: str,
@@ -52,6 +66,11 @@ def extract_cases(
                 first_seen=ensure_utc(case.first_seen) if case.first_seen else None,
                 finalized_at=(ensure_utc(case.finalized_at) if case.finalized_at else None),
                 lot_id=evidence[0].lot_id if evidence else None,
+                close_reason=case.close_reason,
+                qty=evidence[0].qty if evidence else None,
+                calibrated_probability=(evidence[0].calibrated_probability if evidence else None),
+                action_minutes=_metadata_int(case.metadata, "action_minutes"),
+                value_at_risk_cents=_metadata_int(case.metadata, "value_at_risk_cents"),
             )
         )
     rows.sort(key=lambda row: (row.detection_at, str(row.case_id)))
