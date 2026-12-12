@@ -22,6 +22,10 @@ RUN uv sync --frozen --no-dev
 
 FROM python:3.12.7-slim-bookworm AS runtime
 
+LABEL org.opencontainers.image.title="IMMUNE" \
+      org.opencontainers.image.description="Digital immune system for inventory integrity" \
+      org.opencontainers.image.source="https://github.com/savindu-st/Nexus-IMMUNE"
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONHASHSEED=0 \
