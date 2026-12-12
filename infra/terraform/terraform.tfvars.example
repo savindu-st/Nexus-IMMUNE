@@ -1,0 +1,26 @@
+aws_region         = "us-east-1"
+project_name       = "immune"
+environment        = "prod"
+instance_type      = "t3.medium" # Use "t3.small" (~$15/mo) to save extra credits if observability=false
+ebs_volume_size_gb = 30
+github_repository  = "savindu-st/Nexus-IMMUNE"
+
+# Set false if you already created the GitHub OIDC provider in this AWS account
+create_github_oidc_provider = true
+
+# Leave empty to rely on keyless AWS SSM Session Manager (recommended)
+allowed_ssh_cidr = ""
+ssh_key_name     = ""
+
+# ":80" for HTTP by IP, or "<domain>" / "<ip>.sslip.io" for automatic Let's Encrypt HTTPS
+site_address = ":80"
+
+# Demo mode runs the live 7-day scenario showcase behind Caddy Basic Auth
+immune_env           = "demo"
+immune_auth_mode     = "demo"
+edge_protect         = true
+enable_observability = false
+
+# Set your email to receive AWS Budgets warnings at 50% and 80% of $80
+alert_email              = ""
+monthly_budget_limit_usd = 80
