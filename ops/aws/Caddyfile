@@ -1,0 +1,40 @@
+{
+	admin off
+}
+
+{$IMMUNE_SITE_ADDRESS::80} {
+	encode gzip zstd
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+		-Server
+	}
+
+	request_body {
+		max_size 2MB
+	}
+
+	@health path /healthz /readyz
+	handle @health {
+		reverse_proxy api:8000
+	}
+
+	@protected {
+		not path /healthz /readyz
+	}
+
+	import /etc/caddy/conf.d/*.caddy
+
+	@api path /v1/* /metrics
+	handle @api {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		reverse_proxy ui:8501
+	}
+}

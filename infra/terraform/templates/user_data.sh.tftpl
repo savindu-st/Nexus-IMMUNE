@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Log bootstrap output for troubleshooting via SSM or /var/log/user-data.log
+exec > >(tee /var/log/user-data.log | logger -t user-data -s 2>/dev/console) 2>&1
+
+# 1. Configure 2 GiB swap as OOM safety net
+if [ ! -f /swapfile ]; then
+  fallocate -l 2G /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
+# 2. Install Docker, git, jq and Compose v2 plugin
+dnf update -y
+dnf install -y docker git jq cronie
+systemctl enable --now docker
+systemctl enable --now crond
+
+mkdir -p /usr/local/lib/docker/cli-plugins
+COMPOSE_VERSION="v2.32.4"
+curl -fsSL "https://github.com/docker/compose/releases/download/$${COMPOSE_VERSION}/docker-compose-linux-x86_64" \
+  -o /usr/local/lib/docker/cli-plugins/docker-compose
+chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+
+usermod -aG docker ec2-user || true
+
+# 3. Prepare IMMUNE workspace
+mkdir -p /opt/immune/backups
+chmod 750 /opt/immune
+
+cat <<EOF >/opt/immune/aws-context.env
+AWS_REGION=${aws_region}
+IMMUNE_SSM_PREFIX=/${project_name}/${environment}
+GITHUB_REPOSITORY=${github_repository}
+EOF
+chmod 640 /opt/immune/aws-context.env
+
+# 4. Clone repository configs/compose/scripts if public or accessible; CI/CD also syncs scripts
+if [ ! -d /opt/immune/repo/.git ]; then
+  git clone --depth 1 "https://github.com/${github_repository}.git" /opt/immune/repo || true
+fi
+
+# 5. Install daily S3 PostgreSQL backup systemd service + timer (runs at 02:15 UTC)
+cat <<'EOF' >/etc/systemd/system/immune-backup.service
+[Unit]
+Description=IMMUNE PostgreSQL S3 Backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/immune/repo
+EnvironmentFile=/opt/immune/aws-context.env
+ExecStart=/bin/bash /opt/immune/repo/scripts/aws_backup.sh
+EOF
+
+cat <<'EOF' >/etc/systemd/system/immune-backup.timer
+[Unit]
+Description=Daily IMMUNE PostgreSQL S3 Backup
+
+[Timer]
+OnCalendar=*-*-* 02:15:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now immune-backup.timer
+
+echo "IMMUNE EC2 bootstrap complete"

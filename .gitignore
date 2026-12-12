@@ -36,12 +36,23 @@ frontend/dist/
 src/immune/ui/static/
 *.tsbuildinfo
 
-# Editors
+# Editors & local notes
 .idea/
 .vscode/
 .DS_Store
+explain.md
 
 # Pilot local material
 secrets/
 ops/pilot/*.crt
 ops/pilot/*.key
+ops/aws/conf.d/*.caddy
+!ops/aws/conf.d/00-default.caddy
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform.lock.hcl
