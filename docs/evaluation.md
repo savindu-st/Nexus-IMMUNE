@@ -119,9 +119,17 @@ FN = episodes with no matching case
 U  = unresolved unmatched cases
 precision                    = TP / (TP + FP + U)
 precision_excluding_unresolved = TP / (TP + FP)
+precision_if_unresolved_fp   = TP / (TP + FP + U)          # lower sensitivity bound
+precision_if_unresolved_tp   = (TP + U) / (TP + FP + U)    # upper bound, not a claim
+unresolved_rate              = U / (TP + FP + U)
 recall                       = matched episodes / total episodes
 latency                      = first matching case detection time − episode start
 ```
+
+The lower bound is the primary metric: unresolved cases are already in the denominator. The
+upper bound assumes every unresolved case is a true positive; it is reported as a sensitivity
+check and is never a result. Closing an unmatched case moves it from `U` to `FP`; it never
+creates a `TP`.
 
 Injection-only and all-truth tables are always reported side by side. Per-archetype tables
 report episodes, matched episodes, cases, matched cases, precision and recall with Wilson
@@ -182,6 +190,26 @@ equal-budget comparison, Wilson and cluster intervals, negative controls, fideli
 and the canonical action-log/state hashes. Reports contain no raw payloads, operator IDs or
 free text.
 
+### 9.1 Improvement diagnostics
+
+`immune-eval diagnostics` writes `artifacts/reports/improvements/diagnostics/`:
+
+```text
+diagnostics.json   buckets, reconciliation, precision bounds, duplicates, FN coverage, families
+cases.parquet      one row per case with its bucket and compatibility flags
+manifest.json      counts and diagnostics hash
+report.md          generated human-readable summary
+```
+
+Every case is classified into exactly one bucket: `matched`,
+`duplicate_on_matched_episode`, `no_episode`, `family_mismatch`, `location_mismatch`,
+`time_mismatch`, `superseded_candidate`, `data_gap` or `unknown`. The reconciliation requires
+`matched + classified_unmatched = total_cases` and `matched = TP`, `unresolved = U`.
+Duplicate measurement also reports the precision ceiling under perfect duplicate removal
+without changing the metric. FN coverage records observable events, nearby alarms, case
+creation and the matcher outcome per unmatched episode. Nothing is auto-closed and no truth
+is imported into the engine.
+
 ## 10. Commands
 
 ```bash
@@ -190,9 +218,15 @@ make eval-demo             # dataset + in-memory evaluation + JSON/Markdown repo
 make eval-demo-db          # same dataset through PostgreSQL (truth store and parity)
 make eval                  # alias for eval-demo
 make eval-perf             # seven-day slice with timings
+make eval-perf-14d         # 14-day/100-SKU slice with timings
 make eval-perf-120         # 120-day, 400-SKU, one-minute-tick slice
+make eval-profile          # 7/14-day profile with top cumulative functions
+make eval-diagnostics      # unmatched, duplicate and FN diagnostics
 make test-eval             # matcher, truth, simulator, dataset and report tests
+make test-eval-diagnostics # diagnostics and case-level calibration tests
+make test-eval-invariants  # unresolved-denominator and disposition invariants
 make test-eval-perf        # seven-day slice test
+make test-perf-budget      # 14-day median-of-three budget
 make verify-phase3         # full Phase 3 gate
 ```
 
@@ -202,6 +236,7 @@ Direct CLI equivalents:
 uv run python -m immune.eval dataset --out artifacts
 uv run python -m immune.eval demo --out artifacts
 uv run python -m immune.eval run --dataset artifacts/datasets/<dataset_id>
+uv run python -m immune.eval diagnostics --scenario configs/scenarios/eval_demo.yaml --out artifacts
 uv run python -m immune.eval perf --days 7 --sku-count 100
 uv run python -m immune.eval query --dataset artifacts/datasets/<dataset_id> \
   --sql "SELECT archetype, count(*) FROM episodes GROUP BY archetype"

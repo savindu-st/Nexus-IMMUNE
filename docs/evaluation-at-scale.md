@@ -6,6 +6,14 @@
 This document is the normative Phase 7 protocol. It extends `docs/evaluation.md` without
 changing the Phase 3–6 pre-registration that governs the earlier splits.
 
+> **Post-Phase 8 amendment (2026-12-12).** The improvement program's remediation protocol is
+> [`docs/improvement-protocol.md`](improvement-protocol.md). It freezes the unresolved-case
+> denominator, the new-holdout power analysis, the two-iteration limit and the no-post-unseal
+> rule. `configs/eval/improvement_holdout.v1.yaml` is a readiness manifest and is **not**
+> authorized for generation. The opened Phase 7 holdout remains read-only; the learning
+> holdout remains sealed. Where this document and the improvement protocol differ for a new
+> claim, the improvement protocol applies.
+
 ## 1. Frozen protocol
 
 `configs/eval/phase7_protocol.v1.yaml` is frozen before the detection holdout opens. Its
@@ -25,9 +33,11 @@ seeds, three ablation seeds, the primary holdout seed 2027 and replication seeds
 
 ## 2. Holdout lifecycle
 
-1. `immune-eval holdout-prepare` generates and seals the powered detection holdout and
-   writes `holdout_power.json`. It never evaluates the dataset. A short power check stops
-   the command; the short dataset is not evaluated.
+1. `immune-eval holdout-prepare --authorize-holdout` generates and seals the powered
+   detection holdout and writes `holdout_power.json`. The flag is refused without explicit
+   owner authorization; decision 2 authorizes a new holdout only after Stage A exits and the
+   signed access record exists. It never evaluates the dataset. A short power check stops the
+   command; the short dataset is not evaluated.
 2. `immune-eval holdout-bind` writes the dataset IDs, manifest hashes, truth hashes, split
    config hash and code version into the protocol. It is refused after any unseal record
    exists.

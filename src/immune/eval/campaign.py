@@ -1689,8 +1689,18 @@ def prepare_holdout(
     out_root: Path,
     code_version_value: str | None = None,
     injections_per_archetype: int | None = None,
+    authorized: bool = False,
 ) -> dict[str, Any]:
-    """Generate and seal the powered detection holdout; never evaluate it."""
+    """Generate and seal the powered detection holdout; never evaluate it.
+
+    Generation is gated by an explicit owner-authorization flag. A missing flag is a
+    refusal before any dataset is written, so an automated run cannot create a new
+    holdout by accident.
+    """
+    if not authorized:
+        raise ValueError(
+            "holdout generation requires explicit owner authorization (--authorize-holdout)"
+        )
     protocol.require_frozen()
     if protocol.holdout_identity_frozen():
         raise ValueError("the holdout identity is already bound in the protocol")

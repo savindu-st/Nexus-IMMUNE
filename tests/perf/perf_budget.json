@@ -1,0 +1,20 @@
+{
+  "schema": "immune.perf_budget.v1",
+  "workload": {
+    "scenario": "configs/scenarios/eval_calibration_powered.yaml",
+    "days": 14,
+    "sku_count": 100,
+    "tick_minutes": 1,
+    "events": 8255,
+    "ticks": 20161
+  },
+  "measured": {
+    "runs_seconds": [15.96, 18.246, 18.203],
+    "median_seconds": 18.203,
+    "commit": "d767f81bebfa91e5aa157ee7e9f8e00e2ca6d955",
+    "host_class": "Linux x86_64, 16 vCPU, 15 GiB, Python 3.12.16",
+    "measured_at": "2026-12-12"
+  },
+  "budget_seconds": 60.0,
+  "note": "Measured after the C2/C3 cursor and deadline-heap fixes. The budget is 3.3x the measured median to absorb shared-runner variance; it still rejects the previous quadratic path. A median of three runs is used."
+}

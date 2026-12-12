@@ -19,6 +19,51 @@ The Phase 7 report remains the signed statistical evidence. Phase 8 does **not**
 re-tune, reopen either holdout or claim the evaluation performance target. The demo evaluation
 report is demo evidence only.
 
+## Improvement program (Stage 0/A/C)
+
+- The unmatched-case, duplicate, FN-coverage and family-contribution diagnostics are
+  implemented and tested. They were run on the demo calibration dataset because the primary
+  holdout artifacts are not available in this workspace. The published `412/274/138` primary
+  cell is therefore **not** re-classified here; the report records the demo cell and the
+  general reconciliation. No holdout was reopened.
+- The precision sensitivity bounds are reported, not a precision claim. The upper bound
+  assumes every unresolved case is a true positive and is never used as a result.
+- Duplicate suppression (B1) is **not** enabled. A2 only measures the duplicate ceiling.
+- A new detection holdout is **not generated**. Decision 2 authorizes one for a precision
+  claim only after Stage A exits; the readiness config and access template exist, but A1–A5
+  are not classified and the protocol signatures are pending.
+- `read_events` now slices by append offset and the tick path uses a deadline heap for
+  obligations. Golden, replay and recovery hashes are unchanged. The 14-day budget runs in
+  CI. The 120-day reference re-run is **2,013.796 s** evaluation (plus 252.033 s generation),
+  a **2.17x** improvement over the Phase 7 4,378.983 s but still **3.36x** above the 600 s
+  target: published as a **finding**, not a pass.
+- **B4 calibration is negative on the demo cell:** duplicate suppression has no effect because
+  there are no duplicate-family cases; full task context lowers precision to 0.636364 and
+  recall to 0.875. B5 remains blocked on a new holdout and the signed access record.
+- **D5 count efficiency fails again:** the faithful equal-minute triage arm is **−74.11%** vs
+  ABC (95% CI −80.49% to −66.67%) on seeds 42/43/101. The production policy is unchanged.
+  The demo cell is underpowered; the oracle gap and hybrid are reported as diagnostics.
+- B2 powered phantom-receipt recall and B3 real-site substitution quality are not reproduced
+  here. The gap-safety test and adapter parity pass; the powered recall remains a finding.
+- **E1 false-alarm study:** 7 false alarms across 5,541 legitimate events (1.263 per 1,000;
+  7 unique keys, not duplicates of one case) on profile A/B. This is descriptive, not a
+  production specificity claim.
+- **E4/E5 learning result is invalid:** learning-on, frozen and strong-baseline arms are
+  identical by construction; the report marks `result_valid: false`. Label diagnostics show
+  8 labels, 1 censored case and no duplicate label IDs; no lift is claimed.
+- **E6:** the audit frame now uses 47 eligible physical locations instead of 9 detected-case
+  locations; the old frame remains as a comparison.
+- **F3:** local file/stdout/webhook anchor sinks and chain verification pass; an external
+  WORM/S3 Object Lock sink is `not_run`.
+- **F7:** unresolved-age, evidence-completeness, family-rate, source-lag, value/minute and DR
+  gauges and alert rules are added; managed PITR verification remains `not_run`.
+- **F1/F2/F4/F5:** load, Docker chaos, managed PITR and real-site WMS evidence are `not_run`;
+  fake-WMS and in-process chaos tests pass separately.
+- **F6/F8:** the console decision form is deferred to post-pilot; zero-downtime swap is
+  deferred and the full lot-expiry ledger is NO-GO now.
+- External Stage F evidence (Docker drills, managed PITR, real-site WMS, external anchor)
+  remains `not_run`; the program does not claim it.
+
 ## Demo and product
 
 - The detector is the frozen innate-only pipeline. Phase 8 adds no detector family, no

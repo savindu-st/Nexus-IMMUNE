@@ -8,6 +8,7 @@ import pytest
 from immune.adapters.secrets import EnvSecretProvider
 from immune.adapters.wms.http_task_context import HttpTaskContext
 from immune.adapters.wms.http_writer import HttpWmsWriter
+from immune.adapters.wms.task_context import JsonTaskContext
 from immune.application.ports import CommandState, WmsCommand
 from immune.domain.events import ActionType
 from tests.fixtures.fake_wms import FakeWmsServer
@@ -159,3 +160,28 @@ def test_task_context_timeout_is_explicit_degraded_mode() -> None:
         health = context.health()
         assert health.degraded is True
         assert health.reason_code == "wms_timeout"
+
+
+def test_json_and_http_task_context_parity() -> None:
+    tasks = {("run-a", "task-1"): "01234567890123"}
+    json_context = JsonTaskContext(tasks)
+    with FakeWmsServer("success") as server:
+        http_context = HttpTaskContext(
+            base_url=server.base_url,
+            token_provider=EnvSecretProvider({"IMMUNE_WMS_TOKEN": WMS_AUTH_VALUE}),
+            token_name="wms_token",
+            timeout_seconds=0.15,
+        )
+        for key in tasks:
+            assert json_context.expected_gtin(*key) == http_context.expected_gtin(*key)
+        assert http_context.health().degraded is False
+    assert json_context.expected_gtin("run-a", "task-missing") is None
+    with FakeWmsServer("task_missing") as server:
+        degraded = HttpTaskContext(
+            base_url=server.base_url,
+            token_provider=EnvSecretProvider({"IMMUNE_WMS_TOKEN": WMS_AUTH_VALUE}),
+            token_name="wms_token",
+            timeout_seconds=0.15,
+        )
+        assert degraded.expected_gtin("run-a", "task-missing") is None
+        assert degraded.health().degraded is True

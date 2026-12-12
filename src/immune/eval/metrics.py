@@ -47,6 +47,23 @@ class ScopeMetrics:
     precision_interval: Interval
     recall_interval: Interval
 
+    @property
+    def precision_if_unresolved_fp(self) -> float:
+        """Primary precision already treats every unresolved case as not-TP."""
+        denominator = self.true_positives + self.false_positives + self.unresolved_cases
+        return self.true_positives / denominator if denominator else 0.0
+
+    @property
+    def precision_if_unresolved_tp(self) -> float:
+        """Upper sensitivity bound: every unresolved case would be a true positive."""
+        denominator = self.true_positives + self.false_positives + self.unresolved_cases
+        return (self.true_positives + self.unresolved_cases) / denominator if denominator else 0.0
+
+    @property
+    def unresolved_rate(self) -> float:
+        denominator = self.true_positives + self.false_positives + self.unresolved_cases
+        return self.unresolved_cases / denominator if denominator else 0.0
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "scope": self.scope,
@@ -60,6 +77,9 @@ class ScopeMetrics:
             "data_gap_cases": self.data_gap_cases,
             "precision": round(self.precision, 6),
             "precision_excluding_unresolved": round(self.precision_excluding_unresolved, 6),
+            "precision_if_unresolved_fp": round(self.precision_if_unresolved_fp, 6),
+            "precision_if_unresolved_tp": round(self.precision_if_unresolved_tp, 6),
+            "unresolved_rate": round(self.unresolved_rate, 6),
             "recall": round(self.recall, 6),
             "latency_p50_ms": self.latency_p50_ms,
             "latency_p95_ms": self.latency_p95_ms,

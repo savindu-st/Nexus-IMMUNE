@@ -114,6 +114,7 @@ markers = [
   "security: secret, dependency and privacy scans",
   "recovery: Phase 2 snapshot, cursor, gap and dead-letter tests",
   "perf: Phase 2 reference-workload latency tests",
+  "perf_budget: 14-day/100-SKU median-of-three performance budget",
   "eval: Phase 3 evaluation spine tests",
   "eval_perf: Phase 3 evaluation performance tests",
   "detection: Phase 4 detection tests",

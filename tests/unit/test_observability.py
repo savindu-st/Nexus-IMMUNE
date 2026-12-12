@@ -62,3 +62,13 @@ def test_metrics_render_baseline_series() -> None:
     body = render_metrics().decode()
     assert "immune_http_requests_total" in body or "immune_http_requests" in body
     assert "immune_ready" in body
+    for name in (
+        "immune_unresolved_case_age_seconds",
+        "immune_evidence_completeness_ratio",
+        "immune_detection_family_alarm_rate",
+        "immune_source_lag_seconds",
+        "immune_triage_value_per_minute",
+        "immune_dr_rpo_seconds",
+        "immune_dr_rto_seconds",
+    ):
+        assert name in body
