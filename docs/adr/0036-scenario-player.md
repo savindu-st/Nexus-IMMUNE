@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-09
 - **Scope:** Phase 8 turnkey demo, player state machine and demo control API
-- **References:** architecture §13; ADR-0008; `docs/demo-script.md`;
+- **References:** architecture §13; ADR-0008; `docs/demo-video-script.md`;
   `contracts/openapi/demo.v1.yaml`
 
 ## Context

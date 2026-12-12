@@ -23,7 +23,7 @@ images** as the demo. The pilot is a deployment profile, not a new build.
 - Retention scheduling, archive-before-delete, backup/restore, PITR guidance, DLQ replay,
   projection rebuild and maintenance-window swap.
 - Prometheus rules and a Grafana dashboard in the `pilot`/`ops` profiles.
-- The runbook, threat model, demo script, known limitations and ADRs.
+- The runbook, threat model, five-minute video script, known limitations and ADRs.
 
 ## What is not in scope
 
