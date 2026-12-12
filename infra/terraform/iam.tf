@@ -122,9 +122,9 @@ data "aws_iam_policy_document" "github_assume" {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
       values = [
-        "repo:${var.github_repository}:ref:refs/heads/main",
-        "repo:${var.github_repository}:ref:refs/heads/devops/*",
-        "repo:${var.github_repository}:environment:production",
+        "${var.github_oidc_subject_prefix}:ref:refs/heads/main",
+        "${var.github_oidc_subject_prefix}:ref:refs/heads/devops/*",
+        "${var.github_oidc_subject_prefix}:environment:production",
       ]
     }
   }
@@ -183,11 +183,28 @@ data "aws_iam_policy_document" "github_deploy" {
   }
 
   statement {
+    sid     = "ReadDeployParams"
+    effect  = "Allow"
+    actions = ["ssm:GetParameter"]
+    resources = [
+      "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/immune/${var.environment}/ecr_repository_url",
+      "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/immune/${var.environment}/backup_s3_bucket",
+      "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/immune/${var.environment}/site_address",
+    ]
+  }
+
+  statement {
+    sid       = "SSMSendDeployCommandDocument"
+    effect    = "Allow"
+    actions   = ["ssm:SendCommand"]
+    resources = ["arn:aws:ssm:${var.aws_region}::document/AWS-RunShellScript"]
+  }
+
+  statement {
     sid     = "SSMSendDeployCommand"
     effect  = "Allow"
     actions = ["ssm:SendCommand"]
     resources = [
-      "arn:aws:ssm:${var.aws_region}::document/AWS-RunShellScript",
       "arn:aws:ec2:${var.aws_region}:${data.aws_caller_identity.current.account_id}:instance/*",
     ]
     condition {
@@ -202,4 +219,22 @@ resource "aws_iam_role_policy" "github_deploy" {
   name   = "${var.project_name}-${var.environment}-github-deploy"
   role   = aws_iam_role.github_deploy.id
   policy = data.aws_iam_policy_document.github_deploy.json
+}
+
+data "aws_iam_policy_document" "ec2_read_params" {
+  statement {
+    sid     = "ReadAppConfigParams"
+    effect  = "Allow"
+    actions = ["ssm:GetParametersByPath", "ssm:GetParameters", "ssm:GetParameter"]
+    resources = [
+      "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/immune/${var.environment}",
+      "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/immune/${var.environment}/*",
+    ]
+  }
+}
+
+resource "aws_iam_role_policy" "ec2_read_params" {
+  name   = "${var.project_name}-${var.environment}-ec2-read-params"
+  role   = aws_iam_role.ec2.id
+  policy = data.aws_iam_policy_document.ec2_read_params.json
 }
