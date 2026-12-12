@@ -19,7 +19,7 @@ variable "environment" {
 variable "instance_type" {
   description = "EC2 instance type. t3.medium (4 GB RAM, ~$30/mo) fits full stack + observability; t3.small (2 GB RAM, ~$15/mo) maximizes credit runway."
   type        = string
-  default     = "t3.medium"
+  default     = "t3.small"
 }
 
 variable "ebs_volume_size_gb" {
@@ -102,4 +102,10 @@ variable "monthly_budget_limit_usd" {
   description = "Monthly AWS budget threshold in USD to guard the $100 free credit allowance."
   type        = number
   default     = 80
+}
+
+variable "github_oidc_subject_prefix" {
+  description = "OIDC sub-claim prefix. Immutable form: repo:OWNER@OWNER_ID/REPO@REPO_ID"
+  type        = string
+  default     = "repo:savindu-st@154537449/Nexus-IMMUNE@1479517469"
 }
