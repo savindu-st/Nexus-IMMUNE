@@ -1013,7 +1013,7 @@ See [known limitations](docs/known-limitations.md) and the
 
 | Area | Documents |
 |---|---|
-| Start here | [Architecture (normative)](docs/architecture.md) · [Implementation plan](docs/implementation-plan.md) · [Status report](docs/status-report.md) · [Technical report — Round 2 (PDF)](docs/reports/technical-report-round2.pdf) · [Living progress log](progress.md) · [ADR index](docs/adr/README.md) |
+| Start here | [Architecture (normative)](docs/architecture.md) · [Implementation plan](docs/implementation-plan.md) · [Status report](docs/status-report.md) · [Living progress log](progress.md) · [ADR index](docs/adr/README.md) |
 | Contracts | [Event contract guide](docs/event-contract.md) · [Determinism and hashing](docs/determinism.md) · [API error catalogue](docs/api-errors.md) · [Threat model](docs/threat-model.md) |
 | Evaluation | [Evaluation protocol](docs/evaluation.md) · [Evaluation at scale](docs/evaluation-at-scale.md) · [Power analysis](docs/power-analysis.md) · [Performance](docs/performance.md) · [Simulator fidelity](docs/simulator-fidelity.md) · [Detection](docs/detection.md) · [Triage](docs/triage.md) · [Learning](docs/learning.md) |
 | Improvement program | [Implementation plan](docs/improvement-implementation-plan.md) · [Report](docs/improvement-report.md) · [Governance](docs/improvement-governance.md) · [Frozen protocol](docs/improvement-protocol.md) · [Holdout access template](docs/improvement-holdout-access-template.md) |

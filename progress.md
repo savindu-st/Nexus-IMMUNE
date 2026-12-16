@@ -3,12 +3,17 @@
 > Living project state, maintained by agents. **Every codebase change must update this
 > file in the same turn** (see `AGENTS.md`). Add newest change-log entries at the top.
 
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-16
 **Current phase:** Phase 8 implemented and `make verify-phase8` passed as a single target on 2026-12-09 and again post-fix on 2026-12-10; React console (ADR-0038) merged on `main`; AWS deployment infrastructure, Compose AWS overlay, operational deploy/backup scripts and GitHub Actions CD pipeline committed and pushed on `devops/rumesh`; the post-Phase 8 improvement program is locally complete and **G2 owner-signed off on 2026-12-12**, the full **G1 `make verify-improvements` gate passed as a single target**, and B5/E3/E7 remain blocked/deferred, with Docker notification/chaos, managed PITR, real-site WMS and external anchor `not_run`; the primary 412/274/138 cell and 46 FN episodes remain **not** reclassified because the holdout artifacts are absent and the opened holdout must not be reopened; managed PITR, live AWS apply, a real-site WMS shadow period and a release/push remain separate; primary precision and count-efficiency failures plus shift/learning/performance findings remain published; load and Docker notification/WMS-ack chaos remain deferred by the project owner
-**Working tree:** This turn commits the remaining improvement documentation, G1/G2 evidence,
-the local PostgreSQL helper fix and its regression test, and the repository cleanup. The
-superseded demo documentation is removed from GitHub; local recording notes remain untracked
-and ignored. No contract, migration, Compose or CI change.
+**Working tree:** Clean after committing and pushing the pre-public cleanup on `dev`.
+`.gitignore` adds `.import_linter_cache/` and consolidates local-only `docs/reports/` ignores,
+README no longer links unpublished report files, and this file redacts the hosted demo
+URL/team identifier and replaces links to ignored local files with inline code. Local Round 2
+report deliverables under ignored `docs/reports/`, local walkthrough scripts and generated
+artifacts remain local and unpublished. Git author/committer emails in history were rewritten
+to noreply identities and the rewritten `main`, `dev` and `devops/rumesh` branches were
+force-pushed to origin. No source, test, contract, migration, Compose or CI change. No tag or
+release.
 
 ## Current status
 
@@ -22,7 +27,7 @@ and ignored. No contract, migration, Compose or CI change.
 | AWS CD & IaC | ✅ Ready locally (deploy pending) | Single-EC2 (`t3.medium`/`t3.small`) + Caddy TLS + ECR + S3 backups + SSM Parameter Store + AWS Budgets in `infra/terraform/`, `compose.aws.yaml`, `scripts/aws_*.sh`, `.github/workflows/cd.yml` (OIDC -> ECR -> SSM deploy), `docs/aws-deployment.md` |
 | Compose skeleton | ✅ Verified | `immune:phase6` built in 138.8 s; postgres, api, worker, control-writer, simulator and ui healthy; migrate exits at `0017 (head)`. API/UI health, learning status/fitness/memory/checkpoints/audits/report, metrics counters and `audit_chain_ok=true` probes pass. |
 | Database invariants | ✅ Verified | **87 DB tests** pass at head `0018`, including the three Phase 7 recovery tests; migration `0017 -> 0018` applied in the Compose PostgreSQL and `make test-db-invariants` passed 87/87; `make migrate-check` passes when `IMMUNE_DATABASE_URL` is set |
-| Documentation | ✅ Phase 8 set complete; ADR-0038 added; Round 2 report added | ADR-0031..0038, full runbook, threat model, demo script, known limitations, API error catalogue, pilot package, architecture D27–D33, Phase 8 report, `docs/ui-react-plan.md`, and the five-page `docs/reports/technical-report-round2.pdf` with HTML source. Phase 4–7 sets were signed off 2026-12-08/09; the Phase 8 report awaits owner sign-off. |
+| Documentation | ✅ Phase 8 set complete; ADR-0038 added; Round 2 report added (local-only) | ADR-0031..0038, full runbook, threat model, demo script, known limitations, API error catalogue, pilot package, architecture D27–D33, Phase 8 report, `docs/ui-react-plan.md`, and the local, git-ignored five-page `docs/reports/technical-report-round2.pdf` with HTML source and editable `docs/reports/technical-report-round2.docx` (not published). Phase 4–7 sets were signed off 2026-12-08/09; the Phase 8 report awaits owner sign-off. |
 | Console redesign | ✅ Implemented — local verification; Docker gate pending | React 19 + Vite + TypeScript SPA in `frontend/` with a Python BFF/static host, allowlisted API proxy, server-side roles/token, CSRF, strict CSP (no `unsafe-inline`), URL-driven filters/run, responsive queue/cards, case evidence, `/plans`, learning, audit and scenarios; ADR-0038. Frontend **28 tests / 9 files**; Python BFF/contract **18**; non-DB **425**; Docker build and `make verify-phase8` not run |
 | Phase 4–7 sign-off | ✅ Signed off | Project owner signed the Phase 4, 5 and 6 report/ADR/protocol sets on 2026-12-08 and the Phase 7 report on 2026-12-09; primary precision and count-efficiency failures are published unchanged; the learning holdout remains sealed |
 | Phase 3 evaluation spine | ✅ Implemented | SimPy world, sealed `sim_truth`, datasets/manifests, matcher, metrics, ABC baseline, reports, splits and holdout; `docs/phases/phase-3-report.md` |
@@ -350,6 +355,134 @@ must not be inferred as passes. See [`docs/improvement-report.md`](docs/improvem
 
 ## Change log
 
+### 2026-12-16 — Commit and push pre-public cleanup
+
+- Committed the pre-public cleanup (`.gitignore`, `README.md`, `progress.md`) on `dev` with
+  message `docs: prepare repository for public release` and pushed `dev` to `origin`.
+- The commit preserves the report/script ignore rules, removes links to unpublished local
+  reports, redacts the hosted demo URL/team identifier, and keeps `main` at the rewritten
+  history (the cleanup is on `dev`; merge to `main` separately before publishing if the
+  default branch should include it).
+- **Checks:** `git status` clean after push; `scripts/check_secrets.py` clean; security **4
+  passed**; docs contract **2 passed**; `git diff --check` clean. No source, test, contract,
+  migration, Compose or CI change. No tag or release.
+
+### 2026-12-16 — Pre-public privacy fixes: redaction, dead links and history emails
+
+- Redacted the hosted demo URL and team identifier from recent local progress entries; neither
+  value appears in tracked documentation. The ignored local report/script files remain on disk
+  and are not published.
+- Replaced markdown links in `progress.md` to ignored local-only files (Round 2 report files in
+  `docs/reports/` and the local walkthrough script) with inline code paths, so no tracked link
+  points at an unpublished file.
+- Rewrote git author and committer email identities across all history to GitHub noreply
+  addresses, preserving commit messages, dates, merge topology and trees; force-pushed the
+  rewritten `main`, `dev` and `devops/rumesh` branches to origin with per-ref leases. Set this
+  clone's local `user.email` to the noreply identity so future commits do not reintroduce the
+  personal address.
+- **Residual caveat:** existing GitHub pull-request refs still retain the old unreachable commit
+  objects until GitHub removes those refs/objects; the repository was not made public in this
+  turn. The uncommitted cleanup still needs a normal commit by the owner.
+- **Checks:** no personal email identities remain in local reachable commits or objects;
+  rewritten branch trees match the originals; remote heads match the rewritten commits;
+  `python3 scripts/check_secrets.py` clean; `pytest -m security` **4 passed**;
+  `git diff --check` clean. No source, test, contract, migration, Compose or CI change.
+
+### 2026-12-16 — Pre-public repository hygiene audit
+
+- Audited tracked files, untracked files and git history before making the repository public.
+  No secrets, private keys, cloud tokens or credential files are tracked or present in history;
+  `scripts/check_secrets.py` is clean and the 4 security tests pass. `.env` (identical to
+  `.env.example`, local demo password only), `artifacts/`, virtualenv, frontend build/deps and
+  tool caches are ignored and untracked; no tracked file matches ignore rules.
+- Updated `.gitignore`: added `.import_linter_cache/` and consolidated the local-only report
+  ignores to `docs/reports/` so the HTML, PDF and editable DOCX deliverables (which contain
+  contributor names and the team ID) cannot be accidentally committed.
+- Removed the README documentation index links to the local-only Round 2 report files; those
+  links would have been broken on GitHub because the files are git-ignored. Historical
+  change-log entries remain unchanged.
+- **Follow-up before publishing:** review uncommitted `progress.md` entries that mention the
+  hosted demo URL/team ID; git commit author emails in history are visible publicly; reports can
+  be published later only by explicitly removing the ignore and adding all three files.
+- **Checks:** `python3 scripts/check_secrets.py` clean; `pytest -m security` **4 passed**;
+  `git check-ignore` confirms `docs/reports/` and `.import_linter_cache/`; `git diff --check`
+  clean. No source, test, contract, migration, Compose or CI change.
+
+### 2026-12-16 — Operator Console walkthrough video recorded from hosted demo
+
+- Recorded a **3:30** narrated walkthrough of the hosted console using the demo `operator` login
+  (the deployment URL is not recorded in the repo; credentials are not stored in the repo,
+  video, subtitles or metadata). The live run `demo-7day-a` was already **Completed**;
+  the recording used the real UI without resetting a scenario or mutating data.
+- Output under ignored `artifacts/demo-video/`:
+  `immune-operator-console-walkthrough.mp4` (1920×1080, 25 fps, H.264 + AAC, **3:29.72**,
+  ~24 MB) with an embedded English soft-subtitle track, sidecar `.srt` and `.vtt` (**61 cues**),
+  and `thumbnail.png`. Narration and the title/step/end-card overlays were post-produced from the
+  local walkthrough script; the narration and annotations reflect the live state actually shown:
+  20 open cases, 0 awaiting approval, 6 filtered `phantom_receipt` cases, case `32e47c9a` with
+  plan `7479d48e` revision 2, 160 / 180 controller minutes, 20 censored / 0 labelled learning
+  cases, verified audit chain and anchor, and four **Completed** scenarios.
+- **Checks:** full MP4 decode clean; audio loudness **−16.1 LUFS** (LRA 2.9 LU); final streams
+  video + audio + subtitle present; SRT/VTT cue count 61; thumbnail extracted. Generated artifact
+  only; no source, test, contract, migration, Compose, CI or tracked documentation change. No
+  commit, push, tag or release.
+
+### 2026-12-16 — Website walkthrough demo video script (local)
+
+- Added a local, git-ignored `docs/website-demo-video-script.md`:
+  a **3:55** screen-recording script for a first-time operator tour of the console. It covers the
+  startup command and URL, Queue KPIs and panels, URL-driven filters, the case page and evidence
+  cards, the linked plan and capacity ledger, Plans, Learning, Audit, Scenarios, the run switcher,
+  and a read-only safety close. Includes a storyboard, shot directions, on-screen text, a
+  480-word teleprompter cut, fallback/accuracy notes and a video description.
+- Kept the script local with an added `.gitignore` entry, matching the existing five-minute pitch
+  script; it is not linked from the README. Documentation only; no source, test, contract,
+  migration, Compose or CI change. No commit, push, tag or release.
+- **Checks:** Spoken script **480 words** across eight sections (about 3:25 at 140 wpm; 3:55
+  target leaves ~30 seconds for pauses and navigation); teleprompter cut matches section 3
+  word-for-word; docs contract tests **2 passed**; ignored-file check confirms the local script
+  is git-ignored; whitespace check on the new file clean. No browser recording or live stack
+  verification of UI labels in this shell; labels were checked against the React source.
+
+### 2026-12-14 — Round 2 report: cover and footer cleanup
+
+- Removed the `12 December 2026 | v1.0` text and evidence cut-off date from the first-page
+  cover of the editable DOCX; the cover now shows the two contributors. Removed the date/version
+  from the HTML/PDF cover.
+- Removed the `Evidence: docs/phases/phase-7-report.md · docs/known-limitations.md ·
+  progress.md` line from every page footer in both the DOCX and the HTML/PDF source. Page
+  numbers remain right-aligned on every page.
+- Rebuilt `docs/reports/technical-report-round2.docx` and re-rendered
+  `docs/reports/technical-report-round2.pdf`. Both remain **5 pages**, A4, with no clipped
+  content.
+- **Checks:** DOCX converted with LibreOffice 26.8.3 headless **5 pages**; source PDF **5
+  pages**; per-page text scan confirms no footer evidence line and no date/version on page 1;
+  docs contract tests **2 passed**; `git diff --check` clean. Documentation only; no commit,
+  push, tag or release.
+
+### 2026-12-14 — Round 2 technical report: editable Word edition
+
+- Added local, git-ignored `docs/reports/technical-report-round2.docx`:
+  a native Word edition of the five-page Round 2 report. It covers the same six sections,
+  tables, callouts, metric strip, holdout ledger, five-model snapshot, both figures and all
+  15 references; no new measurement or claim was introduced.
+- Built with `python-docx` at A4 with 13 mm side margins, Calibri body text and Consolas code
+  so the file opens cleanly in Word. The cover and document properties record the team
+  identifier and the two contributors. Both figures are 2400 px PNGs.
+- Verified by converting the DOCX with LibreOffice 26.8.3 headless: **5 pages**, A4, no clipped
+  tables or figures. Reopening with `python-docx` shows **24 top-level tables** (30 including
+  nested) and **2 inline images**;
+  numeric reconciliation against the HTML found no missing DOCX numbers — the only HTML
+  numbers absent are the `0.2`–`0.8` axis labels rasterised inside Figure 2.
+- Re-rendered the source PDF from the edited HTML (the Figure 1 label overlap was fixed and
+  the cover date/version restored after the team-ID edit) and confirmed it is still **5 pages**
+  and A4. Linked the DOCX from the README documentation index.
+- **Checks:** PDF page counts **5/5**; DOCX ZIP integrity clean; docs contract tests; numeric
+  reconciliation; `git diff --check`. Documentation only; no source, test, contract,
+  migration, Compose or CI change.
+- **Follow-up:** owner visual review in Microsoft Word. The PDF remains the designed rendering;
+  the DOCX is the editable edition.
+
 ### 2026-12-12 — Repository cleanup: removed superseded demo documentation
 
 - Removed the tracked demo documentation from GitHub. The README quickstart and
@@ -410,9 +543,9 @@ must not be inferred as passes. See [`docs/improvement-report.md`](docs/improvem
 
 ### 2026-12-12 — Round 2 technical report
 
-- Added [`docs/reports/technical-report-round2.pdf`](docs/reports/technical-report-round2.pdf)
-  and its editable [`HTML source`](docs/reports/technical-report-round2.html): a **5-page**
-  evidence synthesis covering problem and validation, solution and architecture (one diagram),
+- Added local, git-ignored `docs/reports/technical-report-round2.pdf` and its editable HTML
+  source `docs/reports/technical-report-round2.html`: a **5-page** evidence synthesis covering
+  problem and validation, solution and architecture (one diagram),
   the immune-system nature lens, prototype and testing, four KPIs with baseline/target/assumption,
   a five-model snapshot, disclosures, team roles, privacy note and references.
 - The report uses the published Phase 7 holdout (0.665 precision fail, 0.856 recall pass, 274 TP /

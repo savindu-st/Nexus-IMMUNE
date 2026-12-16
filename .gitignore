@@ -11,6 +11,7 @@ dist/
 .mypy_cache/
 .ruff_cache/
 .hypothesis/
+.import_linter_cache/
 .coverage
 coverage.xml
 htmlcov/
@@ -56,6 +57,6 @@ ops/aws/conf.d/*.caddy
 *.tfvars
 !*.tfvars.example
 .terraform.lock.hcl
-docs/reports/technical-report-round2.html
-docs/reports/technical-report-round2.pdf
+docs/reports/
 docs/demo-video-script.md
+docs/website-demo-video-script.md
