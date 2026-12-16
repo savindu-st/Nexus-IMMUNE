@@ -76,6 +76,13 @@ run is not possible. Behavior preservation is evidenced by the golden hashes and
 performance-only workload and its 773 unresolved cases / 0 TP on 8 injection episodes are not
 a C7 gate.
 
+A revalidation on 2026-12-12 measured **2,025.863 s** evaluation and **4.776 s** generation on
+the same workload, with the same action-log hash
+`1433c42fb9467ecea14b477f57cfd1cb99cb869e669f6b622ff284984c7c1dfe` and
+**6.851 ms/event**. The 12.067 s difference from the previous run is host variance; the 600 s
+target is still missed. This is a confirmatory revalidation, not a new gate or a detection
+result.
+
 ## 5. Known limits
 
 - `cProfile` overhead dominates the profiling run; use it for ranking, not the budget.

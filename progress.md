@@ -3,9 +3,17 @@
 > Living project state, maintained by agents. **Every codebase change must update this
 > file in the same turn** (see `AGENTS.md`). Add newest change-log entries at the top.
 
-**Last updated:** 2026-12-12
-**Current phase:** Phase 8 implemented and `make verify-phase8` passed as a single target on 2026-12-09 and again post-fix on 2026-12-10; React console (ADR-0038) merged on `main`; AWS deployment infrastructure, Compose AWS overlay, operational deploy/backup scripts and GitHub Actions CD pipeline committed and pushed on `devops/rumesh`; the post-Phase 8 improvement program is locally complete across Stage 0/A/B/D and the local E/F/G deliverables, with B5/E3/E7 blocked, F1/F2/F4/F5 and external evidence `not_run`, and the primary 412/274/138 cell and 46 FN episodes **not** reclassified because the holdout artifacts are absent and the opened holdout must not be reopened; owner sign-off, Docker Compose/pilot probes, managed PITR, live AWS apply and a real-site WMS shadow period remain separate; primary precision and count-efficiency failures plus shift/learning/performance findings remain published; load and Docker notification/WMS-ack chaos deferred by the project owner
-**Working tree:** Clean after the improvement-program commit on `dev`; includes the pulled AWS/IaC/CD work, the React console/BFF and the full Stage 0/A/B/D + local E/F/G improvement changes. No push.
+**Last updated:** 2026-12-16
+**Current phase:** Phase 8 implemented and `make verify-phase8` passed as a single target on 2026-12-09 and again post-fix on 2026-12-10; React console (ADR-0038) merged on `main`; AWS deployment infrastructure, Compose AWS overlay, operational deploy/backup scripts and GitHub Actions CD pipeline committed and pushed on `devops/rumesh`; the post-Phase 8 improvement program is locally complete and **G2 owner-signed off on 2026-12-12**, the full **G1 `make verify-improvements` gate passed as a single target**, and B5/E3/E7 remain blocked/deferred, with Docker notification/chaos, managed PITR, real-site WMS and external anchor `not_run`; the primary 412/274/138 cell and 46 FN episodes remain **not** reclassified because the holdout artifacts are absent and the opened holdout must not be reopened; managed PITR, live AWS apply, a real-site WMS shadow period and a release/push remain separate; primary precision and count-efficiency failures plus shift/learning/performance findings remain published; load and Docker notification/WMS-ack chaos remain deferred by the project owner
+**Working tree:** Clean after committing and pushing the pre-public cleanup on `dev`.
+`.gitignore` adds `.import_linter_cache/` and consolidates local-only `docs/reports/` ignores,
+README no longer links unpublished report files, and this file redacts the hosted demo
+URL/team identifier and replaces links to ignored local files with inline code. Local Round 2
+report deliverables under ignored `docs/reports/`, local walkthrough scripts and generated
+artifacts remain local and unpublished. Git author/committer emails in history were rewritten
+to noreply identities and the rewritten `main`, `dev` and `devops/rumesh` branches were
+force-pushed to origin. No source, test, contract, migration, Compose or CI change. No tag or
+release.
 
 ## Current status
 
@@ -19,7 +27,7 @@
 | AWS CD & IaC | ✅ Ready locally (deploy pending) | Single-EC2 (`t3.medium`/`t3.small`) + Caddy TLS + ECR + S3 backups + SSM Parameter Store + AWS Budgets in `infra/terraform/`, `compose.aws.yaml`, `scripts/aws_*.sh`, `.github/workflows/cd.yml` (OIDC -> ECR -> SSM deploy), `docs/aws-deployment.md` |
 | Compose skeleton | ✅ Verified | `immune:phase6` built in 138.8 s; postgres, api, worker, control-writer, simulator and ui healthy; migrate exits at `0017 (head)`. API/UI health, learning status/fitness/memory/checkpoints/audits/report, metrics counters and `audit_chain_ok=true` probes pass. |
 | Database invariants | ✅ Verified | **87 DB tests** pass at head `0018`, including the three Phase 7 recovery tests; migration `0017 -> 0018` applied in the Compose PostgreSQL and `make test-db-invariants` passed 87/87; `make migrate-check` passes when `IMMUNE_DATABASE_URL` is set |
-| Documentation | ✅ Phase 8 set complete; ADR-0038 added | ADR-0031..0038, full runbook, threat model, demo script, known limitations, API error catalogue, pilot package, architecture D27–D33, Phase 8 report, `docs/ui-react-plan.md`. Phase 4–7 sets were signed off 2026-12-08/09; the Phase 8 report awaits owner sign-off. |
+| Documentation | ✅ Phase 8 set complete; ADR-0038 added; Round 2 report added (local-only) | ADR-0031..0038, full runbook, threat model, demo script, known limitations, API error catalogue, pilot package, architecture D27–D33, Phase 8 report, `docs/ui-react-plan.md`, and the local, git-ignored five-page `docs/reports/technical-report-round2.pdf` with HTML source and editable `docs/reports/technical-report-round2.docx` (not published). Phase 4–7 sets were signed off 2026-12-08/09; the Phase 8 report awaits owner sign-off. |
 | Console redesign | ✅ Implemented — local verification; Docker gate pending | React 19 + Vite + TypeScript SPA in `frontend/` with a Python BFF/static host, allowlisted API proxy, server-side roles/token, CSRF, strict CSP (no `unsafe-inline`), URL-driven filters/run, responsive queue/cards, case evidence, `/plans`, learning, audit and scenarios; ADR-0038. Frontend **28 tests / 9 files**; Python BFF/contract **18**; non-DB **425**; Docker build and `make verify-phase8` not run |
 | Phase 4–7 sign-off | ✅ Signed off | Project owner signed the Phase 4, 5 and 6 report/ADR/protocol sets on 2026-12-08 and the Phase 7 report on 2026-12-09; primary precision and count-efficiency failures are published unchanged; the learning holdout remains sealed |
 | Phase 3 evaluation spine | ✅ Implemented | SimPy world, sealed `sim_truth`, datasets/manifests, matcher, metrics, ABC baseline, reports, splits and holdout; `docs/phases/phase-3-report.md` |
@@ -36,15 +44,21 @@
 | Phase 8 verification | ✅ Verified — post-fix single target; Compose demo fixes pending gate rerun | Operator reran `make verify-phase8` after the restore fixes; final line `Phase 8 verification complete (Docker, managed PITR and real-site WMS drills are recorded separately).` The earlier `pg_restore` argument bug and newer-client `transaction_timeout` header are fixed, covered by regression tests, and the operator-confirmed `backup_restore` drill passes. The first Compose demo start then exposed root-owned volumes, a control-writer array query bug and a missing worker heartbeat; all are fixed and need a demo/gate rerun. |
 | Improvement program Stage 0/A/C | ✅ Implemented locally — primary-cell classification blocked | Governance/decision log, frozen protocol (`5318a2df…`), baseline snapshot, diagnostics CLI (A1/A2/A5), precision bounds + invariants (A3), case-level calibration (A4), holdout readiness + authorization guard (A6), profile script (C1), event-log cursor (C2), obligation deadline heap (C3), 14-day budget (C7). Non-DB **470 passed**; replay equal; evidence under `artifacts/reports/improvements/`. The published 412/274/138 and 46 FN episodes were **not** reclassified: the holdout artifacts are absent and the opened holdout was not reopened. The 120-day reference re-run completed at **2,013.796 s** (600 s target missed → **finding**); external evidence remains `not_run`; decisions 2–10 were recorded on 2026-12-12. |
 | Improvement program Stage B/D | ✅ Implemented — B4/D5 negative, B5 blocked | B1 versioned duplicate-family suppression (audit-preserving), B2 gap/recovery test, B3 JSON/HTTP task-context parity, B4 calibration iteration (dedup no effect; task context worsens precision/recall), B5 blocked on the new holdout, D1 faithful triage inputs, D2 equal-minute budgets + ABC-only control, D3 oracle/cost-sensitive portfolio, D4 ABC hybrid, D5 count-efficiency re-run (**−74.11%** vs ABC, 95% CI −80.49% to −66.67%; production policy unchanged). Non-DB **470 passed**; evidence under `artifacts/reports/improvements/`. |
-| Improvement program Stage E/F/G | ✅ Local deliverables complete — external `not_run` | E1 powered false-alarm finding; E2 robust-floor note; E3 blocked; E4/E5 learning arms explicitly invalid; E6 eligible-location IPW; E7 deferred. F1/F2/F4/F5 `not_run`; F3 local sinks pass/external WORM `not_run`; F6 post-pilot; F7 metrics/alerts/DR pass; F8 decisions recorded. G1 local checks pass/full gate `not_run`; G2 sign-off pending; G3 report published; G4 release/rollback recorded, no commit. Evidence under `artifacts/reports/improvements/`; report `docs/improvement-report.md`. |
+| Improvement program Stage E/F/G | ✅ Local deliverables complete — G1/G2 pass; external `not_run` | E1 powered false-alarm finding; E2 robust-floor note; E3 blocked; E4/E5 learning arms explicitly invalid; E6 eligible-location IPW; E7 deferred. F1/F2/F4/F5 `not_run`; F3 local sinks pass/external WORM `not_run`; F6 post-pilot; F7 metrics/alerts/DR pass; F8 decisions recorded. **G1 full `make verify-improvements` gate passed**; **G2 signed off 2026-12-12**; G3 report published; G4 local release/rollback closed, no commit/push. Evidence under `artifacts/reports/improvements/`; report `docs/improvement-report.md`. |
+| Improvement program sign-off | ✅ G1/G2 pass 2026-12-12 | Full `make verify-improvements` passed as a single target; owner accepted the local evidence and published negative findings. B5/E3/E7 remain blocked/deferred; Docker notification/chaos, managed PITR, real-site WMS and external anchor remain `not_run`; no holdout reopened, no push/tag/release. |
 
-**Verification:** Improvement Stage 0/A/C (2026-12-12): Ruff/format clean (**304 files**);
-mypy **157 files**; import-linter **6/6**; non-DB **470 passed, 96 deselected**; OpenAPI
-**39=39**; secret scan clean; `replay_equal=true`; 14-day/100-SKU median **18.067 s** against
-a 60 s budget; diagnostics/invariants/case-calibration and event/perf tests pass. DB, UI,
-Docker, managed PITR, real-site WMS, external anchor and load/chaos are **not run**; the
-120-day reference is **2,013.796 s** (target missed, `finding`); the primary 412/274/138 and 46 FN
-classification is **blocked** by missing holdout artifacts, not inferred. Phase 8: Ruff/format clean (284 files); mypy **151 files**; import-linter
+**Verification:** Improvement G1 local sign-off run (2026-12-12): Ruff/format clean (**305
+files**); mypy **157 files**; import-linter **6/6**; non-DB **472 passed, 95 deselected**;
+security **4 passed**; secret scan clean; `pip-audit` no known vulnerabilities; OpenAPI **39=39**;
+`replay_equal=true`; 14-day/100-SKU median **26.919 s** against a 60 s budget; diagnostics,
+invariants, case-calibration, B4 and D5 re-run. The full **`make verify-improvements` gate passed
+as a single target on the host** with the Compose PostgreSQL URL; the operator-confirmed final
+line was `Improvement verification complete (Docker, managed PITR, real-site WMS and external
+anchor are separate).` DB migrations/invariants, Phase 7/8, replay and the perf budget pass in
+that gate; UI, Docker notification/chaos, managed PITR, real-site WMS, external anchor and
+load/chaos remain separate or `not_run`. The 120-day reference is **2,013.796 s** (target missed,
+`finding`); the primary 412/274/138 and 46 FN classification is **blocked** by missing holdout
+artifacts, not inferred. Phase 8: Ruff/format clean (284 files); mypy **151 files**; import-linter
 **6/6**; non-DB **416 passed**; DB **94 passed** at head `0019`; UI 9, WMS 12, pilot 14,
 demo 13, Phase 8 3; OpenAPI **39=39**; `migrate-check` head `0019`; the operator ran
 **`make verify-phase8` as a single target** before the restore fixes and **reran it post-fix on
@@ -184,58 +198,32 @@ ran in 534.3 s (8.9 min); the full ~720k-event reference workload is a recorded 
 
 ## Next
 
-**Decision state:** decisions 2–10 were recorded on 2026-12-12 with the recommended
-conservative options in [`docs/improvement-governance.md`](docs/improvement-governance.md).
-Stage 0, Stage A and the C2/C3/C7 performance lane are implemented locally (C7 is a published
-**finding** at 2,013.796 s); the primary 412/274/138 cell and 46 FN episodes still need the
-published campaign artifacts (or a new authorized holdout after Stage A exits) before their
-classification can be completed. Do not reopen the opened detection holdout and do not start
-B/D/E tuning until the protocol signatures and the relevant gates are complete.
+**Program status:** **G1 full gate passed and G2 owner sign-off recorded 2026-12-12.** The local
+program is closed; no program decision is pending. Remaining items are blocked or external and
+must not be inferred as passes. See [`docs/improvement-report.md`](docs/improvement-report.md) and
+[`docs/improvement-governance.md`](docs/improvement-governance.md).
 
-1. Execute the recorded decisions: keep the console read-only, keep the maintenance-window
-   swap and the ADR-0037 lot-expiry limitation, record the external environments as `not_run`
-   until the owner supplies them, and keep the `>+10%` ABC gate. B1 is implemented behind its
-   disabled-by-default policy; no production enablement is claimed.
-2. Complete the A1/A5 classification from the published campaign artifacts if they are made
-   available; otherwise record them as `blocked` and do not re-score the holdout. The current
-   evidence classifies the demo cell only.
-3. Sign the pending protocol and Stage A reviews. A6 generation remains blocked until A1–A5 are classified and the signatures exist, per decision 2.
-4. C7 is complete: the 120-day reference is **2,013.796 s** (600 s target missed →
-   **finding**), and the 14-day budget is in CI. No further C7 run is scheduled. D5 is a
-   published **fail** (−74.11% vs ABC); keep the production policy and do not rerun it as a
-   fishing exercise.
-5. Sign off [`docs/phases/phase-8-report.md`](docs/phases/phase-8-report.md). The local
-   evidence is attached; owner sign-off is pending.
-6. Rerun `make verify-phase8` after the volume/query/heartbeat fixes. The demo stack is
-   healthy; still to run are the pilot overlay, `make compose-smoke`, the Docker notification/
-   WMS-ack drills, managed PITR and the real-site WMS shadow. Record `pass` or `not_run`; do
-   not infer a pass.
-7. Run the managed PITR drill when an instance exists. The local backup/restore drill and the
-   post-fix `make verify-phase8` single target pass.
-8. Run a real-site WMS shadow period before any real-WMS assisted write; until then ADR-0037
-   keeps real-WMS writes **NO-GO**.
-9. Phase 7 residual: enable branch protection for the required checks (decision 9 approves the
-   checks; the external setting is the owner's action); the deferred load and Docker
-   notification/WMS-ack drills remain partial; the reference-workload performance finding
-   remains published.
-12. E1/E4/E5/E6 are published; E1 is a finding, E4/E5 are explicitly invalid, and E6 uses the
-    eligible-location frame. E3 and B5 remain blocked on a new authorized holdout; E7 is
-    deferred until a valid learning comparison exists.
-13. F3 local sinks and F7 metrics/alerts pass; F1/F2/F4/F5 remain `not_run` pending Docker,
-    managed PostgreSQL and a real WMS site. G1 local checks pass; run the full
-    `make verify-improvements` where DB/Docker/Node exist, then complete G2 sign-off and G4
-    release.
-10. The learning holdout remains sealed. Decision 2 covers a later learning holdout in
-    principle, but opening it still requires a separate decision, protocol and signed access
-    record.
-11. Decision 5 is NO-GO for the full lot-expiry ledger now. Keep the injection truth and the
-    observable corrected-expiry event; a future ledger needs its own ADR, migration, grants,
-    invariant tests and gate.
-12. Review the implemented React console (ADR-0038,
-    [`docs/ui-react-plan.md`](docs/ui-react-plan.md)); the earlier stdlib plan
-    [`docs/ui-redesign-plan.md`](docs/ui-redesign-plan.md) is superseded in runtime. Run the
-    Docker build/Compose demo and `make verify-phase8` where Docker/Node are available; those
-    were not run in this agent shell.
+1. Keep the opened detection holdout closed and the learning holdout sealed. B5/E3/E7 remain
+   blocked/deferred; do not open a new holdout to fish after the negative B4 result.
+2. If the missing published campaign artifacts become available, complete the A1/A5 primary
+   classification; otherwise keep it `blocked`. Do not reopen the old holdout.
+3. G1 is complete: the full `make verify-improvements` gate passed as a single target with the
+   Compose PostgreSQL URL. Docker notification/chaos, managed PITR, real-site WMS, UI and external
+   anchor remain separate or `not_run`.
+4. Run F1/F2 load and chaos drills when Docker is available; F4 managed PITR when an instance
+   exists; F5 real-site WMS shadow when a site exists. Record `pass` or `not_run`.
+5. C7 remains a **finding** at 2,013.796 s. C4–C6 are performance backlog; any continuation needs
+   a fresh profile of the current build, not blind optimization.
+6. B4, D5, E1 and the invalid E4/E5 result remain published negative/invalid findings. Keep B1
+   disabled by default, the production triage policy unchanged and the `>+10%` ABC gate.
+7. Sign off [`docs/phases/phase-8-report.md`](docs/phases/phase-8-report.md); the local evidence
+   is attached. Rerun `make verify-phase8` after the demo fixes when Docker is available.
+8. Enable branch protection for the approved checks when the owner has repository access
+   (decision 9 approves the check list; the setting is external).
+9. Keep F6 post-pilot, the maintenance-window projection swap and the ADR-0037 lot-expiry
+   limitation. Real-WMS assisted writes remain NO-GO.
+10. Review the React console and run the Docker/Compose demo where Docker and Node are available;
+    they were not run in this shell.
 
 ## Known limitations
 
@@ -367,6 +355,260 @@ B/D/E tuning until the protocol signatures and the relevant gates are complete.
 
 ## Change log
 
+### 2026-12-16 — Commit and push pre-public cleanup
+
+- Committed the pre-public cleanup (`.gitignore`, `README.md`, `progress.md`) on `dev` with
+  message `docs: prepare repository for public release` and pushed `dev` to `origin`.
+- The commit preserves the report/script ignore rules, removes links to unpublished local
+  reports, redacts the hosted demo URL/team identifier, and keeps `main` at the rewritten
+  history (the cleanup is on `dev`; merge to `main` separately before publishing if the
+  default branch should include it).
+- **Checks:** `git status` clean after push; `scripts/check_secrets.py` clean; security **4
+  passed**; docs contract **2 passed**; `git diff --check` clean. No source, test, contract,
+  migration, Compose or CI change. No tag or release.
+
+### 2026-12-16 — Pre-public privacy fixes: redaction, dead links and history emails
+
+- Redacted the hosted demo URL and team identifier from recent local progress entries; neither
+  value appears in tracked documentation. The ignored local report/script files remain on disk
+  and are not published.
+- Replaced markdown links in `progress.md` to ignored local-only files (Round 2 report files in
+  `docs/reports/` and the local walkthrough script) with inline code paths, so no tracked link
+  points at an unpublished file.
+- Rewrote git author and committer email identities across all history to GitHub noreply
+  addresses, preserving commit messages, dates, merge topology and trees; force-pushed the
+  rewritten `main`, `dev` and `devops/rumesh` branches to origin with per-ref leases. Set this
+  clone's local `user.email` to the noreply identity so future commits do not reintroduce the
+  personal address.
+- **Residual caveat:** existing GitHub pull-request refs still retain the old unreachable commit
+  objects until GitHub removes those refs/objects; the repository was not made public in this
+  turn. The uncommitted cleanup still needs a normal commit by the owner.
+- **Checks:** no personal email identities remain in local reachable commits or objects;
+  rewritten branch trees match the originals; remote heads match the rewritten commits;
+  `python3 scripts/check_secrets.py` clean; `pytest -m security` **4 passed**;
+  `git diff --check` clean. No source, test, contract, migration, Compose or CI change.
+
+### 2026-12-16 — Pre-public repository hygiene audit
+
+- Audited tracked files, untracked files and git history before making the repository public.
+  No secrets, private keys, cloud tokens or credential files are tracked or present in history;
+  `scripts/check_secrets.py` is clean and the 4 security tests pass. `.env` (identical to
+  `.env.example`, local demo password only), `artifacts/`, virtualenv, frontend build/deps and
+  tool caches are ignored and untracked; no tracked file matches ignore rules.
+- Updated `.gitignore`: added `.import_linter_cache/` and consolidated the local-only report
+  ignores to `docs/reports/` so the HTML, PDF and editable DOCX deliverables (which contain
+  contributor names and the team ID) cannot be accidentally committed.
+- Removed the README documentation index links to the local-only Round 2 report files; those
+  links would have been broken on GitHub because the files are git-ignored. Historical
+  change-log entries remain unchanged.
+- **Follow-up before publishing:** review uncommitted `progress.md` entries that mention the
+  hosted demo URL/team ID; git commit author emails in history are visible publicly; reports can
+  be published later only by explicitly removing the ignore and adding all three files.
+- **Checks:** `python3 scripts/check_secrets.py` clean; `pytest -m security` **4 passed**;
+  `git check-ignore` confirms `docs/reports/` and `.import_linter_cache/`; `git diff --check`
+  clean. No source, test, contract, migration, Compose or CI change.
+
+### 2026-12-16 — Operator Console walkthrough video recorded from hosted demo
+
+- Recorded a **3:30** narrated walkthrough of the hosted console using the demo `operator` login
+  (the deployment URL is not recorded in the repo; credentials are not stored in the repo,
+  video, subtitles or metadata). The live run `demo-7day-a` was already **Completed**;
+  the recording used the real UI without resetting a scenario or mutating data.
+- Output under ignored `artifacts/demo-video/`:
+  `immune-operator-console-walkthrough.mp4` (1920×1080, 25 fps, H.264 + AAC, **3:29.72**,
+  ~24 MB) with an embedded English soft-subtitle track, sidecar `.srt` and `.vtt` (**61 cues**),
+  and `thumbnail.png`. Narration and the title/step/end-card overlays were post-produced from the
+  local walkthrough script; the narration and annotations reflect the live state actually shown:
+  20 open cases, 0 awaiting approval, 6 filtered `phantom_receipt` cases, case `32e47c9a` with
+  plan `7479d48e` revision 2, 160 / 180 controller minutes, 20 censored / 0 labelled learning
+  cases, verified audit chain and anchor, and four **Completed** scenarios.
+- **Checks:** full MP4 decode clean; audio loudness **−16.1 LUFS** (LRA 2.9 LU); final streams
+  video + audio + subtitle present; SRT/VTT cue count 61; thumbnail extracted. Generated artifact
+  only; no source, test, contract, migration, Compose, CI or tracked documentation change. No
+  commit, push, tag or release.
+
+### 2026-12-16 — Website walkthrough demo video script (local)
+
+- Added a local, git-ignored `docs/website-demo-video-script.md`:
+  a **3:55** screen-recording script for a first-time operator tour of the console. It covers the
+  startup command and URL, Queue KPIs and panels, URL-driven filters, the case page and evidence
+  cards, the linked plan and capacity ledger, Plans, Learning, Audit, Scenarios, the run switcher,
+  and a read-only safety close. Includes a storyboard, shot directions, on-screen text, a
+  480-word teleprompter cut, fallback/accuracy notes and a video description.
+- Kept the script local with an added `.gitignore` entry, matching the existing five-minute pitch
+  script; it is not linked from the README. Documentation only; no source, test, contract,
+  migration, Compose or CI change. No commit, push, tag or release.
+- **Checks:** Spoken script **480 words** across eight sections (about 3:25 at 140 wpm; 3:55
+  target leaves ~30 seconds for pauses and navigation); teleprompter cut matches section 3
+  word-for-word; docs contract tests **2 passed**; ignored-file check confirms the local script
+  is git-ignored; whitespace check on the new file clean. No browser recording or live stack
+  verification of UI labels in this shell; labels were checked against the React source.
+
+### 2026-12-14 — Round 2 report: cover and footer cleanup
+
+- Removed the `12 December 2026 | v1.0` text and evidence cut-off date from the first-page
+  cover of the editable DOCX; the cover now shows the two contributors. Removed the date/version
+  from the HTML/PDF cover.
+- Removed the `Evidence: docs/phases/phase-7-report.md · docs/known-limitations.md ·
+  progress.md` line from every page footer in both the DOCX and the HTML/PDF source. Page
+  numbers remain right-aligned on every page.
+- Rebuilt `docs/reports/technical-report-round2.docx` and re-rendered
+  `docs/reports/technical-report-round2.pdf`. Both remain **5 pages**, A4, with no clipped
+  content.
+- **Checks:** DOCX converted with LibreOffice 26.8.3 headless **5 pages**; source PDF **5
+  pages**; per-page text scan confirms no footer evidence line and no date/version on page 1;
+  docs contract tests **2 passed**; `git diff --check` clean. Documentation only; no commit,
+  push, tag or release.
+
+### 2026-12-14 — Round 2 technical report: editable Word edition
+
+- Added local, git-ignored `docs/reports/technical-report-round2.docx`:
+  a native Word edition of the five-page Round 2 report. It covers the same six sections,
+  tables, callouts, metric strip, holdout ledger, five-model snapshot, both figures and all
+  15 references; no new measurement or claim was introduced.
+- Built with `python-docx` at A4 with 13 mm side margins, Calibri body text and Consolas code
+  so the file opens cleanly in Word. The cover and document properties record the team
+  identifier and the two contributors. Both figures are 2400 px PNGs.
+- Verified by converting the DOCX with LibreOffice 26.8.3 headless: **5 pages**, A4, no clipped
+  tables or figures. Reopening with `python-docx` shows **24 top-level tables** (30 including
+  nested) and **2 inline images**;
+  numeric reconciliation against the HTML found no missing DOCX numbers — the only HTML
+  numbers absent are the `0.2`–`0.8` axis labels rasterised inside Figure 2.
+- Re-rendered the source PDF from the edited HTML (the Figure 1 label overlap was fixed and
+  the cover date/version restored after the team-ID edit) and confirmed it is still **5 pages**
+  and A4. Linked the DOCX from the README documentation index.
+- **Checks:** PDF page counts **5/5**; DOCX ZIP integrity clean; docs contract tests; numeric
+  reconciliation; `git diff --check`. Documentation only; no source, test, contract,
+  migration, Compose or CI change.
+- **Follow-up:** owner visual review in Microsoft Word. The PDF remains the designed rendering;
+  the DOCX is the editable edition.
+
+### 2026-12-12 — Repository cleanup: removed superseded demo documentation
+
+- Removed the tracked demo documentation from GitHub. The README quickstart and
+  [`docs/runbook.md`](docs/runbook.md) are the supported reviewer path.
+- Updated [`README.md`](README.md), [`docs/adr/0036-scenario-player.md`](docs/adr/0036-scenario-player.md)
+  and [`docs/pilot/README.md`](docs/pilot/README.md) so no tracked link points at the removed
+  content.
+- Superseded local recording notes remain on disk but untracked and ignored; they are not part
+  of the repository or GitHub.
+- **Checks:** Markdown links checked; docs contract tests **2 passed**; no source, contract,
+  migration, Compose or CI change. Committed on `dev` and pushed to `origin/dev`.
+
+### 2026-12-12 — Post-sign-off verification run
+
+- Ran the remaining executable checks after the G1/G2 sign-off:
+  - full suite with the Compose database: **566 passed, 1 deselected**;
+  - `migrate_check`: **clean, head `0019`**;
+  - runbook drills: DLQ, archive restore, projection rebuild/swap, audit anchor, retention dry-run
+    and approval SLA **pass**; backup/restore, retention apply, Docker notification/WMS-ack and
+    load **not_run** because their URLs, tools or fault injection are absent;
+  - 120-day reference revalidation: **2,025.863 s** evaluation + **4.776 s** generation, same
+    action-log hash and 6.851 ms/event; 600 s target still missed → **finding**;
+  - Docker Phase 7 chaos: database restart **pass**; notification-loss and WMS-ack-loss remain
+    `not_run`; gate remains **partial**;
+  - Compose stack and API/UI/metrics probes healthy after the DB restart; fake-WMS shadow 4/4
+    checks true; demo diagnostics reconciliation exact;
+  - frontend `test-ui` after Node/npm access: `npm ci`, lint, typecheck, **28 tests in 9 files**,
+    production build, and **18** Python BFF/contract tests — all **pass**.
+- Added C7 revalidation evidence under
+  `artifacts/reports/improvements/C7/20261212T171301Z/`; updated
+  [`docs/performance.md`](docs/performance.md) and the improvement report.
+- **Not run:** destructive `compose-smoke` volume teardown, managed PITR, real-site WMS, external
+  WORM anchor and the precision/shift/learning holdouts. These remain separate or `not_run`; no
+  pass is inferred.
+- **Checks:** no source change in this turn; evidence and docs only. No commit, push, tag or
+  release.
+
+### 2026-12-12 — Full G1 improvement gate passed
+
+- The operator ran `make verify-improvements` on the host with the Compose PostgreSQL URL. It
+  passed as a single target; the final line was:
+  `Improvement verification complete (Docker, managed PITR, real-site WMS and external anchor are separate).`
+- This closes **G1** (full local gate) alongside the already-recorded **G2** owner sign-off and
+  **G4** local release/rollback record. Docker notification/chaos, managed PITR, real-site WMS and
+  external anchor remain separate `not_run` evidence and are not inferred.
+- Updated [`docs/improvement-report.md`](docs/improvement-report.md) to version 1.2,
+  [`docs/improvement-governance.md`](docs/improvement-governance.md) to version 1.2,
+  [`docs/improvement-implementation-plan.md`](docs/improvement-implementation-plan.md),
+  [`docs/known-limitations.md`](docs/known-limitations.md), [`docs/status-report.md`](docs/status-report.md)
+  and the evidence index. Added G1 pass evidence under
+  `artifacts/reports/improvements/G1/20261212T150105Z/`.
+- **Verification:** full gate includes Ruff/format, mypy, import-linter, non-DB **472 passed**,
+  DB migrations/invariants, Phase 7/8, OpenAPI, WMS, security, pilot, demo, diagnostics, B4/D5,
+  14-day performance budget and replay. The earlier `migrate-check` failure was only the missing
+  `IMMUNE_DATABASE_URL`; the Compose URL resolved it.
+- No source, contract, migration, Compose or CI change in this turn. No commit, push, tag or
+  release.
+
+### 2026-12-12 — Round 2 technical report
+
+- Added local, git-ignored `docs/reports/technical-report-round2.pdf` and its editable HTML
+  source `docs/reports/technical-report-round2.html`: a **5-page** evidence synthesis covering
+  problem and validation, solution and architecture (one diagram),
+  the immune-system nature lens, prototype and testing, four KPIs with baseline/target/assumption,
+  a five-model snapshot, disclosures, team roles, privacy note and references.
+- The report uses the published Phase 7 holdout (0.665 precision fail, 0.856 recall pass, 274 TP /
+  0 FP / 46 FN / 138 unresolved), the Phase 8 product/safety evidence, the D5/C7/E1 findings and
+  the latest local verification counts (472 non-DB, 94 DB at `0019`). It introduces no new
+  measurement and does not reopen either holdout. `not_run` items remain `not_run`.
+- Linked the PDF from the README documentation index. PDF metadata records the authors; the HTML
+  is the editable source. Page count, text extraction and internal numbers were checked against
+  the reports and `progress.md`.
+- **Checks:** PDF page count **5**; text extraction clean; docs-only, no source, test, contract,
+  migration or Compose change; no commit, push or release.
+- **Follow-up:** owner visual review; export to DOCX only if the course requires that format.
+
+### 2026-12-12 — Local PostgreSQL helper reports the real startup failure
+
+- `make db-local-up` failed with only `pg_ctl: could not start server`; PostgreSQL had redirected
+  its real log into `$PGDATA/log/`, and port `55432` was already listening. Updated
+  `scripts/pg_local.sh` to:
+  - detect an existing PostgreSQL server on the requested port before starting and fail with a
+    clear “use that server or set `IMMUNE_PGPORT`” message;
+  - start the throwaway cluster with `logging_collector=off` so the `-l` log contains the actual
+    startup error;
+  - print the log tail on `pg_ctl` failure or readiness timeout.
+- **Checks:** `bash -n scripts/pg_local.sh` clean; new
+  `tests/unit/test_pg_local_script.py` **1 passed**; the full `make verify-improvements` gate
+  still requires `IMMUNE_DATABASE_URL` and was not rerun in this shell. No commit.
+- **Next:** on the host, either use the PostgreSQL already listening on `55432` or choose a free
+  port, then export `IMMUNE_DATABASE_URL`/`IMMUNE_TEST_DATABASE_URL`, run `make migrate` and rerun
+  `make verify-improvements`.
+- **Correction (same day):** the host used the Compose PostgreSQL URL, `make migrate` succeeded and
+  the full `make verify-improvements` gate passed; see the G1 pass entry above.
+
+### 2026-12-12 — G2 owner sign-off and local improvement closure
+
+- Recorded the project owner's **G2 sign-off** for the local improvement scope and closed G4 as a
+  local release/rollback record. The sign-off covers the local implementation, tests, diagnostics,
+  published negative findings and local release notes. At the time it excluded B5/E3/E7 holdout
+  claims, the G1 full gate, F1/F2/F4/F5 external drills and F6 post-pilot work; G1 later passed as
+  a single target (see the entry above).
+- Updated [`docs/improvement-governance.md`](docs/improvement-governance.md) with decision 11 and
+  the owner sign-off/closure record; updated [`docs/improvement-report.md`](docs/improvement-report.md)
+  to version 1.1; updated [`docs/improvement-implementation-plan.md`](docs/improvement-implementation-plan.md),
+  [`docs/known-limitations.md`](docs/known-limitations.md) and
+  [`docs/status-report.md`](docs/status-report.md). Added G2/G4 evidence under
+  `artifacts/reports/improvements/`.
+- **Reasoning for remaining items:** B5/E3 are not opened because B4 is a negative calibration
+  result and the stop/go rule forbids fishing on a new holdout; Stage A primary classification is
+  blocked by absent campaign artifacts; E7 is deferred because E4/E5 are invalid; F1/F2/F4/F5 are
+  external and `not_run`; C4–C6 remain performance backlog after the C7 finding; F6 is post-pilot;
+  G1 was completed later the same day. These are recorded as blocked/not_run, not passes.
+- **Verification (G1 local sign-off run):** Ruff/format clean (**305 files**); mypy **157 files**;
+  import-linter **6/6**; non-DB **472 passed, 95 deselected**; security **4 passed**; secret scan
+  clean; `pip-audit` no known vulnerabilities; OpenAPI **39=39**; `replay_equal=true`;
+  14-day/100-SKU median **26.919 s** against the 60 s budget; diagnostics, B4 and D5 re-run. DB,
+  UI, Docker, managed PITR, real-site WMS, external anchor and load/chaos were **not run**.
+- **Full gate attempt:** `make verify-improvements` was run on the host after sign-off. It passed
+  lint, format, mypy, import-linter, unit/property/contract/golden/API, diagnostics, invariants,
+  triage, learning, detection, eval, Phase 7, Phase 8 (DB test skipped), OpenAPI, WMS, security,
+  pilot and demo, then stopped at `scripts/migrate_check.py` because `IMMUNE_DATABASE_URL` was
+  unset. This is an environment prerequisite; the full DB gate remains `not_run`.
+- The only source change in this turn is the local PostgreSQL helper diagnostic fix recorded
+  above; no contract, migration, Compose or CI change. No commit, push, tag or release.
+
 ### 2026-12-12 — Stage E/F/G, observability and final report
 
 - **E1:** added `scripts/improvement_e1_false_alarms.py` and ran the legitimate scenario across
@@ -388,13 +630,16 @@ B/D/E tuning until the protocol signatures and the relevant gates are complete.
   zero-downtime swap deferred; lot-expiry ledger NO-GO now.
 - **G1/G3/G4:** added `make verify-improvements` (local checks pass; full DB/Docker/UI matrix
   `not_run`), published [`docs/improvement-report.md`](docs/improvement-report.md), and recorded
-  release/rollback notes. G2 owner sign-off remains pending. No commit/push/tag.
+  release/rollback notes. G2 owner sign-off was pending at that point; it was signed later the
+  same day (see the G2 sign-off entry above). No commit/push/tag.
 - Checks: Ruff/format clean (**304 files**); mypy **157 files**; import-linter **6/6**;
   non-DB **470 passed, 96 deselected**; OpenAPI **39=39**; secret scan clean;
   `replay_equal=true`; observability/alert contract tests pass; `git diff --check` clean.
   Evidence for E1–E7, F1–F8 and G1–G4 is under `artifacts/reports/improvements/`.
 - **Follow-up:** G2 owner review/sign-off; B5/E3/E7 holdout authorization; F1/F2/F4/F5 external
   environments; A1/A5 primary-cell artifacts. Do not infer a pass for any `not_run` item.
+- **Correction (same day):** G2 was signed off and G4 closed later on 2026-12-12; see the
+  G2 sign-off entry above. This historical entry is retained for the sequence of events.
 
 ### 2026-12-12 — Stage B (precision) and Stage D (triage value)
 

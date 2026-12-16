@@ -1,7 +1,7 @@
 # IMMUNE — Project Status Report
 
 **Audience:** anyone new to the project
-**Snapshot:** 9 December 2026
+**Snapshot:** 12 December 2026
 **Status:** Phases 0–7 are complete, verified and signed off. Phase 8 (product and pilot readiness) is **implemented and locally verified**; its evidence is in [`docs/phases/phase-8-report.md`](phases/phase-8-report.md). The Phase 7 primary holdout precision gate failed (0.665049) and profile-B shift is a finding; those results are published unchanged. Docker, managed-PITR and real-site WMS evidence are recorded separately and are not claimed.
 **Live source of truth:** [`progress.md`](../progress.md) — this report is a readable snapshot.
 
@@ -10,11 +10,13 @@
 > holdout readiness) plus the C2/C3/C7 performance lane are implemented locally. The 120-day
 > reference completed at **2,013.796 s** (600 s target missed → **finding**). The primary
 > 412/274/138 cell and 46 FN episodes were not reclassified: the campaign artifacts are absent
-> and the opened holdout was not reopened. Decisions 2–10 were recorded on 2026-12-12 with the
-> recommended conservative options. Stage B–G local deliverables are implemented; B4, D5,
-> E1 and the invalid E4/E5 result are published negative findings, B5/E3/E7 are blocked or
-> deferred, and external evidence remains open. The program report is
-> [`docs/improvement-report.md`](improvement-report.md).
+> and the opened holdout was not reopened. Decisions 2–11 were recorded on 2026-12-12 with the
+> recommended conservative options, and **G2 owner sign-off was recorded**. Stage B–G local
+> deliverables are implemented; B4, D5, E1 and the invalid E4/E5 result are published negative
+> findings, B5/E3/E7 are blocked or deferred, and external evidence remains open. The full G1
+> `make verify-improvements` gate passed as a single target on the host; Docker notification/chaos,
+> managed PITR, real-site WMS and external anchor remain separate `not_run` evidence. The program
+> report is [`docs/improvement-report.md`](improvement-report.md).
 > See [`docs/improvement-governance.md`](improvement-governance.md) and
 > [`artifacts/reports/improvements/`](../artifacts/reports/improvements/).
 

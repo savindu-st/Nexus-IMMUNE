@@ -1,23 +1,23 @@
 # IMMUNE — Post-Phase 8 Improvement Implementation Plan
 
-**Version 1.0** · **2026-12-12**
-**Status:** Execution plan. Stage 0 (P0.1–P0.3), Stage A (A1–A6), the performance lane
-(C1–C3/C7), Stage B/D code (B1–B4, D1–D5) and the local Stage E/F/G deliverables were
-implemented on 2026-12-12 under the owner's instruction. B5/E3/E7 are blocked or deferred;
-F1/F2/F4/F5 and external evidence are `not_run`; B4/D5/E1/E4/E5 are negative or invalid
-findings. Decisions 2–10 were
-recorded with the recommended conservative options in
-[`docs/improvement-governance.md`](improvement-governance.md). A1/A5 classify the demo
-calibration cell only — the published primary 412/274/138 cell and 46 FN episodes remain
-unclassified because the campaign artifacts are absent and the opened holdout is not reopened.
-A6 is readiness-only: decision 2 authorizes a new holdout for a precision claim after Stage A
-exits, but generation is blocked on A1–A5 classification and the signed protocol/access
-record. B5 is therefore blocked. No gate-affecting work starts before the applicable §10
-decision is recorded.
+**Version 1.2** · **2026-12-12**
+**Status:** Executed locally and **owner-signed off (G2) on 2026-12-12**. Stage 0 (P0.1–P0.3),
+Stage A (A1–A6), the performance lane (C1–C3/C7), Stage B/D code (B1–B4, D1–D5) and the local
+Stage E/F/G deliverables were implemented. The full **G1 `make verify-improvements` gate passed as
+a single target**; Docker notification/chaos, managed PITR, real-site WMS and external anchor
+remain separate `not_run` evidence. B5/E3/E7 are blocked or deferred and no holdout was reopened.
+B4/D5/E1/E4/E5 are negative or invalid findings. Decisions 2–10 and the closure decision 11 are
+recorded in [`docs/improvement-governance.md`](improvement-governance.md).
+A1/A5 classify the demo calibration cell only — the published primary 412/274/138 cell and 46 FN
+episodes remain unclassified because the campaign artifacts are absent and the opened holdout is
+not reopened. A6 is readiness-only: decision 2 authorizes a new holdout for a precision claim
+after Stage A exits, but generation is blocked on A1–A5 classification and a signed access
+record. B5 is therefore blocked. See
+[`docs/improvement-report.md`](improvement-report.md) for final results and closure reasoning.
 
 | Field | Value |
 |---|---|
-| Status | Execution plan — local implementation complete; external/blocked items `not_run` |
+| Status | Executed locally; **G1 gate pass and G2 owner sign-off 2026-12-12**; external drills `not_run` |
 | Basis | The published Phase 7 findings, the Phase 8 evidence and the planning audit recorded in this document |
 | Scope | Post-Phase 8 improvement program; this is the single execution plan |
 | Baseline | Phase 8 implemented locally; migration head `0019`; Phase 7 findings published; detection holdout opened once; learning holdout sealed |
@@ -1335,6 +1335,8 @@ drift, source lag and triage value, plus verified RPO/RTO.
 
 #### G1 — Full verification matrix (P0, M)
 
+**Status:** **Pass** — full `make verify-improvements` gate passed as a single target on the
+host; Docker/managed PITR/real-site WMS/external anchor remain separate `not_run` evidence.
 **Why:** A complete plan needs a single evidence gate, not a collection of local results.
 
 **Tasks:**
@@ -1358,6 +1360,8 @@ drift, source lag and triage value, plus verified RPO/RTO.
 
 #### G2 — Independent review and owner sign-off (P0, S)
 
+**Status:** **Signed off 2026-12-12** by the project owner for the local scope; see
+[`docs/improvement-report.md`](improvement-report.md) §7.
 **Why:** The implementer cannot be the only reviewer of a gate.
 
 **Tasks:**
@@ -1399,6 +1403,7 @@ drift, source lag and triage value, plus verified RPO/RTO.
 
 #### G4 — Release, rollback and post-implementation review (P1, S)
 
+**Status:** Closed for local release; no push/tag/release.
 **Why:** The program needs a clean end state and a place for follow-ups.
 
 **Tasks:**
